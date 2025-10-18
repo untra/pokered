@@ -8,7 +8,7 @@
 ; ============================================================
 ; Test Vector 1: Bulbasaur
 ; Species #001, Trainer ID 0xABC4
-; URL: HTTP://GBQR.CO/GAME01/AB/001C4EX (32 characters)
+; URL: HTTP://GBQR.US/GAME01/AB/001C4EX (32 characters)
 ; ============================================================
 
 TestURL_Bulbasaur::
@@ -35,7 +35,7 @@ TestFull_Bulbasaur::
 ; ============================================================
 ; Test Vector 2: Charmander
 ; Species #004, Trainer ID 0x0096
-; URL: HTTP://GBQR.CO/GAME01/00/00496EX (32 characters)
+; URL: HTTP://GBQR.US/GAME01/00/00496EX (32 characters)
 ; ============================================================
 
 TestURL_Charmander::
@@ -62,7 +62,7 @@ TestFull_Charmander::
 ; ============================================================
 ; Test Vector 3: Squirtle
 ; Species #007, Trainer ID 0xFF7F
-; URL: HTTP://GBQR.CO/GAME01/FF/007FFEX (32 characters)
+; URL: HTTP://GBQR.US/GAME01/FF/007FFEX (32 characters)
 ; ============================================================
 
 TestURL_Squirtle::
@@ -89,7 +89,7 @@ TestFull_Squirtle::
 ; ============================================================
 ; Test Vector 4: Pikachu
 ; Species #025, Trainer ID 0x1234
-; URL: HTTP://GBQR.CO/GAME01/12/02534EX (32 characters)
+; URL: HTTP://GBQR.US/GAME01/12/02534EX (32 characters)
 ; ============================================================
 
 TestURL_Pikachu::
@@ -116,7 +116,7 @@ TestFull_Pikachu::
 ; ============================================================
 ; Test Vector 5: Mew
 ; Species #151, Trainer ID 0x4242
-; URL: HTTP://GBQR.CO/GAME01/42/09542EX (32 characters)
+; URL: HTTP://GBQR.US/GAME01/42/09542EX (32 characters)
 ; ============================================================
 
 TestURL_Mew::

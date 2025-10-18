@@ -5,8 +5,8 @@ This module tests the URL building functionality for QR code generation.
 The URL builder creates shareable URLs from Pokédex entries without requiring
 actual QR code generation - it's pure string formatting and validation.
 
-URL Format: HTTP://GBQR.CO/[6HEX]/[2HEX]/[ADDITIONAL]
-Example:    HTTP://GBQR.CO/GAME01/AB/001C4EX
+URL Format: HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]
+Example:    HTTP://GBQR.US/GAME01/AB/001C4EX
 
 Max Length: 47 characters (QR Version 3, alphanumeric mode)
 
@@ -143,7 +143,7 @@ class TestBuildQRURL:
     - wPokedexNum: Pokémon species (1-151)
     - wPlayerID: Trainer ID (2 bytes)
 
-    Output format: HTTP://GBQR.CO/GAME01/[TIDhigh]/[species][TIDlow]EX
+    Output format: HTTP://GBQR.US/GAME01/[TIDhigh]/[species][TIDlow]EX
     """
 
     def test_bulbasaur_example(self):
@@ -151,11 +151,11 @@ class TestBuildQRURL:
         Test Case 1 from qr_url.asm documentation
 
         Input:  wPokedexNum = 1, wPlayerID = 0xABC4
-        Output: "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+        Output: "HTTP://GBQR.US/GAME01/AB/001C4EX"
         Length: 32
         """
         url = self.build_qr_url(species=1, trainer_id=0xABC4)
-        assert url == "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+        assert url == "HTTP://GBQR.US/GAME01/AB/001C4EX"
         assert len(url) == 32
 
     def test_mew_example(self):
@@ -163,11 +163,11 @@ class TestBuildQRURL:
         Test Case 2 from qr_url.asm documentation
 
         Input:  wPokedexNum = 151, wPlayerID = 0x4242
-        Output: "HTTP://GBQR.CO/GAME01/42/15142EX"
+        Output: "HTTP://GBQR.US/GAME01/42/15142EX"
         Length: 32
         """
         url = self.build_qr_url(species=151, trainer_id=0x4242)
-        assert url == "HTTP://GBQR.CO/GAME01/42/15142EX"
+        assert url == "HTTP://GBQR.US/GAME01/42/15142EX"
         assert len(url) == 32
 
     def test_charmander_example(self):
@@ -175,11 +175,11 @@ class TestBuildQRURL:
         Test Case 3 from qr_url.asm documentation
 
         Input:  wPokedexNum = 4, wPlayerID = 0x0096
-        Output: "HTTP://GBQR.CO/GAME01/00/00496EX"
+        Output: "HTTP://GBQR.US/GAME01/00/00496EX"
         Length: 32
         """
         url = self.build_qr_url(species=4, trainer_id=0x0096)
-        assert url == "HTTP://GBQR.CO/GAME01/00/00496EX"
+        assert url == "HTTP://GBQR.US/GAME01/00/00496EX"
         assert len(url) == 32
 
     def test_pikachu_example(self):
@@ -187,25 +187,25 @@ class TestBuildQRURL:
         Test Pikachu (#25) with Trainer ID 0x1234
 
         Input:  wPokedexNum = 25, wPlayerID = 0x1234
-        Output: "HTTP://GBQR.CO/GAME01/12/02534EX"
+        Output: "HTTP://GBQR.US/GAME01/12/02534EX"
         Length: 32
         """
         url = self.build_qr_url(species=25, trainer_id=0x1234)
-        assert url == "HTTP://GBQR.CO/GAME01/12/02534EX"
+        assert url == "HTTP://GBQR.US/GAME01/12/02534EX"
         assert len(url) == 32
 
     def test_min_values(self):
         """Test with minimum valid values"""
         # Species 0 (MissingNo, technically), Trainer ID 0x0000
         url = self.build_qr_url(species=0, trainer_id=0x0000)
-        assert url == "HTTP://GBQR.CO/GAME01/00/00000EX"
+        assert url == "HTTP://GBQR.US/GAME01/00/00000EX"
         assert len(url) == 32
 
     def test_max_values(self):
         """Test with maximum valid values"""
         # Species 255 (max byte), Trainer ID 0xFFFF
         url = self.build_qr_url(species=255, trainer_id=0xFFFF)
-        assert url == "HTTP://GBQR.CO/GAME01/FF/255FFEX"
+        assert url == "HTTP://GBQR.US/GAME01/FF/255FFEX"
         assert len(url) == 32
 
     def test_url_components(self):
@@ -213,8 +213,8 @@ class TestBuildQRURL:
         url = self.build_qr_url(species=1, trainer_id=0xABC4)
 
         # Break down the URL
-        # HTTP://GBQR.CO/GAME01/AB/001C4EX
-        # 0-14: HTTP://GBQR.CO/
+        # HTTP://GBQR.US/GAME01/AB/001C4EX
+        # 0-14: HTTP://GBQR.US/
         # 15-20: GAME01
         # 21: /
         # 22-23: AB (TID high byte)
@@ -223,7 +223,7 @@ class TestBuildQRURL:
         # 28-29: C4 (TID low byte)
         # 30-31: EX (extra suffix)
 
-        assert url[0:15] == "HTTP://GBQR.CO/"
+        assert url[0:15] == "HTTP://GBQR.US/"
         assert url[15:21] == "GAME01"
         assert url[21] == "/"
         assert url[22:24] == "AB"  # Trainer ID high byte (0xAB)
@@ -257,7 +257,7 @@ class TestBuildQRURL:
             url = self.build_qr_url(species, trainer_id)
 
             # Verify URL format
-            assert url.startswith("HTTP://GBQR.CO/GAME01/")
+            assert url.startswith("HTTP://GBQR.US/GAME01/")
             assert url.endswith("EX")
             assert len(url) == 32
 
@@ -279,7 +279,7 @@ class TestBuildQRURL:
 
         This mirrors the expected behavior of the Z80 assembly version.
 
-        URL Format: HTTP://GBQR.CO/GAME01/[TIDhigh]/[species][TIDlow]EX
+        URL Format: HTTP://GBQR.US/GAME01/[TIDhigh]/[species][TIDlow]EX
 
         Args:
             species: Pokémon species number (0-255)
@@ -293,7 +293,7 @@ class TestBuildQRURL:
         tid_low = trainer_id & 0xFF
 
         # Format components
-        base_url = "HTTP://GBQR.CO/"
+        base_url = "HTTP://GBQR.US/"
         game_constant = "GAME01"
         tid_high_hex = f"{tid_high:02X}"
         species_dec = f"{species:03d}"
@@ -380,7 +380,7 @@ class TestURLConfiguration:
         tid_low = trainer_id & 0xFF
 
         url = (
-            "HTTP://GBQR.CO/" +
+            "HTTP://GBQR.US/" +
             game_constant + "/" +
             f"{tid_high:02X}" + "/" +
             f"{species:03d}" + f"{tid_low:02X}" + extra_suffix
@@ -399,23 +399,23 @@ class TestURLLengthValidation:
 
     def test_standard_url_within_limit(self):
         """Standard URLs should be well under 47 character limit"""
-        url = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+        url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
         assert len(url) == 32
         assert len(url) <= 47
 
     def test_max_length_url(self):
         """Test with maximum length values to ensure still under limit"""
         # Species 255 = 3 digits, Trainer ID 0xFFFF = 4 hex chars
-        url = "HTTP://GBQR.CO/GAME01/FF/255FFEX"
+        url = "HTTP://GBQR.US/GAME01/FF/255FFEX"
         assert len(url) == 32
         assert len(url) <= 47
 
     def test_url_length_budget(self):
         """Verify character budget breakdown"""
-        url = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+        url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
 
         # Character budget from spec:
-        # HTTP://GBQR.CO/  = 15 chars
+        # HTTP://GBQR.US/  = 15 chars
         # GAME01           =  6 chars
         # /                =  1 char
         # AB               =  2 chars
@@ -423,7 +423,7 @@ class TestURLLengthValidation:
         # 001C4EX          =  7 chars
         # Total: 32 chars (15 chars remaining for expansion)
 
-        assert url[:15] == "HTTP://GBQR.CO/"
+        assert url[:15] == "HTTP://GBQR.US/"
         assert len("GAME01") == 6
         assert len("AB") == 2
         assert len("001C4EX") == 7

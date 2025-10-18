@@ -48,7 +48,7 @@ EncodeAlphanumeric::
 	;   9. Fill remaining 44 bytes with $EC/$11 alternating
 	;
 	; Test:
-	;   URL: "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+	;   URL: "HTTP://GBQR.US/GAME01/AB/001C4EX"
 	;   Expected first bytes: $21 $03 $1A $A6 $5F ...
 	;   (Compare with TestData_Bulbasaur in test_fixtures.asm)
 
@@ -214,7 +214,7 @@ StrLen::
 ;     Byte 4: $11 (second padding byte)
 ;     ...continuing $EC/$11 pattern to byte 43
 ;
-; Test Case 2: "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+; Test Case 2: "HTTP://GBQR.US/GAME01/AB/001C4EX"
 ;   Length: 32 characters
 ;   Mode: 0010
 ;   Count: 000100000 (9 bits, value=32)

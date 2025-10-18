@@ -55,7 +55,7 @@ tests/
 **Example**:
 ```python
 encoder = AlphanumericEncoder()
-url = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
 data = encoder.encode(url)  # Returns 44 bytes
 # [0x21, 0x03, 0x1A, 0xA6, ...]
 ```
@@ -237,7 +237,7 @@ TestAlphanumericEncoding::
 
 **Test**: Bulbasaur (#001, Trainer ID 0xABC4)
 
-**URL**: `HTTP://GBQR.CO/GAME01/AB/001C4EX` (32 characters)
+**URL**: `HTTP://GBQR.US/GAME01/AB/001C4EX` (32 characters)
 
 **Encoded Data** (44 bytes):
 ```

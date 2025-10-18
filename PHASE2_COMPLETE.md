@@ -106,7 +106,7 @@ Three core functions implemented:
   - Register A: URL length (not including null)
   - Carry flag: Set on success
 - **Algorithm**:
-  1. Copy base URL "HTTP://GBQR.CO/" (15 chars)
+  1. Copy base URL "HTTP://GBQR.US/" (15 chars)
   2. Append game constant "GAME01" (6 chars)
   3. Append separator "/" (1 char)
   4. Convert Trainer ID high byte to hex (2 chars)
@@ -171,20 +171,20 @@ Added `TestURLBuilder` class with tests for:
 ### Structure
 
 ```
-HTTP://GBQR.CO/[6HEX]/[2HEX]/[ADDITIONAL]
+HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]
 ```
 
 ### Example
 
 ```
-HTTP://GBQR.CO/GAME01/AB/001C4EX
+HTTP://GBQR.US/GAME01/AB/001C4EX
 ```
 
 ### Character Budget
 
 | Component         | Chars | Description                    |
 |-------------------|-------|--------------------------------|
-| HTTP://GBQR.CO/   | 15    | Base URL                       |
+| HTTP://GBQR.US/   | 15    | Base URL                       |
 | GAME01            | 6     | Game version identifier        |
 | /                 | 1     | Separator                      |
 | AB                | 2     | Trainer ID high byte (0xAB)    |
@@ -198,10 +198,10 @@ HTTP://GBQR.CO/GAME01/AB/001C4EX
 
 | Pokémon    | Species | Trainer ID | Expected URL                       |
 |------------|---------|------------|------------------------------------|
-| Bulbasaur  | 1       | 0xABC4     | HTTP://GBQR.CO/GAME01/AB/001C4EX  |
-| Mew        | 151     | 0x4242     | HTTP://GBQR.CO/GAME01/42/15142EX  |
-| Charmander | 4       | 0x0096     | HTTP://GBQR.CO/GAME01/00/00496EX  |
-| Pikachu    | 25      | 0x1234     | HTTP://GBQR.CO/GAME01/12/02534EX  |
+| Bulbasaur  | 1       | 0xABC4     | HTTP://GBQR.US/GAME01/AB/001C4EX  |
+| Mew        | 151     | 0x4242     | HTTP://GBQR.US/GAME01/42/15142EX  |
+| Charmander | 4       | 0x0096     | HTTP://GBQR.US/GAME01/00/00496EX  |
+| Pikachu    | 25      | 0x1234     | HTTP://GBQR.US/GAME01/12/02534EX  |
 
 ---
 

@@ -3,11 +3,11 @@
 ;
 ; Builds the QR code URL from game data
 ;
-; URL Format: HTTP://GBQR.CO/[6HEX]/[2HEX]/[ADDITIONAL]
-; Example:    HTTP://GBQR.CO/GAME01/AB/001C4EX
+; URL Format: HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]
+; Example:    HTTP://GBQR.US/GAME01/AB/001C4EX
 ;
 ; Character Budget (47 char max):
-;   HTTP://GBQR.CO/  = 16 chars | Base URL
+;   HTTP://GBQR.US/  = 16 chars | Base URL
 ;   GAME01           =  6 chars | Constant (game version identifier)
 ;   /                =  1 char  | Separator
 ;   AB               =  2 chars | Trainer ID high byte
@@ -34,7 +34,7 @@ BuildQRURL::
 	ld hl, wQRURLBuffer
 	push hl                ; Save start address for length calculation
 
-	; 1. Copy base URL "HTTP://GBQR.CO/" (15 bytes)
+	; 1. Copy base URL "HTTP://GBQR.US/" (15 bytes)
 	ld de, BaseURL
 	ld bc, BaseURLLength
 	call CopyData
@@ -215,7 +215,7 @@ ByteToDec3::
 
 ; Base URL (16 characters)
 BaseURL:
-	db "HTTP://GBQR.CO/"
+	db "HTTP://GBQR.US/"
 BaseURLLength EQU $ - BaseURL
 
 ; Game version constant (6 characters)
@@ -255,7 +255,7 @@ HexChars:
 ;   jr nc, .error
 ;
 ;   ; wQRURLBuffer now contains:
-;   ; "HTTP://GBQR.CO/GAME01/12/02534EX\0"
+;   ; "HTTP://GBQR.US/GAME01/12/02534EX\0"
 ;   ;  H  T  T  P  :  /  /  G  B  Q  R  .  C  O  /
 ;   ;  G  A  M  E  0  1  /  1  2  /  0  2  5  3  4  E  X \0
 ;
@@ -270,17 +270,17 @@ HexChars:
 ;
 ; Test Case 1: Bulbasaur (#1), TID $ABC4
 ;   Input:  wPokedexNum = 1, wPlayerID = $ABC4
-;   Output: "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+;   Output: "HTTP://GBQR.US/GAME01/AB/001C4EX"
 ;   Length: 32
 ;
 ; Test Case 2: Mew (#151), TID $4242
 ;   Input:  wPokedexNum = 151, wPlayerID = $4242
-;   Output: "HTTP://GBQR.CO/GAME01/42/15142EX"
+;   Output: "HTTP://GBQR.US/GAME01/42/15142EX"
 ;   Length: 32
 ;
 ; Test Case 3: Charmander (#4), TID $0096
 ;   Input:  wPokedexNum = 4, wPlayerID = $0096
-;   Output: "HTTP://GBQR.CO/GAME01/00/00496EX"
+;   Output: "HTTP://GBQR.US/GAME01/00/00496EX"
 ;   Length: 32
 ;
 ; ============================================================

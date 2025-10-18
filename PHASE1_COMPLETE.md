@@ -27,7 +27,7 @@ Phase 1 of the QR Code implementation for Pokémon Red is **100% COMPLETE**! We'
 - **Example**:
   ```python
   encoder = AlphanumericEncoder()
-  url = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+  url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
   data = encoder.encode(url)  # Returns 44 bytes
   ```
 

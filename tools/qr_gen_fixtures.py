@@ -34,27 +34,27 @@ def generate_asm_test_fixtures():
     test_cases = [
         {
             "name": "Bulbasaur",
-            "url": "HTTP://GBQR.CO/GAME01/AB/001C4EX",
+            "url": "HTTP://GBQR.US/GAME01/AB/001C4EX",
             "description": "Species #001, Trainer ID 0xABC4",
         },
         {
             "name": "Charmander",
-            "url": "HTTP://GBQR.CO/GAME01/00/00496EX",
+            "url": "HTTP://GBQR.US/GAME01/00/00496EX",
             "description": "Species #004, Trainer ID 0x0096",
         },
         {
             "name": "Squirtle",
-            "url": "HTTP://GBQR.CO/GAME01/FF/007FFEX",
+            "url": "HTTP://GBQR.US/GAME01/FF/007FFEX",
             "description": "Species #007, Trainer ID 0xFF7F",
         },
         {
             "name": "Pikachu",
-            "url": "HTTP://GBQR.CO/GAME01/12/02534EX",
+            "url": "HTTP://GBQR.US/GAME01/12/02534EX",
             "description": "Species #025, Trainer ID 0x1234",
         },
         {
             "name": "Mew",
-            "url": "HTTP://GBQR.CO/GAME01/42/09542EX",
+            "url": "HTTP://GBQR.US/GAME01/42/09542EX",
             "description": "Species #151, Trainer ID 0x4242",
         },
     ]

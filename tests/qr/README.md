@@ -58,7 +58,7 @@ Tests the alphanumeric encoding mode for QR Code Version 3.
 **Example:**
 ```python
 encoder = AlphanumericEncoder()
-url = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
 data_bytes = encoder.encode(url)  # Returns 44 bytes
 ```
 
@@ -164,7 +164,7 @@ from tests.qr.test_ecc import QRReedSolomon
 encoder = AlphanumericEncoder()
 rs = QRReedSolomon()
 
-url = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
 data = encoder.encode(url)
 ecc = rs.generate_ecc(data)
 
@@ -211,7 +211,7 @@ wQRTileBuffer::    ds 256   ; Final tiles for VRAM
 
 ### Test Vector 1: Bulbasaur
 ```
-URL: HTTP://GBQR.CO/GAME01/AB/001C4EX (33 chars)
+URL: HTTP://GBQR.US/GAME01/AB/001C4EX (33 chars)
 
 Data (44 bytes):
   21 08 86 56 5F 1A 0D 83 A1 D0 68 34 1A 0D 06 83

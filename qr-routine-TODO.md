@@ -1,7 +1,7 @@
 # QR Code Implementation Plan for Pokémon Red (Game Boy MBC1)
 
 ## Overview
-Implement dynamic QR code generation to create shareable URLs from Pokédex entries. QR codes will encode URLs in format: `HTTP://GBQR.CO/[CONST]/[TID]/[DATA]` with 47-character capacity using Version 3, Error Level L.
+Implement dynamic QR code generation to create shareable URLs from Pokédex entries. QR codes will encode URLs in format: `HTTP://GBQR.US/[CONST]/[TID]/[DATA]` with 47-character capacity using Version 3, Error Level L.
 
 ---
 
@@ -15,12 +15,12 @@ Implement dynamic QR code generation to create shareable URLs from Pokédex entr
 - **Display**: 16 tiles (4×4 grid) = 256 bytes
 
 ### URL Structure
-**Format**: `HTTP://GBQR.CO/[6HEX]/[2HEX]/[ADDITIONAL]`
-**Example**: `HTTP://GBQR.CO/AABB12/01/001C4EX`
+**Format**: `HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]`
+**Example**: `HTTP://GBQR.US/AABB12/01/001C4EX`
 
 **Character Budget (47 char max)**:
 ```
-HTTP://GBQR.CO/  = 16 chars | Base URL
+HTTP://GBQR.US/  = 16 chars | Base URL
 AABB12           =  6 chars | Constant value (game version identifier)
 /                =  1 char  | Separator
 01               =  2 chars | Trainer ID high byte
@@ -434,11 +434,11 @@ Performance target: < 6 seconds generation time
 
 **Scenario**: Bulbasaur (#001), Trainer ID = 0xABC4
 
-**URL**: `HTTP://GBQR.CO/GAME01/AB/001C4EX`
+**URL**: `HTTP://GBQR.US/GAME01/AB/001C4EX`
 
 **Breakdown**:
 ```
-HTTP://GBQR.CO/  = 16 chars | Base URL
+HTTP://GBQR.US/  = 16 chars | Base URL
 GAME01           =  6 chars | Constant (e.g., game version)
 /                =  1 char  | Separator
 AB               =  2 chars | Trainer ID high byte (0xAB)

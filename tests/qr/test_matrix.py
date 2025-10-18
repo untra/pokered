@@ -635,7 +635,7 @@ if __name__ == "__main__":
     rs = QRReedSolomon()
     gen = QRMatrixGenerator()
 
-    url = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
     data = encoder.encode(url)
     ecc = rs.generate_ecc(data)
     codewords = data + ecc
