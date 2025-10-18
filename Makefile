@@ -2,6 +2,9 @@ roms := \
 	pokered.gbc \
 	pokeblue.gbc \
 	pokeblue_debug.gbc
+
+test_roms := \
+	qr_test.gbc
 patches := \
 	pokered.patch \
 	pokeblue.patch
@@ -22,6 +25,9 @@ pokeblue_obj       := $(rom_obj:.o=_blue.o)
 pokeblue_debug_obj := $(rom_obj:.o=_blue_debug.o)
 pokered_vc_obj     := $(rom_obj:.o=_red_vc.o)
 pokeblue_vc_obj    := $(rom_obj:.o=_blue_vc.o)
+
+# Test ROM has its own minimal object
+qr_test_obj := qr_test_rom.o
 
 
 ### Build tools
@@ -45,7 +51,7 @@ RGBLINK ?= $(RGBDS)rgblink
 .SECONDEXPANSION:
 .PRECIOUS:
 .SECONDARY:
-.PHONY: all red blue blue_debug clean tidy compare tools test test-qr gen-qr-fixtures
+.PHONY: all red blue blue_debug clean tidy compare tools test test-qr gen-qr-fixtures test-rom run-test-rom
 
 all: $(roms)
 red:        pokered.gbc
@@ -53,6 +59,7 @@ blue:       pokeblue.gbc
 blue_debug: pokeblue_debug.gbc
 red_vc:     pokered.patch
 blue_vc:    pokeblue.patch
+test-rom:   qr_test.gbc
 
 clean: tidy
 	find gfx \
@@ -65,6 +72,9 @@ tidy:
 	$(RM) $(roms) \
 	      $(roms:.gbc=.sym) \
 	      $(roms:.gbc=.map) \
+	      $(test_roms) \
+	      $(test_roms:.gbc=.sym) \
+	      $(test_roms:.gbc=.map) \
 	      $(patches) \
 	      $(patches:.patch=_vc.gbc) \
 	      $(patches:.patch=_vc.sym) \
@@ -75,6 +85,7 @@ tidy:
 	      $(pokered_vc_obj) \
 	      $(pokeblue_vc_obj) \
 	      $(pokeblue_debug_obj) \
+	      $(qr_test_obj) \
 	      rgbdscheck.o
 	$(MAKE) clean -C tools/
 
@@ -133,16 +144,27 @@ pokeblue_pad       = 0x00
 pokered_vc_pad     = 0x00
 pokeblue_vc_pad    = 0x00
 pokeblue_debug_pad = 0xff
+qr_test_pad        = 0x00
 
 pokered_opt        = -jsv -n 0 -k 01 -l 0x33 -m MBC3+RAM+BATTERY -r 03 -t "POKEMON RED"
 pokeblue_opt       = -jsv -n 0 -k 01 -l 0x33 -m MBC3+RAM+BATTERY -r 03 -t "POKEMON BLUE"
 pokeblue_debug_opt = -jsv -n 0 -k 01 -l 0x33 -m MBC3+RAM+BATTERY -r 03 -t "POKEMON BLUE"
 pokered_vc_opt     = -jsv -n 0 -k 01 -l 0x33 -m MBC3+RAM+BATTERY -r 03 -t "POKEMON RED"
 pokeblue_vc_opt    = -jsv -n 0 -k 01 -l 0x33 -m MBC3+RAM+BATTERY -r 03 -t "POKEMON BLUE"
+qr_test_opt        = -jsv -n 0 -k 01 -l 0x33 -m MBC1 -r 00 -t "QR ECC TEST"
 
 %.gbc: $$(%_obj) layout.link
 	$(RGBLINK) -p $($*_pad) -d -m $*.map -n $*.sym -l layout.link -o $@ $(filter %.o,$^)
 	$(RGBFIX) -p $($*_pad) $($*_opt) $@
+
+# Special rule for test ROM (uses different layout)
+qr_test.gbc: $(qr_test_obj) test_layout.link
+	$(RGBLINK) -p $(qr_test_pad) -d -m qr_test.map -n qr_test.sym -l test_layout.link -o $@ $(filter %.o,$^)
+	$(RGBFIX) -p $(qr_test_pad) $(qr_test_opt) $@
+
+# Build rule for test ROM object file (without includes.asm)
+qr_test_rom.o: qr_test_rom.asm
+	$(RGBASM) -Q8 -Weverything -Wtruncation=1 -o $@ $<
 
 
 ### Misc file-specific graphics rules
@@ -209,4 +231,10 @@ test-qr:
 gen-qr-fixtures:
 	@echo "Generating QR Code test fixtures..."
 	python3 tools/qr_gen_fixtures.py
+
+### QR Test ROM
+
+run-test-rom: qr_test.gbc
+	@echo "Running QR ECC test ROM in SameBoy..."
+	/Applications/SameBoy.app/Contents/MacOS/SameBoy qr_test.gbc
 

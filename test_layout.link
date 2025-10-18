@@ -1,0 +1,25 @@
+; Linker layout for QR test ROM
+; Minimal layout with only required sections
+
+ROM0
+	org $0040
+	"VBlank Interrupt"
+	org $0048
+	"LCD Interrupt"
+	org $0050
+	"Timer Interrupt"
+	org $0058
+	"Serial Interrupt"
+	org $0060
+	"Joypad Interrupt"
+	org $0100
+	"Header"
+	org $0150
+	"Main"
+
+ROMX $1
+	"QR ECC Test"
+
+WRAM0
+	"QR Code WRAM"
+	"QR Test Results"

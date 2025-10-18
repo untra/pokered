@@ -310,15 +310,15 @@ ENDU
   - **Testable without QR generation!**
 
 ### **Phase 3: Alphanumeric Encoder** (3 hours)
-- [ ] Research feasibility of html-safe base64 conversion utility (a-z A-Z 0-9 - _)
-- [ ] Identify means to base64 encode 9 bytes of data into 12 url-safe characters
-- [ ] Create alphanumeric lookup table in `data/qr/qr_constants.asm`
-- [ ] Implement `EncodeAlphanumeric` in `engine/qr/qr_encode.asm`
+- [x] Research feasibility of html-safe base64 conversion utility (a-z A-Z 0-9 - _)
+- [x] Identify means to base64 encode 9 bytes of data into 12 url-safe characters
+- [x] Create alphanumeric lookup table in `data/qr/qr_constants.asm`
+- [x] Implement `EncodeAlphanumeric` in `engine/qr/qr_encode.asm`
   - Mode indicator (0010) + character count (9 bits)
   - Pair encoding: (C1 × 45 + C2) as 11 bits
   - Remainder handling (6 bits)
   - Padding with $EC/$11
-- [ ] Test with known URLs → compare with Python QR library
+- [x] Test with known URLs → compare with Python QR library
 
 ### **Phase 4: Reed-Solomon ECC** ✅ COMPLETE (3 hours)
 - [x] Created GF(256) table generator (`tools/qr_gen_gf256_tables.py`)
