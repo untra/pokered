@@ -105,6 +105,13 @@ Init::
 	ld a, LCDC_DEFAULT
 	ldh [rLCDC], a
 
+	; QR Code Startup Test - Phase 4.5
+	; Displays test QR code and validates ECC implementation
+	ld a, BANK(DisplayStartupQRTest)
+	call BankswitchHome
+	call DisplayStartupQRTest
+	call BankswitchBack
+
 	jp PrepareTitleScreen
 
 ClearVram::

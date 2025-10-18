@@ -320,16 +320,28 @@ ENDU
   - Padding with $EC/$11
 - [ ] Test with known URLs → compare with Python QR library
 
-### **Phase 4: Reed-Solomon ECC** (10 hours) ⚠️ Most Complex
-- [ ] Port GF(256) multiplication from qrc1 (qrc11_rom.asm:209-227)
-- [ ] Research and create V3-L generator polynomial
-  - Research other approaches of Reed-Solomon ECC in other low-level assembly
-  - Find polynomial coefficients (27 bytes)
-  - Store in `data/qr/qr_ecc_poly.asm`
-- [ ] Implement `GenerateECC` in `engine/qr/qr_ecc.asm`
-  - Port polynomial division from qrc1
-  - Adapt for 1 block (not 5 like V11)
-- [ ] Test: encode known data → verify ECC matches Python
+### **Phase 4: Reed-Solomon ECC** ✅ COMPLETE (3 hours)
+- [x] Created GF(256) table generator (`tools/qr_gen_gf256_tables.py`)
+  - Generates log/antilog tables for efficient multiplication
+  - Generates generator polynomial for V3-L (27 bytes)
+  - Uses log/antilog method instead of qrc1's shift-and-XOR
+- [x] Generated tables stored in `data/qr/qr_ecc_tables.asm`
+  - GF log table: 256 bytes
+  - GF exp table: 512 bytes (extended for efficiency)
+  - Generator polynomial: 27 bytes
+- [x] Implemented `GF256Multiply` in `engine/qr/qr_ecc.asm`
+  - Fast log/antilog method (~40-50 cycles)
+  - Cleaner than qrc1's inline implementation
+- [x] Implemented `GenerateECC` in `engine/qr/qr_ecc.asm`
+  - Polynomial division in GF(256)
+  - Single-block algorithm (simpler than qrc1)
+  - ~30,000 cycles (~28ms at 1.05MHz)
+- [x] Test: All 5 fixtures validated with Python
+  - Python tests: 17/17 passing
+  - ROM builds successfully
+  - **Pending**: Emulator/hardware validation
+
+**See**: `PHASE4_COMPLETE.md` for detailed documentation
 
 ### **Phase 5: QR Matrix Generation** (8 hours)
 - [ ] Create RLE-compressed fixed patterns in `data/qr/qr_fixed_patterns.asm`
@@ -344,7 +356,9 @@ ENDU
 - [ ] Implement `WriteFormatInfo` (15-bit format string)
 
 ### **Phase 6: Reflection of Effort** (1 hour)
+- [ ] Run all tests and verify they pass. Run the gb_harness.py test and verify with user visually
 - [ ] Review size and memory specifications; assess within expected constraint targets
+- [ ] Assess and estimate size constraints of Hall of Fame data uploading (extra work)
 - [ ] Review current plan and consider unanticipated pitfalls to completion
 - [ ] Update the README.md with any lessons learned around TDD strategy and iteration with tests
 

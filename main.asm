@@ -354,3 +354,10 @@ INCLUDE "data/battle_anims/frame_blocks.asm"
 INCLUDE "engine/movie/evolution.asm"
 INCLUDE "engine/overworld/elevator.asm"
 INCLUDE "engine/items/tm_prices.asm"
+
+
+SECTION "QR Code Bank", ROMX
+
+INCLUDE "engine/qr/qr_ecc.asm"
+INCLUDE "engine/qr/qr_ecc_test.asm"
+INCLUDE "engine/qr/qr_startup_test.asm"

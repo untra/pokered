@@ -184,11 +184,15 @@ wSerialEnemyMonsPatchList:: ds 200
 
 NEXTU
 ; QR Code generation buffers (only used during QR code generation)
-; Total: 405 bytes (fits in 480-byte SCREEN_AREA)
+; Total: 409 bytes (fits in 480-byte SCREEN_AREA)
 wQRURLBuffer:: ds 47           ; Input URL string (max 47 chars for QR V3)
 wQRCodewords:: ds 70           ; Data (44 bytes) + ECC (26 bytes)
 wQRTileBuffer:: ds 256         ; 16 tiles for VRAM (16 tiles × 16 bytes)
 wQRRowBuffer:: ds 32           ; Temporary buffer for one row (reused)
+wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
+wQRCharCount:: ds 1            ; URL character count (temporary)
+wQRPairCount:: ds 1            ; Number of character pairs (temporary)
+wQRCurrentByte:: ds 1          ; Current byte being written (temporary)
 ENDU
 
 

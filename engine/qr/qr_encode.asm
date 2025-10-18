@@ -29,31 +29,194 @@
 ;   - Carry flag set on success
 ; Destroys: all registers
 EncodeAlphanumeric::
-	; TODO: Implement alphanumeric encoding
-	;
-	; Algorithm:
-	;   1. Count characters in URL (stop at null)
-	;   2. Validate length (<= 47)
-	;   3. Write mode indicator (0010) to bit stream
-	;   4. Write character count (9 bits) to bit stream
-	;   5. Process character pairs:
-	;      - Lookup each character in alphanumeric table
-	;      - Calculate: value1 * 45 + value2
-	;      - Write as 11-bit value to bit stream
-	;   6. Process remainder character (if odd count):
-	;      - Lookup character value
-	;      - Write as 6-bit value to bit stream
-	;   7. Write terminator (0000, up to 4 bits)
-	;   8. Pad to byte boundary with zeros
-	;   9. Fill remaining 44 bytes with $EC/$11 alternating
-	;
-	; Test:
-	;   URL: "HTTP://GBQR.US/GAME01/AB/001C4EX"
-	;   Expected first bytes: $21 $03 $1A $A6 $5F ...
-	;   (Compare with TestData_Bulbasaur in test_fixtures.asm)
+	; 1. Count characters in URL
+	ld hl, wQRURLBuffer
+	push hl            ; Save URL buffer start
+	call StrLen
+	pop hl             ; Restore URL buffer start
 
-	; Placeholder
+	; 2. Validate length (must be ≤ 47)
+	cp 48
+	jr nc, .error      ; If >= 48, error
+
+	; Save character count
+	ld [wQRCharCount], a
+
+	; 3. Initialize bit position to 0
 	xor a
+	ld [wQRBitPosition], a
+
+	; 4. Point hl to output buffer
+	ld hl, wQRCodewords
+
+	; 5. Write mode indicator (4 bits: 0010 = alphanumeric)
+	ld bc, QR_MODE_ALPHANUMERIC  ; bc = 0b0010
+	ld a, 4            ; 4 bits
+	call WriteBits
+
+	; 6. Write character count (9 bits for Version 3)
+	ld a, [wQRCharCount]
+	ld c, a
+	ld b, 0            ; bc = character count
+	ld a, 9            ; 9 bits
+	call WriteBits
+
+	; 7. Process character pairs
+	ld hl, wQRURLBuffer
+	ld a, [wQRCharCount]
+	srl a              ; a = char_count / 2 (number of pairs)
+	ld [wQRPairCount], a
+
+.pairLoop
+	ld a, [wQRPairCount]
+	or a
+	jr z, .pairsDone
+
+	; Get first character
+	ld a, [hli]
+	push hl
+	call LookupAlphanumeric
+	jr nc, .error      ; Invalid character
+	push af            ; Save value1
+
+	; Get second character
+	pop hl             ; Restore hl (it was modified)
+	push hl
+	ld a, [hli]
+	call LookupAlphanumeric
+	pop hl
+	jr nc, .error      ; Invalid character
+
+	; Calculate value1 * 45 + value2
+	ld c, a            ; Save value2 in c
+	pop af             ; Get value1
+	call Multiply45    ; hl = value1 * 45
+	ld b, h
+	ld a, l
+	add a, c           ; a = (value1*45) + value2
+	ld c, a
+	adc a, b
+	sub c
+	ld b, a            ; bc = pair value
+
+	; Write 11 bits
+	pop hl             ; Restore URL pointer
+	inc hl             ; Move past second character
+	push hl
+	ld hl, wQRCodewords
+	ld a, 11
+	call WriteBits
+
+	; Decrement pair count
+	ld a, [wQRPairCount]
+	dec a
+	ld [wQRPairCount], a
+
+	pop hl             ; Restore URL pointer
+	jr .pairLoop
+
+.pairsDone
+	; 8. Handle remainder character (if odd count)
+	ld a, [wQRCharCount]
+	and 1              ; Check if odd
+	jr z, .noRemainder
+
+	; Process last character (6 bits)
+	pop hl             ; hl still points to last+1 char? No, need to get it
+	ld hl, wQRURLBuffer
+	ld a, [wQRCharCount]
+	dec a              ; Index of last character
+	ld d, 0
+	ld e, a
+	add hl, de         ; hl points to last character
+
+	ld a, [hl]
+	call LookupAlphanumeric
+	jr nc, .error
+
+	ld c, a
+	ld b, 0            ; bc = remainder value
+	ld hl, wQRCodewords
+	ld a, 6
+	call WriteBits
+
+.noRemainder
+	; 9. Write terminator (up to 4 bits of 0000)
+	; Calculate how many terminator bits to add
+	ld a, [wQRBitPosition]
+	or a
+	jr z, .noTerminator ; If at byte boundary, no terminator needed
+
+	; Add zeros until we reach byte boundary or 4 bits max
+	ld bc, 0           ; Value = 0
+	ld a, 4            ; Max 4 bits
+	ld hl, wQRCodewords
+	call WriteBits
+
+.noTerminator
+	; 10. Pad to byte boundary
+	ld a, [wQRBitPosition]
+	or a
+	jr z, .byteAligned
+
+	; Fill rest of current byte with zeros
+	; (WriteBits already handles this)
+
+.byteAligned
+	; 11. Fill remaining capacity with $EC/$11 alternating
+	; Calculate how many bytes we've written
+	ld a, [wQRBitPosition]
+	or a
+	jr z, .onByteBoundary
+	; If not on byte boundary, we have a partial byte
+	; Move to next byte
+	inc hl
+
+.onByteBoundary
+	; Calculate bytes written: hl - wQRCodewords
+	push hl
+	ld de, wQRCodewords
+	or a               ; Clear carry
+	ld a, l
+	sub e
+	ld c, a            ; c = bytes written (low)
+	ld a, h
+	sbc d
+	ld b, a            ; bc = bytes written
+	pop hl
+
+	; We need to fill to 44 bytes
+	ld a, 44
+	sub c              ; a = bytes remaining
+	jr z, .done        ; If 0, we're done
+
+	ld b, a            ; b = bytes remaining
+	ld a, QR_PAD_BYTE_1  ; Start with $EC
+
+.padLoop
+	ld [hli], a        ; Write padding byte
+	dec b
+	jr z, .done
+
+	; Alternate between $EC and $11
+	cp QR_PAD_BYTE_1
+	jr z, .useByte2
+	ld a, QR_PAD_BYTE_1
+	jr .padLoop
+
+.useByte2
+	ld a, QR_PAD_BYTE_2
+	jr .padLoop
+
+.done
+	; Success!
+	ld a, 44
+	scf
+	ret
+
+.error
+	; Error - clear carry
+	or a
 	ret
 
 
@@ -63,58 +226,113 @@ EncodeAlphanumeric::
 ; Output:
 ;   - a: Alphanumeric value (0-44)
 ;   - Carry flag set if valid character
-; Destroys: hl
+; Destroys: hl, bc
 LookupAlphanumeric::
-	; TODO: Implement character lookup
-	;
-	; Alphanumeric table (45 characters):
-	;   0-9  -> values 0-9
-	;   A-Z  -> values 10-35
-	;   SPACE -> value 36
-	;   $ % * + - . / : -> values 37-44
-	;
-	; Algorithm:
-	;   1. Check if character is in valid range
-	;   2. Search AlphanumericTable for character
-	;   3. Return index if found
-	;   4. Set carry on success, clear on failure
+	push de            ; Save de
+	ld c, a            ; Save character in c
+	ld hl, AlphanumericTable
+	ld b, 0            ; b will hold the index counter
 
-	scf  ; Placeholder: always succeed
+.searchLoop
+	ld a, [hli]        ; Load character from table
+	cp c               ; Compare with target character
+	jr z, .found       ; If match, we found it
+
+	inc b              ; Increment index counter
+	ld a, b
+	cp AlphanumericTableLength  ; Check if we've searched all 45 chars
+	jr c, .searchLoop  ; Continue if b < 45
+
+	; Not found - clear carry and return
+	or a               ; Clear carry flag
+	pop de
+	ret
+
+.found
+	ld a, b            ; Return index in a
+	scf                ; Set carry flag for success
+	pop de
 	ret
 
 
-; Write N bits to the bit stream
+; Write N bits to the bit stream (simplified byte-oriented version)
 ; Input:
-;   - bc: value to write (right-aligned)
-;   - a: number of bits to write (1-16)
-;   - hl: pointer to current byte in output buffer
-;   - d: current bit position in byte (0-7)
+;   - bc: value to write (right-aligned, up to 16 bits)
+;   - a: number of bits to write (must be 4, 6, 9, or 11 for our use case)
+;   - hl: pointer to output buffer (will be updated)
+;   - [wQRBitPosition]: current bit offset (0-7 within current byte)
 ; Output:
-;   - hl: updated output pointer
-;   - d: updated bit position
-; Destroys: a, bc, e
+;   - hl: advanced to current write position
+;   - [wQRBitPosition]: updated bit position
+; Destroys: a, bc, de
+;
+; Note: This is a specialized version for QR encoding that writes bits
+; one at a time. For production, a lookup table approach would be faster.
 WriteBits::
-	; TODO: Implement bit-level writing
-	;
-	; This is the most complex part of encoding.
-	; Bits are written MSB first, packed into bytes.
-	;
-	; Example: Write 11 bits with value $1CD (0b00111001101)
-	;   Current byte: [hl] = $21 (0b00100001), bit position d = 0
-	;   After writing:
-	;     Byte 0: $21 (unchanged, already had first 8 bits)
-	;     Byte 1: $CD >> 3 = need to shift and combine
-	;
-	; Algorithm:
-	;   1. While bits_remaining > 0:
-	;      a. Calculate bits_in_current_byte = 8 - bit_position
-	;      b. Take min(bits_in_current_byte, bits_remaining)
-	;      c. Extract those bits from value
-	;      d. Shift and OR into current byte
-	;      e. Update bit_position and byte pointer
-	;      f. Decrement bits_remaining
+	ld e, a            ; e = number of bits to write
 
-	ret
+.loop
+	; Check if done
+	ld a, e
+	or a
+	ret z
+
+	; Get current bit position
+	ld a, [wQRBitPosition]
+
+	; If bit position is 0, we're at the start of a new byte
+	or a
+	jr nz, .notNewByte
+	ld [hl], 0         ; Clear the byte
+
+.notNewByte
+	; Extract MSB from bc and write it
+	; Check if bit 15 of bc is set (for up to 16-bit values)
+	; We'll check bit (e-1) of bc
+
+	; Shift bc left to get next bit into carry
+	sla c
+	rl b
+
+	; If carry set, set the corresponding bit in [hl]
+	jr nc, .bitIsZero
+
+	; Set bit at position [wQRBitPosition]
+	push bc
+	ld a, [wQRBitPosition]
+	ld b, a
+	ld a, $80          ; Start with bit 7
+.shiftBit
+	ld c, a
+	ld a, b
+	or a
+	ld a, c
+	jr z, .shifted
+	srl a              ; Shift right to get to correct bit position
+	dec b
+	jr .shiftBit
+.shifted
+	or [hl]            ; OR with current byte
+	ld [hl], a
+	pop bc
+
+.bitIsZero
+	; Increment bit position
+	ld a, [wQRBitPosition]
+	inc a
+	cp 8
+	jr nz, .sameByte
+
+	; Move to next byte
+	inc hl
+	xor a              ; Reset bit position to 0
+
+.sameByte
+	ld [wQRBitPosition], a
+
+	; Decrement bits remaining
+	dec e
+	jr .loop
 
 
 ; ============================================================
@@ -155,24 +373,38 @@ AlphanumericTableLength EQU AlphanumericTableEnd - AlphanumericTable
 ; ============================================================
 
 ; Multiply a by 45 (for pair encoding)
-; Input: a = value
+; Input: a = value (0-44)
 ; Output: hl = a * 45
-; Destroys: de
+; Destroys: de, bc
 Multiply45::
-	; TODO: Implement multiplication
-	;
-	; Optimization: 45 = 32 + 8 + 4 + 1
-	; So: a * 45 = (a << 5) + (a << 3) + (a << 2) + a
-	;
-	; Algorithm:
-	;   1. Save a in l
-	;   2. Calculate a << 5 (a * 32)
-	;   3. Add a << 3 (a * 8)
-	;   4. Add a << 2 (a * 4)
-	;   5. Add a (a * 1)
-	;   6. Result in hl
+	; Use approach: 45 = 9 * 5, so a * 45 = (a * 9) * 5
+	; Step 1: Calculate a * 9 = a * 8 + a
+	; Step 2: Multiply result by 5
 
-	ld hl, 0  ; Placeholder
+	ld l, a            ; hl = a
+	ld h, 0
+
+	; Save original value
+	ld c, l
+	ld b, h            ; bc = a
+
+	; hl = a * 8
+	add hl, hl         ; hl = a * 2
+	add hl, hl         ; hl = a * 4
+	add hl, hl         ; hl = a * 8
+
+	; hl = a * 8 + a = a * 9
+	add hl, bc         ; hl = a * 9
+
+	; Now multiply by 5: hl * 5 = hl * 4 + hl
+	ld d, h
+	ld e, l            ; de = a * 9 (save it)
+
+	add hl, hl         ; hl = (a*9) * 2
+	add hl, hl         ; hl = (a*9) * 4
+
+	add hl, de         ; hl = (a*9)*4 + (a*9) = (a*9)*5 = a*45
+
 	ret
 
 
@@ -181,16 +413,20 @@ Multiply45::
 ; Output: a = character count
 ; Destroys: hl
 StrLen::
-	; TODO: Count characters until null
-	;
-	; Algorithm:
-	;   1. Initialize counter to 0
-	;   2. Load byte from [hl]
-	;   3. If byte is 0, return counter
-	;   4. Increment counter and hl
-	;   5. Repeat from step 2
+	push bc           ; Save bc (we'll use b as counter)
+	ld b, 0           ; Initialize counter to 0
 
-	xor a  ; Placeholder
+.loop
+	ld a, [hl]        ; Load byte from [hl]
+	or a              ; Check if byte is 0 (null terminator)
+	jr z, .done       ; If zero, we're done
+	inc b             ; Increment counter
+	inc hl            ; Move to next character
+	jr .loop          ; Repeat
+
+.done
+	ld a, b           ; Return count in a
+	pop bc            ; Restore bc
 	ret
 
 
