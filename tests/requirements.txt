@@ -1,0 +1,20 @@
+# Testing dependencies for QR Code implementation
+pytest>=7.0.0
+pytest-cov>=4.0.0
+
+# QR Code libraries for reference implementation and validation
+qrcode[pil]>=7.4.0
+pyzbar>=0.1.9
+opencv-python>=4.8.0
+
+# Reed-Solomon error correction
+reedsolo>=1.7.0
+
+# Image processing
+Pillow>=10.0.0
+
+# Utilities
+numpy>=1.24.0
+
+# Game Boy emulator for assembly testing
+pyboy>=2.0.0

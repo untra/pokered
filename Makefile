@@ -45,7 +45,7 @@ RGBLINK ?= $(RGBDS)rgblink
 .SECONDEXPANSION:
 .PRECIOUS:
 .SECONDARY:
-.PHONY: all red blue blue_debug clean tidy compare tools
+.PHONY: all red blue blue_debug clean tidy compare tools test test-qr gen-qr-fixtures
 
 all: $(roms)
 red:        pokered.gbc
@@ -196,3 +196,17 @@ gfx/trade/game_boy.2bpp: tools/gfx += --remove-duplicates
 %.blk: ;
 %.bst: ;
 %.rle: ;
+
+### QR Code Testing
+
+test: test-qr
+	@echo "All tests passed!"
+
+test-qr:
+	@echo "Running QR Code test suite..."
+	python3 -m pytest tests/qr/ -v --tb=short
+
+gen-qr-fixtures:
+	@echo "Generating QR Code test fixtures..."
+	python3 tools/qr_gen_fixtures.py
+
