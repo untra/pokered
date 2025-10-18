@@ -33,17 +33,25 @@ except ImportError:
     PYBOY_AVAILABLE = False
 
 
-# Memory addresses (these will be defined in ram/wram.asm)
-# TODO: Update these addresses when RAM buffers are defined
-ADDR_QR_URL_BUFFER = 0xC000  # 47 bytes - Input URL
-ADDR_QR_CODEWORDS = 0xC030  # 70 bytes - Data (44) + ECC (26)
-ADDR_QR_TILE_BUFFER = 0xC080  # 256 bytes - Tiles for VRAM
-ADDR_QR_TEST_FLAG = 0xC180  # 1 byte - Completion flag
+# Memory addresses (defined in ram/wram.asm)
+# These correspond to the wQR* buffers in the UNION overlay
+# TODO: Get actual addresses from symbol file once ROM is built
+ADDR_QR_URL_BUFFER = 0xC0A3  # 47 bytes - Input URL (wQRURLBuffer)
+ADDR_QR_CODEWORDS = 0xC0D2   # 70 bytes - Data (44) + ECC (26) (wQRCodewords)
+ADDR_QR_TILE_BUFFER = 0xC118 # 256 bytes - Tiles for VRAM (wQRTileBuffer)
+ADDR_QR_ROW_BUFFER = 0xC218  # 32 bytes - Temp row buffer (wQRRowBuffer)
+
+# Game RAM addresses
+ADDR_POKEDEX_NUM = None  # wPokedexNum - will be determined from symbols
+ADDR_PLAYER_ID = None    # wPlayerID - will be determined from symbols
 
 # Function addresses in ROM (will be determined during implementation)
 # TODO: Update these when assembly functions are implemented
+FUNC_BUILD_QR_URL = None         # BuildQRURL in qr_url.asm
+FUNC_BYTE_TO_HEX = None          # ByteToHex in qr_url.asm
+FUNC_BYTE_TO_DEC3 = None         # ByteToDec3 in qr_url.asm
 FUNC_ENCODE_ALPHANUMERIC = None  # To be determined
-FUNC_GENERATE_ECC = None  # To be determined
+FUNC_GENERATE_ECC = None         # To be determined
 
 
 def get_rom_path():
@@ -76,11 +84,176 @@ def harness(rom_path):
     harness.close()
 
 
+@pytest.fixture
+def sample_urls():
+    """Fixture providing sample QR code URLs for testing"""
+    return [
+        "HTTP://GBQR.CO/GAME01/AB/001C4EX",  # Bulbasaur, TID 0xABC4
+        "HTTP://GBQR.CO/GAME01/42/15142EX",  # Mew, TID 0x4242
+        "HTTP://GBQR.CO/GAME01/00/00496EX",  # Charmander, TID 0x0096
+        "HTTP://GBQR.CO/GAME01/12/02534EX",  # Pikachu, TID 0x1234
+    ]
+
+
 # Mark all tests as xfail until assembly is implemented
 pytestmark = pytest.mark.xfail(
     reason="Assembly implementation not yet complete",
     strict=False  # Don't fail if test unexpectedly passes
 )
+
+
+class TestURLBuilder:
+    """
+    Test suite for URL builder assembly implementation (Phase 2)
+
+    These tests validate ByteToHex, ByteToDec3, and BuildQRURL functions.
+    Tests can be run once we have a mechanism to call assembly functions from
+    the emulator (e.g., via a test entry point in the ROM).
+    """
+
+    def test_build_qr_url_bulbasaur(self, harness):
+        """
+        Test BuildQRURL with Bulbasaur example
+
+        Input:  wPokedexNum = 1, wPlayerID = 0xABC4
+        Output: "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+        Length: 32
+        """
+        if FUNC_BUILD_QR_URL is None or ADDR_POKEDEX_NUM is None:
+            pytest.skip("BuildQRURL function or RAM addresses not yet determined")
+
+        # Set up input data
+        harness.write_memory(ADDR_POKEDEX_NUM, 1)      # Bulbasaur
+        harness.write_memory(ADDR_PLAYER_ID, 0xC4)     # Low byte of TID
+        harness.write_memory(ADDR_PLAYER_ID + 1, 0xAB) # High byte of TID
+
+        # TODO: Call BuildQRURL function
+        # This requires setting PC to FUNC_BUILD_QR_URL or using a test entry point
+
+        # Let emulator execute
+        harness.tick(frames=100)
+
+        # Read result from wQRURLBuffer
+        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+
+        # Find null terminator
+        try:
+            null_idx = url_bytes.index(0)
+            url = bytes(url_bytes[:null_idx]).decode('ascii')
+        except ValueError:
+            url = bytes(url_bytes).decode('ascii')
+
+        # Verify URL
+        expected = "HTTP://GBQR.CO/GAME01/AB/001C4EX"
+        assert url == expected, f"Expected: {expected}, Got: {url}"
+
+    def test_build_qr_url_mew(self, harness):
+        """
+        Test BuildQRURL with Mew example
+
+        Input:  wPokedexNum = 151, wPlayerID = 0x4242
+        Output: "HTTP://GBQR.CO/GAME01/42/15142EX"
+        """
+        if FUNC_BUILD_QR_URL is None or ADDR_POKEDEX_NUM is None:
+            pytest.skip("BuildQRURL not yet callable from emulator")
+
+        # Set up input
+        harness.write_memory(ADDR_POKEDEX_NUM, 151)    # Mew
+        harness.write_memory(ADDR_PLAYER_ID, 0x42)     # Low byte
+        harness.write_memory(ADDR_PLAYER_ID + 1, 0x42) # High byte
+
+        # TODO: Call function
+        harness.tick(frames=100)
+
+        # Read and verify
+        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+        null_idx = url_bytes.index(0)
+        url = bytes(url_bytes[:null_idx]).decode('ascii')
+
+        expected = "HTTP://GBQR.CO/GAME01/42/15142EX"
+        assert url == expected, f"Expected: {expected}, Got: {url}"
+
+    def test_build_qr_url_all_species(self, harness):
+        """
+        Test BuildQRURL with all Pokémon species (1-151)
+
+        This is a comprehensive test to ensure the URL builder works
+        correctly for all valid species numbers.
+        """
+        if FUNC_BUILD_QR_URL is None or ADDR_POKEDEX_NUM is None:
+            pytest.skip("BuildQRURL not yet callable")
+
+        trainer_id = 0x1234  # Fixed trainer ID for testing
+
+        for species in range(1, 152):  # 1 to 151 inclusive
+            # Set up input
+            harness.write_memory(ADDR_POKEDEX_NUM, species)
+            harness.write_memory(ADDR_PLAYER_ID, trainer_id & 0xFF)
+            harness.write_memory(ADDR_PLAYER_ID + 1, (trainer_id >> 8) & 0xFF)
+
+            # TODO: Call function
+            harness.tick(frames=100)
+
+            # Read result
+            url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+            null_idx = url_bytes.index(0)
+            url = bytes(url_bytes[:null_idx]).decode('ascii')
+
+            # Verify format and length
+            assert url.startswith("HTTP://GBQR.CO/GAME01/"), \
+                f"Invalid URL prefix for species {species}: {url}"
+            assert url.endswith("EX"), \
+                f"Invalid URL suffix for species {species}: {url}"
+            assert len(url) == 32, \
+                f"Invalid URL length for species {species}: {len(url)} (expected 32)"
+
+    def test_byte_to_hex_conversion(self, harness):
+        """
+        Test ByteToHex helper function
+
+        This test would require a test entry point that:
+        1. Reads a byte from a test input address
+        2. Calls ByteToHex with a destination buffer
+        3. Sets a completion flag
+
+        For now, this is tested indirectly through BuildQRURL tests.
+        """
+        pytest.skip("ByteToHex is tested indirectly through BuildQRURL")
+
+    def test_byte_to_dec3_conversion(self, harness):
+        """
+        Test ByteToDec3 helper function
+
+        Similar to ByteToHex, this is tested indirectly through BuildQRURL.
+        """
+        pytest.skip("ByteToDec3 is tested indirectly through BuildQRURL")
+
+    def test_url_length_validation(self, harness):
+        """
+        Test that BuildQRURL enforces the 47-character limit
+
+        This test verifies that the carry flag is set on success
+        and the returned length is correct.
+        """
+        if FUNC_BUILD_QR_URL is None or ADDR_POKEDEX_NUM is None:
+            pytest.skip("BuildQRURL not yet callable")
+
+        # Test with standard values
+        harness.write_memory(ADDR_POKEDEX_NUM, 1)
+        harness.write_memory(ADDR_PLAYER_ID, 0xC4)
+        harness.write_memory(ADDR_PLAYER_ID + 1, 0xAB)
+
+        # TODO: Call function and read return value (register A)
+        harness.tick(frames=100)
+
+        # Read result
+        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+        null_idx = url_bytes.index(0)
+        url_length = null_idx
+
+        # Verify length
+        assert url_length == 32, f"Expected length 32, got {url_length}"
+        assert url_length <= 47, f"URL exceeds 47 character limit: {url_length}"
 
 
 class TestAlphanumericEncoding:

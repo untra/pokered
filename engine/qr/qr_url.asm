@@ -30,27 +30,84 @@
 ;   - Carry flag set on success
 ; Destroys: bc, de, hl
 BuildQRURL::
-	; TODO: Implement URL building
-	;
-	; Algorithm:
-	;   1. Copy base URL "HTTP://GBQR.CO/" to wQRURLBuffer
-	;   2. Append game constant "GAME01"
-	;   3. Append separator "/"
-	;   4. Convert Trainer ID high byte to 2-char hex
-	;   5. Append separator "/"
-	;   6. Convert species number to 3-digit decimal
-	;   7. Convert Trainer ID low byte to 2-char hex
-	;   8. Append extra data "EX" (placeholder)
-	;   9. Write null terminator
-	;   10. Return length in a
-	;
-	; Test:
-	;   wPokedexNum = 1, wPlayerID = $ABC4
-	;   Expected: "HTTP://GBQR.CO/GAME01/AB/001C4EX"
-	;   Length: 32
+	; Set up destination pointer and save start address
+	ld hl, wQRURLBuffer
+	push hl                ; Save start address for length calculation
 
-	; Placeholder
+	; 1. Copy base URL "HTTP://GBQR.CO/" (15 bytes)
+	ld de, BaseURL
+	ld bc, BaseURLLength
+	call CopyData
+
+	; 2. Append game constant "GAME01" (6 bytes)
+	ld de, GameConstant
+	ld bc, GameConstantLength
+	call CopyData
+
+	; 3. Append separator "/"
+	ld a, "/"
+	ld [hli], a
+
+	; 4. Convert Trainer ID high byte to 2-char hex
+	ld a, [wPlayerID + 1]  ; Get high byte of trainer ID
+	call ByteToHex         ; Converts to hex and advances hl
+
+	; 5. Append separator "/"
+	ld a, "/"
+	ld [hli], a
+
+	; 6. Convert species number to 3-digit decimal
+	ld a, [wPokedexNum]    ; Get species number
+	call ByteToDec3        ; Converts to decimal and advances hl
+
+	; 7. Convert Trainer ID low byte to 2-char hex
+	ld a, [wPlayerID]      ; Get low byte of trainer ID
+	call ByteToHex         ; Converts to hex and advances hl
+
+	; 8. Append extra data "EX" (2 bytes)
+	ld de, ExtraSuffix
+	ld bc, ExtraSuffixLength
+	call CopyData
+
+	; 9. Write null terminator
 	xor a
+	ld [hl], a             ; Write null terminator (hl now points to null byte)
+
+	; 10. Calculate length and return
+	; Length = current hl - start address
+	pop de                 ; Restore start address to de
+	or a                   ; Clear carry
+	ld a, l
+	sub e                  ; a = low byte difference
+	ld c, a                ; Save low byte
+	ld a, h
+	sbc d                  ; a = high byte difference (should be 0)
+	; Length is now in c (should be 32)
+
+	ld a, c                ; Return length in a
+
+	; Set carry flag for success
+	scf
+
+	ret
+
+
+; Helper function: Copy data from source to destination
+; Input:
+;   - de: source address
+;   - bc: length
+;   - hl: destination address (updated)
+; Output:
+;   - hl: advanced by bc bytes
+; Destroys: a, bc, de, hl
+CopyData:
+	ld a, [de]             ; Load byte from source
+	ld [hli], a            ; Write to dest and increment hl
+	inc de                 ; Increment source
+	dec bc                 ; Decrement counter
+	ld a, b                ; Check if bc == 0
+	or c
+	jr nz, CopyData        ; Continue if not zero
 	ret
 
 
@@ -61,20 +118,36 @@ BuildQRURL::
 ; Output:
 ;   - [hl] and [hl+1]: two hex characters
 ;   - hl: advanced by 2
-; Destroys: a, b
+; Destroys: a, b, c, de
 ByteToHex::
-	; TODO: Convert byte to hex
-	;
-	; Example: a=$AB -> [hl]='A', [hl+1]='B'
-	;
-	; Algorithm:
-	;   1. Save byte in b
-	;   2. Extract high nibble (byte >> 4)
-	;   3. Convert to ASCII hex character
-	;   4. Write to [hl], increment hl
-	;   5. Extract low nibble (byte & $0F)
-	;   6. Convert to ASCII hex character
-	;   7. Write to [hl], increment hl
+	; Save byte in b for later
+	ld b, a
+
+	; Extract high nibble (byte >> 4)
+	swap a          ; Swap nibbles: 0xAB -> 0xBA
+	and $0F         ; Mask low nibble: 0xBA -> 0x0A
+
+	; Convert to hex character using lookup table
+	ld de, HexChars
+	add e           ; de = HexChars + nibble value
+	ld e, a
+	ld a, [de]      ; Load hex character from table
+
+	; Write high nibble character
+	ld [hli], a     ; Write to [hl] and increment hl
+
+	; Extract low nibble from original byte
+	ld a, b         ; Restore original byte
+	and $0F         ; Mask low nibble: 0xAB -> 0x0B
+
+	; Convert to hex character
+	ld de, HexChars
+	add e           ; de = HexChars + nibble value
+	ld e, a
+	ld a, [de]      ; Load hex character from table
+
+	; Write low nibble character
+	ld [hli], a     ; Write to [hl] and increment hl
 
 	ret
 
@@ -88,17 +161,50 @@ ByteToHex::
 ;   - hl: advanced by 3
 ; Destroys: a, bc, de
 ByteToDec3::
-	; TODO: Convert byte to 3-digit decimal
-	;
-	; Example: a=151 -> [hl]='1', [hl+1]='5', [hl+2]='1'
-	;          a=1   -> [hl]='0', [hl+1]='0', [hl+2]='1'
-	;
-	; Algorithm:
-	;   1. Divide by 100 -> hundreds digit
-	;   2. Remainder divide by 10 -> tens digit
-	;   3. Remainder -> ones digit
-	;   4. Convert each to ASCII ('0' + digit)
-	;   5. Write to destination
+	ld c, a         ; Save original value in c
+	ld b, 0         ; b will hold hundreds digit
+
+	; Extract hundreds digit (divide by 100)
+	; Since max value is 255, hundreds can only be 0, 1, or 2
+.div100Loop
+	cp 100          ; Compare a with 100
+	jr c, .div100Done ; If a < 100, done
+	sub 100         ; a = a - 100
+	inc b           ; Increment hundreds counter
+	jr .div100Loop
+
+.div100Done
+	; Now: b = hundreds digit (0-2), a = remainder (0-99)
+
+	; Convert hundreds to ASCII and write
+	push af         ; Save remainder
+	ld a, b
+	add "0"         ; Convert to ASCII
+	ld [hli], a     ; Write and increment hl
+	pop af          ; Restore remainder
+
+	; Extract tens digit (divide remainder by 10)
+	ld b, 0         ; b will hold tens digit
+.div10Loop
+	cp 10           ; Compare a with 10
+	jr c, .div10Done ; If a < 10, done
+	sub 10          ; a = a - 10
+	inc b           ; Increment tens counter
+	jr .div10Loop
+
+.div10Done
+	; Now: b = tens digit (0-9), a = ones digit (0-9)
+
+	; Convert tens to ASCII and write
+	push af         ; Save ones digit
+	ld a, b
+	add "0"         ; Convert to ASCII
+	ld [hli], a     ; Write and increment hl
+	pop af          ; Restore ones digit
+
+	; Convert ones to ASCII and write
+	add "0"         ; Convert to ASCII
+	ld [hli], a     ; Write and increment hl
 
 	ret
 

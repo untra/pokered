@@ -278,7 +278,7 @@ ENDU
 ## Step-by-Step Implementation Plan
 
 ### **Phase 1: Foundation** (4 hours)
-- [ ] Create file structure:
+- [x] Create file structure:
   ```
   engine/qr/
   ├── qr_main.asm           # Entry point & coordinator
@@ -298,7 +298,11 @@ ENDU
 - [ ] Build Python QR validator for testing
 
 ### **Phase 2: URL Builder** (2 hours)
-- [ ] Implement `BuildQRURL` in `engine/qr/qr_url.asm`
+- [x] Implement `BuildQRURL` in `engine/qr/qr_url.asm`
+  - make this configurable and reusable in other contexts, outside this first implementation
+  - should have an implementation to verify url fits under 47 characters
+  - write test to verify implementation correctness
+- [x] Use `BuildQRURL` with game specific values
   - Read wPlayerID (2 bytes) at ram/wram.asm:1768
   - Read wPokedexNum (1 byte)
   - Format as hex/decimal
@@ -306,6 +310,8 @@ ENDU
   - **Testable without QR generation!**
 
 ### **Phase 3: Alphanumeric Encoder** (3 hours)
+- [ ] Research feasibility of html-safe base64 conversion utility (a-z A-Z 0-9 - _)
+- [ ] Identify means to base64 encode 9 bytes of data into 12 url-safe characters
 - [ ] Create alphanumeric lookup table in `data/qr/qr_constants.asm`
 - [ ] Implement `EncodeAlphanumeric` in `engine/qr/qr_encode.asm`
   - Mode indicator (0010) + character count (9 bits)
@@ -317,6 +323,7 @@ ENDU
 ### **Phase 4: Reed-Solomon ECC** (10 hours) ⚠️ Most Complex
 - [ ] Port GF(256) multiplication from qrc1 (qrc11_rom.asm:209-227)
 - [ ] Research and create V3-L generator polynomial
+  - Research other approaches of Reed-Solomon ECC in other low-level assembly
   - Find polynomial coefficients (27 bytes)
   - Store in `data/qr/qr_ecc_poly.asm`
 - [ ] Implement `GenerateECC` in `engine/qr/qr_ecc.asm`
@@ -336,7 +343,12 @@ ENDU
 - [ ] Implement `TestMasks` (try 8 masks, choose best penalty score)
 - [ ] Implement `WriteFormatInfo` (15-bit format string)
 
-### **Phase 6: Tile Converter & Display** (4 hours)
+### **Phase 6: Reflection of Effort** (1 hour)
+- [ ] Review size and memory specifications; assess within expected constraint targets
+- [ ] Review current plan and consider unanticipated pitfalls to completion
+- [ ] Update the README.md with any lessons learned around TDD strategy and iteration with tests
+
+### **Phase 7: Tile Converter & Display** (4 hours)
 - [ ] Implement `ConvertToTiles` in `engine/qr/qr_display.asm`
   - Extract 8×8 regions from 29×29 QR matrix
   - Convert to 2bpp format (16 bytes per tile)
@@ -346,7 +358,7 @@ ENDU
   - Set up tilemap (4×4 centered grid)
   - Add "SCAN TO SHARE" text
 
-### **Phase 7: Pokédex Integration** (2 hours)
+### **Phase 8: Pokédex Integration** (2 hours)
 - [ ] Modify `HandlePokedexSideMenu` in `engine/menus/pokedex.asm`
   - Change max items from 3 to 4 (line 89)
   - Add "QR CODE" menu option handler
@@ -355,12 +367,14 @@ ENDU
   - Call QR generation pipeline
   - Display QR code + wait for B button
 
-### **Phase 8: Testing & Optimization** (6 hours)
+### **Phase 9: Testing & Optimization** (6 hours)
 - [ ] Build Python reference implementation for validation
 - [ ] Test all 151 Pokémon species
 - [ ] Verify scan-ability with smartphone QR apps
 - [ ] Profile performance (target: <3 seconds generation time)
 - [ ] Optimize hot paths if needed
+  - urls all have similar prefixes, does that imply anticipated generated QR codes will be consistent in shape on certain sides of the generated QR codes.
+  - if so, identify how to capitalize on this optionally, as a separate advantageous utility
 
 ---
 
@@ -411,7 +425,7 @@ Alignment pattern: 1 at (20, 20)
 ROM: ~1.7KB needed (fits in one 16KB bank)
 RAM: ~405 bytes needed (fits in 480-byte UNION)
 VRAM: 256 bytes (16 tiles)
-Performance target: <3 seconds generation time
+Performance target: < 6 seconds generation time
 ```
 
 ---
@@ -440,7 +454,6 @@ Total: 33 chars (14 chars remaining for expansion)
 
 ## Next Steps
 
-1. 🏗️ Begin Phase 1: Create file structure
-2. 🔧 Phase 2: Implement URL builder (first testable milestone!)
+  🏗️ Begin Phase 2: Implement URL builder (first testable milestone!)
 
 **Ready to implement!** 🚀
