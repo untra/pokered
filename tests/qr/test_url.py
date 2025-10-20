@@ -20,6 +20,11 @@ Test Strategy:
 import pytest
 from pathlib import Path
 
+from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
+
+DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
+MAX_CHARS = DEFAULT_VERSION.max_chars
+
 
 class TestByteToHex:
     """
@@ -233,7 +238,7 @@ class TestBuildQRURL:
         assert url[30:32] == "EX"  # Extra suffix
 
     def test_length_under_limit(self):
-        """Ensure all generated URLs are under 47 character limit"""
+        f"""Ensure all generated URLs are under {MAX_CHARS} character limit"""
         # Test a variety of values
         test_cases = [
             (1, 0xABC4),
@@ -246,7 +251,9 @@ class TestBuildQRURL:
 
         for species, trainer_id in test_cases:
             url = self.build_qr_url(species, trainer_id)
-            assert len(url) <= 47, f"URL too long: {len(url)} chars for species={species}, tid={trainer_id:04X}"
+            assert len(url) <= MAX_CHARS, (
+                f"URL too long: {len(url)} chars for species={species}, tid={trainer_id:04X}"
+            )
 
     def test_all_pokemon_species(self):
         """Test all valid Pokémon species (1-151) with random trainer IDs"""
@@ -390,25 +397,25 @@ class TestURLConfiguration:
 
 
 class TestURLLengthValidation:
-    """
+    f"""
     Tests for URL length validation
 
-    QR Version 3 alphanumeric mode has a 47-character limit.
+    QR Version 3 alphanumeric mode has a {MAX_CHARS}-character limit.
     These tests ensure the URL builder enforces this constraint.
     """
 
     def test_standard_url_within_limit(self):
-        """Standard URLs should be well under 47 character limit"""
+        f"""Standard URLs should be well under {MAX_CHARS} character limit"""
         url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
         assert len(url) == 32
-        assert len(url) <= 47
+        assert len(url) <= MAX_CHARS
 
     def test_max_length_url(self):
         """Test with maximum length values to ensure still under limit"""
         # Species 255 = 3 digits, Trainer ID 0xFFFF = 4 hex chars
         url = "HTTP://GBQR.US/GAME01/FF/255FFEX"
         assert len(url) == 32
-        assert len(url) <= 47
+        assert len(url) <= MAX_CHARS
 
     def test_url_length_budget(self):
         """Verify character budget breakdown"""
@@ -430,7 +437,7 @@ class TestURLLengthValidation:
         assert len(url) == 32
 
         # Verify we have room for expansion
-        remaining = 47 - len(url)
+        remaining = MAX_CHARS - len(url)
         assert remaining == 15, f"Should have 15 chars remaining, got {remaining}"
 
 

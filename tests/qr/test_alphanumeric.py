@@ -17,14 +17,19 @@ Algorithm (from Thonky QR Tutorial):
 7. Fill remaining with $EC/$11 alternating bytes
 """
 import pytest
+from typing import Optional
+
+from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
+
+DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
 
 
 class AlphanumericEncoder:
     """
     Reference implementation of QR Code alphanumeric encoding
 
-    This encoder produces the data codewords for QR Code Version 3,
-    Error Correction Level L (44 bytes of data).
+    This encoder produces the data codewords for the default QR version
+    (Version 3, Level L) unless overridden.
     """
 
     # Alphanumeric table (45 characters)
@@ -37,14 +42,23 @@ class AlphanumericEncoder:
     PAD_BYTE_1 = 0xEC
     PAD_BYTE_2 = 0x11
 
-    def __init__(self, data_capacity=44):
+    def __init__(
+        self,
+        data_capacity: Optional[int] = None,
+        charcount_bits: Optional[int] = None,
+        max_chars: Optional[int] = None,
+    ):
         """
         Initialize encoder
 
         Args:
-            data_capacity: Number of data bytes for the QR version (44 for V3)
+            data_capacity: Number of data bytes for the QR version
+            charcount_bits: Character count indicator width
+            max_chars: Maximum alphanumeric payload length
         """
-        self.data_capacity = data_capacity
+        self.data_capacity = data_capacity or DEFAULT_VERSION.data_codewords
+        self.charcount_bits = charcount_bits or DEFAULT_VERSION.charcount_bits
+        self.max_chars = max_chars or DEFAULT_VERSION.max_chars
         self._char_to_value = {
             char: idx for idx, char in enumerate(self.ALPHANUMERIC_TABLE)
         }
@@ -87,8 +101,10 @@ class AlphanumericEncoder:
                 )
 
         msg_length = len(message)
-        if msg_length > 47:  # V3 alphanumeric capacity
-            raise ValueError(f"Message too long: {msg_length} chars (max 47)")
+        if msg_length > self.max_chars:
+            raise ValueError(
+                f"Message too long: {msg_length} chars (max {self.max_chars})"
+            )
 
         # Build bit stream
         bits = []
@@ -96,8 +112,8 @@ class AlphanumericEncoder:
         # 1. Mode indicator (4 bits: 0010)
         bits.extend(self._int_to_bits(self.MODE_ALPHANUMERIC, 4))
 
-        # 2. Character count (9 bits for V3)
-        bits.extend(self._int_to_bits(msg_length, 9))
+        # 2. Character count (descriptor-driven width)
+        bits.extend(self._int_to_bits(msg_length, self.charcount_bits))
 
         # 3. Encode character pairs (11 bits each)
         i = 0
@@ -195,8 +211,8 @@ def test_simple_encoding():
     # Test "HELLO WORLD" (11 characters)
     result = encoder.encode("HELLO WORLD")
 
-    # Should be 44 bytes (V3 capacity)
-    assert len(result) == 44
+    # Should match descriptor data capacity
+    assert len(result) == DEFAULT_VERSION.data_codewords
 
     # First byte should contain mode indicator (0010) and start of char count
     # Mode: 0010, Count high bits: 0000 (since count = 11 = 0b000001011)
@@ -217,8 +233,8 @@ def test_encode_sample_url(sample_urls):
     url = sample_urls[0]  # "HTTP://GBQR.US/GAME01/AB/001C4EX"
     result = encoder.encode(url)
 
-    # Should be exactly 44 bytes
-    assert len(result) == 44
+    # Should be exactly data capacity bytes
+    assert len(result) == DEFAULT_VERSION.data_codewords
 
     # First byte: mode (0010) + count high nibble
     # URL length = 33, binary = 0b000100001
@@ -235,20 +251,20 @@ def test_encoding_length_edge_cases():
 
     # Single character (odd length)
     result = encoder.encode("A")
-    assert len(result) == 44
+    assert len(result) == DEFAULT_VERSION.data_codewords
 
     # Two characters (even length)
     result = encoder.encode("AB")
-    assert len(result) == 44
+    assert len(result) == DEFAULT_VERSION.data_codewords
 
-    # Maximum capacity (47 characters)
-    max_msg = "A" * 47
+    # Maximum capacity (descriptor-defined)
+    max_msg = "A" * DEFAULT_VERSION.max_chars
     result = encoder.encode(max_msg)
-    assert len(result) == 44
+    assert len(result) == DEFAULT_VERSION.data_codewords
 
-    # Too long (48 characters)
+    # Too long (exceed max chars)
     with pytest.raises(ValueError, match="too long"):
-        encoder.encode("A" * 48)
+        encoder.encode("A" * (DEFAULT_VERSION.max_chars + 1))
 
 
 def test_padding_bytes():
@@ -271,7 +287,7 @@ def test_all_sample_urls(sample_urls):
 
     for url in sample_urls:
         result = encoder.encode(url)
-        assert len(result) == 44
+        assert len(result) == DEFAULT_VERSION.data_codewords
         assert all(0 <= b <= 255 for b in result)
 
 

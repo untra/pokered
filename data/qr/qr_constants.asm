@@ -1,13 +1,11 @@
 ; QR Code Constants and Tables
 ; =============================
 ;
-; This file contains all constants and lookup tables needed for QR code generation
-;
-; Included:
-;   - QR Version 3 specifications
-;   - Alphanumeric character table
-;   - Bit manipulation constants
-;   - Display constants
+; This file contains constants and lookup tables needed for QR code generation.
+; Version-specific data now lives in data/qr/qr_versions.asm so the runtime can
+; select alternate descriptors in future phases.
+
+INCLUDE "data/qr/qr_versions.asm"
 
 
 ; ============================================================
@@ -15,23 +13,23 @@
 ; ============================================================
 
 ; Matrix dimensions
-QR_VERSION EQU 3
-QR_SIZE EQU 29               ; 29×29 modules
-QR_MATRIX_BYTES EQU 106      ; (29*29 + 7) / 8 = 106 bytes
+QR_VERSION EQU QR_VERSION_DEFAULT_ID
+QR_SIZE EQU QR_V3_MODULE_COUNT               ; 29×29 modules
+QR_MATRIX_BYTES EQU QR_V3_MATRIX_BYTES       ; (29*29 + 7) / 8 = 106 bytes
 
 ; Data capacity
-QR_DATA_CAPACITY EQU 44      ; bytes of data
-QR_ECC_CAPACITY EQU 26       ; bytes of error correction
-QR_TOTAL_CODEWORDS EQU 70    ; 44 + 26
+QR_DATA_CAPACITY EQU QR_V3_TOTAL_DATA      ; bytes of data
+QR_ECC_CAPACITY EQU QR_V3_TOTAL_ECC        ; bytes of error correction
+QR_TOTAL_CODEWORDS EQU QR_V3_TOTAL_CODEWORDS
 
 ; Error correction level
 QR_ERROR_LEVEL_L EQU %01     ; ~7% error recovery
 
 ; Alignment pattern
-QR_ALIGNMENT_POS EQU 20      ; Center position (20, 20)
+QR_ALIGNMENT_POS EQU 20      ; Center position (20, 20) for V3
 
 ; Number of blocks
-QR_NUM_BLOCKS EQU 1          ; Single block (simpler than multi-block)
+QR_NUM_BLOCKS EQU QR_V3_BLOCK_COUNT
 
 
 ; ============================================================
@@ -133,12 +131,12 @@ QR_PENALTY_BALANCE_MULT EQU 10
 ; ============================================================
 
 ; Tile display configuration
-QR_TILE_WIDTH EQU 4        ; 4 tiles wide (4×8 = 32 pixels)
-QR_TILE_HEIGHT EQU 4       ; 4 tiles high (4×8 = 32 pixels)
-QR_NUM_TILES EQU 16        ; 4×4 = 16 tiles
+QR_TILE_WIDTH EQU QR_V3_TILE_WIDTH        ; 4 tiles wide (4×8 = 32 pixels)
+QR_TILE_HEIGHT EQU QR_V3_TILE_HEIGHT      ; 4 tiles high (4×8 = 32 pixels)
+QR_NUM_TILES EQU QR_TILE_WIDTH * QR_TILE_HEIGHT
 
 ; Tile buffer size
-QR_TILE_BUFFER_SIZE EQU 256  ; 16 tiles × 16 bytes
+QR_TILE_BUFFER_SIZE EQU QR_V3_TILE_BUFFER_BYTES  ; 16 tiles × 16 bytes
 
 ; Display position (centered on Game Boy screen)
 ; Screen is 20×18 tiles (160×144 pixels)
@@ -154,10 +152,10 @@ QR_BORDER_SIZE EQU 3       ; 3-pixel white border (quiet zone)
 ; ============================================================
 
 ; RAM buffer sizes (defined in ram/wram.asm)
-WQRURLBUFFER_SIZE EQU 47      ; URL string buffer
-WQRCODEWORDS_SIZE EQU 70      ; Data + ECC codewords
-WQRMATRIX_SIZE EQU 106        ; Packed matrix bits
-WQRTILEBUFFER_SIZE EQU 256    ; Tile data for VRAM
+WQRURLBUFFER_SIZE EQU QR_V3_MAX_CHARS      ; URL string buffer (characters)
+WQRCODEWORDS_SIZE EQU QR_V3_TOTAL_CODEWORDS
+WQRMATRIX_SIZE EQU QR_V3_MATRIX_BYTES
+WQRTILEBUFFER_SIZE EQU QR_V3_TILE_BUFFER_BYTES
 WQRECCWORKSPACE_SIZE EQU 100  ; Temporary ECC workspace
 
 ; Total RAM usage: 47 + 70 + 106 + 256 + 100 = 579 bytes

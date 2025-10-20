@@ -144,12 +144,12 @@ TestFull_Mew::
 ; Constants
 ; ============================================================
 
-; NUM_TEST_VECTORS EQU 5
+NUM_TEST_VECTORS EQU 5
 
 ; Test vector table (for iteration)
-; TestVectorTable::
-;     dw TestURL_Bulbasaur, TestData_Bulbasaur, TestECC_Bulbasaur, TestFull_Bulbasaur
-;     dw TestURL_Charmander, TestData_Charmander, TestECC_Charmander, TestFull_Charmander
-;     dw TestURL_Squirtle, TestData_Squirtle, TestECC_Squirtle, TestFull_Squirtle
-;     dw TestURL_Pikachu, TestData_Pikachu, TestECC_Pikachu, TestFull_Pikachu
-;     dw TestURL_Mew, TestData_Mew, TestECC_Mew, TestFull_Mew
+TestVectorTable::
+    dw TestURL_Bulbasaur, TestData_Bulbasaur, TestECC_Bulbasaur, TestFull_Bulbasaur
+    dw TestURL_Charmander, TestData_Charmander, TestECC_Charmander, TestFull_Charmander
+    dw TestURL_Squirtle, TestData_Squirtle, TestECC_Squirtle, TestFull_Squirtle
+    dw TestURL_Pikachu, TestData_Pikachu, TestECC_Pikachu, TestFull_Pikachu
+    dw TestURL_Mew, TestData_Mew, TestECC_Mew, TestFull_Mew

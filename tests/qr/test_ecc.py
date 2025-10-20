@@ -18,7 +18,15 @@ Reed-Solomon for QR codes uses:
 - Generator polynomial: (x - α^0)(x - α^1)...(x - α^25) for 26 ECC bytes
 """
 import pytest
+from typing import Optional
 from reedsolo import RSCodec
+
+from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
+
+DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
+DATA_CODEWORDS = DEFAULT_VERSION.data_codewords
+ECC_CODEWORDS = DEFAULT_VERSION.ecc_codewords
+TOTAL_CODEWORDS = DEFAULT_VERSION.total_codewords
 
 
 class QRReedSolomon:
@@ -28,21 +36,26 @@ class QRReedSolomon:
     Uses the reedsolo library as reference implementation.
     """
 
-    def __init__(self, ecc_symbols=26):
+    def __init__(
+        self,
+        ecc_symbols: Optional[int] = None,
+        data_codewords: Optional[int] = None,
+    ):
         """
         Initialize Reed-Solomon codec
 
         Args:
             ecc_symbols: Number of error correction symbols (26 for V3-L)
         """
-        self.ecc_symbols = ecc_symbols
+        self.data_codewords = data_codewords or DEFAULT_VERSION.data_codewords
+        self.ecc_symbols = ecc_symbols or DEFAULT_VERSION.ecc_codewords
 
         # QR codes use a specific primitive polynomial and first consecutive root (fcr)
         # Primitive polynomial: 0x11D
         # FCR (First Consecutive Root): 0
         # Primitive element: 2 (generator: 0x02)
         self.rs = RSCodec(
-            nsym=ecc_symbols,
+            nsym=self.ecc_symbols,
             nsize=255,  # GF(2^8)
             fcr=0,      # First consecutive root
             prim=0x11d, # Primitive polynomial for QR codes
@@ -59,13 +72,15 @@ class QRReedSolomon:
         Returns:
             List of ECC bytes (26 bytes for V3-L)
         """
-        if len(data_bytes) != 44:
-            raise ValueError(f"Expected 44 data bytes, got {len(data_bytes)}")
+        if len(data_bytes) != self.data_codewords:
+            raise ValueError(
+                f"Expected {self.data_codewords} data bytes, got {len(data_bytes)}"
+            )
 
         # Encode the data (this appends ECC bytes)
         encoded = self.rs.encode(bytes(data_bytes))
 
-        # Extract only the ECC portion (last 26 bytes)
+        # Extract only the ECC portion (last self.ecc_symbols bytes)
         ecc_bytes = list(encoded[-self.ecc_symbols:])
 
         return ecc_bytes
@@ -88,20 +103,20 @@ class QRReedSolomon:
 
 def test_reed_solomon_initialization():
     """Test RS codec initializes correctly"""
-    rs = QRReedSolomon(ecc_symbols=26)
-    assert rs.ecc_symbols == 26
+    rs = QRReedSolomon(ecc_symbols=ECC_CODEWORDS)
+    assert rs.ecc_symbols == ECC_CODEWORDS
 
 
 def test_ecc_generation_basic():
     """Test ECC generation for simple data"""
     rs = QRReedSolomon()
 
-    # All zeros (44 bytes)
-    data = [0x00] * 44
+    # All zeros (data capacity bytes)
+    data = [0x00] * DATA_CODEWORDS
     ecc = rs.generate_ecc(data)
 
-    # Should produce 26 ECC bytes, all zeros for all-zero input
-    assert len(ecc) == 26
+    # Should produce the expected number of ECC bytes, all zeros for all-zero input
+    assert len(ecc) == ECC_CODEWORDS
     assert all(b == 0 for b in ecc)
 
 
@@ -109,12 +124,12 @@ def test_ecc_generation_all_ones():
     """Test ECC generation for all-ones data"""
     rs = QRReedSolomon()
 
-    # All 0xFF (44 bytes)
-    data = [0xFF] * 44
+    # All 0xFF (data capacity bytes)
+    data = [0xFF] * DATA_CODEWORDS
     ecc = rs.generate_ecc(data)
 
-    # Should produce 26 non-zero ECC bytes
-    assert len(ecc) == 26
+    # Should produce the expected number of non-zero ECC bytes
+    assert len(ecc) == ECC_CODEWORDS
     # For all-ones input, ECC should be non-trivial
     assert not all(b == 0 for b in ecc)
 
@@ -123,11 +138,11 @@ def test_ecc_generation_sequential():
     """Test ECC generation for sequential data"""
     rs = QRReedSolomon()
 
-    # Sequential bytes 0-43
-    data = list(range(44))
+    # Sequential bytes 0..DATA_CODEWORDS-1
+    data = list(range(DATA_CODEWORDS))
     ecc = rs.generate_ecc(data)
 
-    assert len(ecc) == 26
+    assert len(ecc) == ECC_CODEWORDS
     # Verify all bytes are valid
     assert all(0 <= b <= 255 for b in ecc)
 
@@ -136,7 +151,7 @@ def test_ecc_deterministic():
     """Test that ECC generation is deterministic"""
     rs = QRReedSolomon()
 
-    data = [0x12, 0x34, 0x56] + [0x00] * 41
+    data = [0x12, 0x34, 0x56] + [0x00] * (DATA_CODEWORDS - 3)
 
     # Generate ECC twice
     ecc1 = rs.generate_ecc(data)
@@ -150,8 +165,8 @@ def test_ecc_single_bit_difference():
     """Test that single bit change produces different ECC"""
     rs = QRReedSolomon()
 
-    data1 = [0x00] * 44
-    data2 = [0x01] + [0x00] * 43  # Only first byte different
+    data1 = [0x00] * DATA_CODEWORDS
+    data2 = [0x01] + [0x00] * (DATA_CODEWORDS - 1)  # Only first byte different
 
     ecc1 = rs.generate_ecc(data1)
     ecc2 = rs.generate_ecc(data2)
@@ -164,17 +179,17 @@ def test_full_codewords():
     """Test generating complete codewords (data + ECC)"""
     rs = QRReedSolomon()
 
-    data = list(range(44))
+    data = list(range(DATA_CODEWORDS))
     codewords = rs.generate_full_codewords(data)
 
-    # Should be 70 bytes total
-    assert len(codewords) == 70
+    # Should be TOTAL_CODEWORDS bytes in total
+    assert len(codewords) == TOTAL_CODEWORDS
 
-    # First 44 bytes should be original data
-    assert codewords[:44] == data
+    # First DATA_CODEWORDS bytes should be original data
+    assert codewords[:DATA_CODEWORDS] == data
 
-    # Last 26 bytes should be ECC
-    assert len(codewords[44:]) == 26
+    # Last ECC_CODEWORDS bytes should be ECC
+    assert len(codewords[DATA_CODEWORDS:]) == ECC_CODEWORDS
 
 
 def test_ecc_from_encoded_url():
@@ -186,13 +201,13 @@ def test_ecc_from_encoded_url():
     url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
     data_bytes = encoder.encode(url)
 
-    assert len(data_bytes) == 44
+    assert len(data_bytes) == DATA_CODEWORDS
 
     # Generate ECC
     rs = QRReedSolomon()
     ecc = rs.generate_ecc(data_bytes)
 
-    assert len(ecc) == 26
+    assert len(ecc) == ECC_CODEWORDS
     assert all(0 <= b <= 255 for b in ecc)
 
     # Print for reference (useful for assembly validation)
@@ -219,14 +234,14 @@ def test_multiple_sample_urls(sample_urls):
         data_bytes = encoder.encode(url)
         ecc = rs.generate_ecc(data_bytes)
 
-        assert len(data_bytes) == 44
-        assert len(ecc) == 26
+        assert len(data_bytes) == DATA_CODEWORDS
+        assert len(ecc) == ECC_CODEWORDS
 
         # Verify full codewords
         full = rs.generate_full_codewords(data_bytes)
-        assert len(full) == 70
-        assert full[:44] == data_bytes
-        assert full[44:] == ecc
+        assert len(full) == TOTAL_CODEWORDS
+        assert full[:DATA_CODEWORDS] == data_bytes
+        assert full[DATA_CODEWORDS:] == ecc
 
 
 def test_invalid_data_length():
@@ -234,11 +249,11 @@ def test_invalid_data_length():
     rs = QRReedSolomon()
 
     # Too short
-    with pytest.raises(ValueError, match="Expected 44 data bytes"):
+    with pytest.raises(ValueError, match=f"Expected {DATA_CODEWORDS} data bytes"):
         rs.generate_ecc([0x00] * 43)
 
     # Too long
-    with pytest.raises(ValueError, match="Expected 44 data bytes"):
+    with pytest.raises(ValueError, match=f"Expected {DATA_CODEWORDS} data bytes"):
         rs.generate_ecc([0x00] * 45)
 
 
@@ -253,12 +268,12 @@ def test_generator_polynomial_properties():
 
     # Known test vector (from QR code specification examples)
     # Using simple data pattern
-    data = [0x20, 0x11, 0xCD] + [0xEC, 0x11] * 20 + [0xEC]  # 44 bytes
+    data = [0x20, 0x11, 0xCD] + [0xEC, 0x11] * ((DATA_CODEWORDS - 3) // 2) + [0xEC]  # Data capacity bytes
 
     ecc = rs.generate_ecc(data)
 
     # The ECC should be reproducible
-    assert len(ecc) == 26
+    assert len(ecc) == ECC_CODEWORDS
 
     # Generate again to verify determinism
     ecc2 = rs.generate_ecc(data)
@@ -274,7 +289,7 @@ def test_ecc_avalanche_effect():
     rs = QRReedSolomon()
 
     # Base data
-    base_data = [0x42] * 44
+    base_data = [0x42] * DATA_CODEWORDS
 
     # Modified data (flip one bit in one byte)
     modified_data = base_data.copy()
@@ -288,7 +303,7 @@ def test_ecc_avalanche_effect():
 
     # Expect significant difference (avalanche effect)
     # At least 50% of bytes should differ
-    assert diff_count >= 13, f"Only {diff_count}/26 ECC bytes differ (avalanche effect too weak)"
+    assert diff_count >= 13, f"Only {diff_count}/{ECC_CODEWORDS} ECC bytes differ (avalanche effect too weak)"
 
 
 def test_generate_test_vectors_for_assembly():
@@ -325,19 +340,19 @@ def test_generate_test_vectors_for_assembly():
 
     # Verify all test vectors
     for tv in test_vectors:
-        assert len(tv["data"]) == 44
-        assert len(tv["ecc"]) == 26
-        assert len(tv["full"]) == 70
+        assert len(tv["data"]) == DATA_CODEWORDS
+        assert len(tv["ecc"]) == ECC_CODEWORDS
+        assert len(tv["full"]) == TOTAL_CODEWORDS
 
     # Print test vectors (useful for creating assembly fixtures)
     print("\n\n=== Test Vectors for Assembly Validation ===\n")
     for i, tv in enumerate(test_vectors):
         print(f"Vector {i+1}: {tv['url']}")
-        print(f"Data (44 bytes):")
-        for j in range(0, 44, 16):
+        print(f"Data ({DATA_CODEWORDS} bytes):")
+        for j in range(0, DATA_CODEWORDS, 16):
             print(f"  db ${','.join(f'{b:02X}' for b in tv['data'][j:j+16])}")
-        print(f"ECC (26 bytes):")
-        for j in range(0, 26, 16):
+        print(f"ECC ({ECC_CODEWORDS} bytes):")
+        for j in range(0, ECC_CODEWORDS, 16):
             print(f"  db ${','.join(f'{b:02X}' for b in tv['ecc'][j:j+16])}")
         print()
 

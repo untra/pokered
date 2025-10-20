@@ -4,6 +4,8 @@ Pytest configuration and shared fixtures for QR code tests
 import pytest
 from pathlib import Path
 
+from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
+
 
 @pytest.fixture
 def fixtures_dir():
@@ -25,15 +27,18 @@ def sample_urls():
 @pytest.fixture
 def qr_constants():
     """QR Code V3-L specifications"""
+    meta = get_version(DEFAULT_VERSION_ID)
     return {
-        "version": 3,
-        "size": 29,  # 29x29 modules
+        "version": meta.version_id,
+        "size": meta.module_count,  # modules per side
         "error_level": "L",
-        "data_capacity": 44,  # bytes
-        "ecc_codewords": 26,  # bytes
-        "total_codewords": 70,  # 44 + 26
-        "blocks": 1,
-        "alignment_position": (20, 20),
+        "data_capacity": meta.data_codewords,  # bytes
+        "ecc_codewords": meta.ecc_codewords,  # bytes
+        "total_codewords": meta.total_codewords,
+        "blocks": meta.block_count,
+        "alignment_centers": meta.alignment_centers,
+        "tile_width": meta.tile_width,
+        "tile_height": meta.tile_height,
     }
 
 

@@ -8,7 +8,7 @@ This is the most complex component, involving:
 - Mask testing (8 patterns)
 - Format information encoding
 
-QR Code V3 Specifications:
+QR Code V3 Specifications (default runtime target):
 - Size: 29×29 modules
 - Alignment pattern: 1 at position (20, 20)
 - Error correction: Level L
@@ -17,18 +17,18 @@ QR Code V3 Specifications:
 import pytest
 from typing import List, Tuple, Optional
 
+from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
+
+DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
+
 
 class QRMatrixGenerator:
     """
-    QR Code matrix generator for Version 3, Error Level L
+    QR Code matrix generator for the descriptor-driven default version (V3-L).
 
-    Generates a complete 29×29 QR code matrix from data codewords.
+    Generates a complete module matrix from codewords. Other versions can be
+    supported by providing alternate metadata.
     """
-
-    # QR Version 3 constants
-    VERSION = 3
-    SIZE = 29  # 29×29 modules
-    ALIGNMENT_POS = 20  # Alignment pattern center
 
     # Module states
     MODULE_LIGHT = 0
@@ -38,9 +38,14 @@ class QRMatrixGenerator:
     # Mask patterns (0-7)
     NUM_MASKS = 8
 
-    def __init__(self):
+    def __init__(self, version_meta=None):
         """Initialize QR matrix generator"""
-        self.size = self.SIZE
+        self.meta = version_meta or get_version(DEFAULT_VERSION_ID)
+        self.size = self.meta.module_count
+        self.data_codewords = self.meta.data_codewords
+        self.ecc_codewords = self.meta.ecc_codewords
+        self.total_codewords = self.meta.total_codewords
+        self.alignment_centers = self.meta.alignment_centers
         self.matrix = None
 
     def generate(self, codewords: List[int]) -> List[List[int]]:
@@ -48,13 +53,15 @@ class QRMatrixGenerator:
         Generate complete QR code matrix from codewords
 
         Args:
-            codewords: 70 bytes (44 data + 26 ECC)
+            codewords: data + ECC bytes for the configured version
 
         Returns:
-            29×29 matrix (0=light, 1=dark)
+            Matrix of size self.size×self.size (0=light, 1=dark)
         """
-        if len(codewords) != 70:
-            raise ValueError(f"Expected 70 codewords, got {len(codewords)}")
+        if len(codewords) != self.total_codewords:
+            raise ValueError(
+                f"Expected {self.total_codewords} codewords, got {len(codewords)}"
+            )
 
         # Initialize matrix
         self.matrix = [[self.MODULE_LIGHT for _ in range(self.size)]
@@ -64,7 +71,7 @@ class QRMatrixGenerator:
         self._place_finder_patterns()
         self._place_separators()
         self._place_timing_patterns()
-        self._place_alignment_pattern()
+        self._place_alignment_patterns()
         self._reserve_format_areas()
 
         # 2. Place data modules (before masking)
@@ -152,9 +159,55 @@ class QRMatrixGenerator:
         for row in range(8, self.size - 8):
             self.matrix[row][6] = self.MODULE_DARK if row % 2 == 0 else self.MODULE_LIGHT
 
-    def _place_alignment_pattern(self):
+    def _place_alignment_patterns(self):
+        """Place alignment patterns defined by the descriptor."""
+        for center_x, center_y in self._alignment_positions():
+            self._place_single_alignment(center_x, center_y)
+
+    def _alignment_positions(self) -> List[Tuple[int, int]]:
+        """Return valid alignment pattern centers for the descriptor."""
+        if len(self.alignment_centers) <= 1:
+            return []
+
+        positions: List[Tuple[int, int]] = []
+        for center_y in self.alignment_centers:
+            for center_x in self.alignment_centers:
+                if self._alignment_overlaps_finder(center_x, center_y):
+                    continue
+                positions.append((center_x, center_y))
+
+        return positions
+
+    def _alignment_overlaps_finder(self, center_x: int, center_y: int) -> bool:
+        """Return True if a 5×5 alignment at (x, y) overlaps any finder."""
+        pattern_min_x = center_x - 2
+        pattern_max_x = center_x + 2
+        pattern_min_y = center_y - 2
+        pattern_max_y = center_y + 2
+
+        finder_size = 7
+        finder_origins = [
+            (0, 0),
+            (self.size - finder_size, 0),
+            (0, self.size - finder_size),
+        ]
+
+        for fx, fy in finder_origins:
+            fx_max = fx + finder_size - 1
+            fy_max = fy + finder_size - 1
+            if (
+                pattern_max_x >= fx
+                and pattern_min_x <= fx_max
+                and pattern_max_y >= fy
+                and pattern_min_y <= fy_max
+            ):
+                return True
+
+        return False
+
+    def _place_single_alignment(self, center_x: int, center_y: int):
         """
-        Place 5×5 alignment pattern at (20, 20)
+        Place a 5×5 alignment pattern centered at (center_x, center_y).
 
         Alignment pattern:
         █████
@@ -163,21 +216,19 @@ class QRMatrixGenerator:
         █   █
         █████
         """
-        center = self.ALIGNMENT_POS
-        # Outer 5×5 border (dark)
         for offset in range(-2, 3):
-            self.matrix[center - 2][center + offset] = self.MODULE_DARK  # Top
-            self.matrix[center + 2][center + offset] = self.MODULE_DARK  # Bottom
-            self.matrix[center + offset][center - 2] = self.MODULE_DARK  # Left
-            self.matrix[center + offset][center + 2] = self.MODULE_DARK  # Right
+            self.matrix[center_y - 2][center_x + offset] = self.MODULE_DARK  # Top
+            self.matrix[center_y + 2][center_x + offset] = self.MODULE_DARK  # Bottom
+            self.matrix[center_y + offset][center_x - 2] = self.MODULE_DARK  # Left
+            self.matrix[center_y + offset][center_x + 2] = self.MODULE_DARK  # Right
 
         # Inner 3×3 (light except center)
         for row in range(-1, 2):
             for col in range(-1, 2):
                 if row == 0 and col == 0:
-                    self.matrix[center][center] = self.MODULE_DARK  # Center dark
+                    self.matrix[center_y][center_x] = self.MODULE_DARK
                 else:
-                    self.matrix[center + row][center + col] = self.MODULE_LIGHT
+                    self.matrix[center_y + row][center_x + col] = self.MODULE_LIGHT
 
     def _reserve_format_areas(self):
         """Mark format information areas as reserved"""
@@ -244,9 +295,10 @@ class QRMatrixGenerator:
         if row == 6 or col == 6:
             return True
 
-        # Alignment pattern (5×5 centered at 20,20)
-        if abs(row - self.ALIGNMENT_POS) <= 2 and abs(col - self.ALIGNMENT_POS) <= 2:
-            return True
+        # Alignment patterns (5×5 around descriptor-defined centers)
+        for center_x, center_y in self._alignment_positions():
+            if abs(row - center_y) <= 2 and abs(col - center_x) <= 2:
+                return True
 
         # Format info areas (will be written later)
         # Around top-left finder
@@ -472,14 +524,14 @@ class QRMatrixGenerator:
 def test_matrix_initialization():
     """Test QRMatrixGenerator initialization"""
     gen = QRMatrixGenerator()
-    assert gen.size == 29
-    assert gen.VERSION == 3
+    assert gen.size == DEFAULT_VERSION.module_count
+    assert gen.meta.version_id == DEFAULT_VERSION.version_id
 
 
 def test_finder_pattern_placement():
     """Test that finder patterns are placed correctly"""
     gen = QRMatrixGenerator()
-    gen.matrix = [[gen.MODULE_LIGHT for _ in range(29)] for _ in range(29)]
+    gen.matrix = [[gen.MODULE_LIGHT for _ in range(gen.size)] for _ in range(gen.size)]
     gen._place_finder_patterns()
 
     # Check top-left finder (0,0)
@@ -497,7 +549,7 @@ def test_finder_pattern_placement():
 def test_timing_patterns():
     """Test timing pattern placement"""
     gen = QRMatrixGenerator()
-    gen.matrix = [[gen.MODULE_LIGHT for _ in range(29)] for _ in range(29)]
+    gen.matrix = [[gen.MODULE_LIGHT for _ in range(gen.size)] for _ in range(gen.size)]
     gen._place_timing_patterns()
 
     # Row 6 should alternate starting with dark (even columns)
@@ -511,19 +563,31 @@ def test_timing_patterns():
 
 
 def test_alignment_pattern():
-    """Test alignment pattern at (20, 20)"""
+    """Test alignment pattern placement using descriptor metadata"""
     gen = QRMatrixGenerator()
-    gen.matrix = [[gen.MODULE_LIGHT for _ in range(29)] for _ in range(29)]
-    gen._place_alignment_pattern()
+    gen.matrix = [[gen.MODULE_LIGHT for _ in range(gen.size)] for _ in range(gen.size)]
+
+    valid_positions = [
+        (x, y)
+        for y in gen.alignment_centers
+        for x in gen.alignment_centers
+        if not gen._alignment_overlaps_finder(x, y)
+    ]
+    assert valid_positions, "Expected at least one valid alignment position"
+
+    for center_x, center_y in valid_positions:
+        gen._place_single_alignment(center_x, center_y)
+
+    center_x, center_y = valid_positions[-1]
 
     # Center should be dark
-    assert gen.matrix[20][20] == gen.MODULE_DARK
+    assert gen.matrix[center_y][center_x] == gen.MODULE_DARK
 
     # Corners of 5×5 should be dark
-    assert gen.matrix[18][18] == gen.MODULE_DARK
-    assert gen.matrix[18][22] == gen.MODULE_DARK
-    assert gen.matrix[22][18] == gen.MODULE_DARK
-    assert gen.matrix[22][22] == gen.MODULE_DARK
+    assert gen.matrix[center_y - 2][center_x - 2] == gen.MODULE_DARK
+    assert gen.matrix[center_y - 2][center_x + 2] == gen.MODULE_DARK
+    assert gen.matrix[center_y + 2][center_x - 2] == gen.MODULE_DARK
+    assert gen.matrix[center_y + 2][center_x + 2] == gen.MODULE_DARK
 
 
 def test_mask_patterns():
@@ -539,7 +603,7 @@ def test_mask_patterns():
 def test_reserved_detection():
     """Test that reserved areas are correctly identified"""
     gen = QRMatrixGenerator()
-    gen.matrix = [[gen.MODULE_LIGHT for _ in range(29)] for _ in range(29)]
+    gen.matrix = [[gen.MODULE_LIGHT for _ in range(gen.size)] for _ in range(gen.size)]
 
     # Finder areas should be reserved
     assert gen._is_reserved(0, 0) == True  # Top-left finder
@@ -561,15 +625,15 @@ def test_generate_complete_matrix():
     """Test generating complete matrix from codewords"""
     gen = QRMatrixGenerator()
 
-    # Create test codewords (70 bytes)
-    codewords = list(range(70))
+    # Create test codewords for descriptor data size
+    codewords = list(range(gen.total_codewords))
 
     # Generate matrix
     matrix = gen.generate(codewords)
 
-    # Should be 29×29
-    assert len(matrix) == 29
-    assert all(len(row) == 29 for row in matrix)
+    # Should match descriptor dimensions
+    assert len(matrix) == gen.size
+    assert all(len(row) == gen.size for row in matrix)
 
     # All modules should be 0 or 1 (not reserved markers)
     assert all(all(m in [0, 1] for m in row) for row in matrix)
@@ -597,8 +661,8 @@ def test_generate_with_real_data(sample_urls):
     matrix = gen.generate(codewords)
 
     # Verify
-    assert len(matrix) == 29
-    assert len(matrix[0]) == 29
+    assert len(matrix) == gen.size
+    assert len(matrix[0]) == gen.size
 
     # Print first few rows for visual inspection
     print("\nGenerated QR Matrix (first 10 rows):")
@@ -612,14 +676,14 @@ def test_penalty_calculation():
     gen = QRMatrixGenerator()
 
     # Create test matrix (all same color = high penalty)
-    all_dark = [[1 for _ in range(29)] for _ in range(29)]
+    all_dark = [[1 for _ in range(gen.size)] for _ in range(gen.size)]
     penalty_dark = gen._calculate_penalty(all_dark)
 
     # Should have high penalty due to consecutive and balance
     assert penalty_dark > 0
 
     # Checkerboard pattern (lower penalty)
-    checkerboard = [[(row + col) % 2 for col in range(29)] for row in range(29)]
+    checkerboard = [[(row + col) % 2 for col in range(gen.size)] for row in range(gen.size)]
     penalty_check = gen._calculate_penalty(checkerboard)
 
     # Checkerboard should have lower penalty than solid

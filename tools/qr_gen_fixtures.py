@@ -17,18 +17,22 @@ Outputs:
 import sys
 from pathlib import Path
 
-# Add tests directory to path so we can import test modules
-sys.path.insert(0, str(Path(__file__).parent.parent))
+# Add project root to path so we can import shared tooling/tests
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
 
+from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 from tests.qr.test_alphanumeric import AlphanumericEncoder
 from tests.qr.test_ecc import QRReedSolomon
 
 
-def generate_asm_test_fixtures():
-    """Generate assembly test fixtures file"""
+def generate_asm_test_fixtures(version_id: int = DEFAULT_VERSION_ID):
+    """Generate assembly test fixtures file for the specified QR version."""
 
-    encoder = AlphanumericEncoder()
-    rs = QRReedSolomon()
+    version_meta = get_version(version_id)
+
+    encoder = AlphanumericEncoder(data_capacity=version_meta.data_codewords)
+    rs = QRReedSolomon(ecc_symbols=version_meta.ecc_codewords)
 
     # Test URLs covering different scenarios
     test_cases = [
@@ -78,13 +82,13 @@ def generate_asm_test_fixtures():
     asm_content = generate_asm_file(fixtures)
 
     # Write assembly file
-    output_path = Path(__file__).parent.parent / "data" / "qr" / "test_fixtures.asm"
+    output_path = project_root / "data" / "qr" / "test_fixtures.asm"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with open(output_path, "w") as f:
         f.write(asm_content)
 
-    print(f"✅ Generated {output_path}")
+    print(f"✅ Generated {output_path} (version {version_meta.version_id})")
 
     # Generate binary fixtures
     generate_binary_fixtures(fixtures)
