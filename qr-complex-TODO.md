@@ -28,7 +28,7 @@ Deliverables: Spec snapshot and memory analysis complete; outstanding persistenc
 
 ---
 
-## [ ] Phase 1 – Core Data & Table Refactor (V3-first)
+## [x] Phase 1 – Core Data & Table Refactor (V3-first)
 **Goal:** Prepare shared descriptors and regenerate Level L math tables with V3 usable immediately.
 
 Tasks:
@@ -49,10 +49,15 @@ Dependencies: Phase 0 outputs.
 ## [ ] Phase 2 – Memory Architecture & Buffer Strategy (V3 focus)
 **Goal:** Ensure V3 fits cleanly; document V5/V11 considerations without full implementation.
 
+Reference: `qr-phase2-plan.md` for detailed tasks, decisions, and validation checklist.
+
 Tasks:
 - Audit and document available WRAM unions; keep V3 within `wTileMapBackup` union (DMG safe).
+  - DMG guard: `engine/qr/dmg/memory.asm` asserts the current 479 B footprint stays under the 480 B limit. DMG builds now include this module to enforce budget adherence while higher-version descriptors remain unused.
+- Document DMG-specific implementation path (`engine/qr/dmg/`) for test builds; extended version descriptors and tooling stubs stay in source but are excluded from DMG assembly until Phase 4+ reintroduces multi-version support.
 - Note CGB/tooling considerations for V5/V11 but defer work (only write design notes).
 - Prototype streaming tile pipeline: generate matrix rows, immediately emit VRAM tiles to avoid large intermediates.
+  - DMG path now streams one tile at a time via `qr_display.asm` using a 16-byte staging buffer; matrix-to-tile conversion still outputs placeholder pixels pending Phase 4.
 - Update RAM definitions (`ram/wram.asm`) with conditional layouts keyed by version flags.
 - Ensure bank switching macros support new ROM sections if larger tables exceed current bank.
 
@@ -82,6 +87,7 @@ Tasks:
 - Refactor ECC routine (`engine/qr/qr_ecc.asm`) to iterate over block definitions and apply version-specific generator polynomials.
 - Rework matrix generator (`engine/qr/qr_matrix.asm`) to use alignment tables, mask loops sized by matrix dimension, and descriptor-driven format bit masks.
 - Expand tile conversion/display (`engine/qr/qr_display.asm`) to emit 4×4, 5×5, 16×16 grids (or streaming variant). Handle centering for each size.
+- iterate through the steps defined in the github actions workflow and verify it runs locally. Prepare to commit to make a new pipeline.
 
 Milestones:
 1. V3 upgraded to Level L (regression-free).

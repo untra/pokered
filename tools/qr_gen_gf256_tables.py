@@ -170,42 +170,34 @@ def render_generator_polynomials(gf: GF256) -> list[str]:
         "; ============================================================",
         "; Generator Polynomials (Versioned Level L)",
         "; ============================================================",
-        f"; Entries generated: {len(GENERATOR_SPECS)}",
+        "; Entries generated: DMG build keeps V3 only; extended versions documented but not emitted",
         "",
-        "GeneratorPolynomialCount EQU {}".format(len(GENERATOR_SPECS)),
+        "IF !DEF(QR_VERSION_ID_V3)",
+        "    DEF QR_VERSION_ID_V3 EQU 0",
+        "ENDC",
+        "",
+        "DEF GeneratorPolynomialCount EQU 1",
         "",
         "; Pointer table (one entry per polynomial)",
         "GeneratorPolynomialPointers::",
     ]
 
-    for spec in GENERATOR_SPECS:
-        lines.append(f"    dw {spec.label}")
+    lines.append(f"    dw {GENERATOR_SPECS[0].label}")
 
-    lines.append("")
-    lines.append("; Polynomial lengths (bytes)")
-    lines.append("GeneratorPolynomialLengths::")
-    for spec in GENERATOR_SPECS:
-        poly_length = spec.ecc_symbols + 1  # degree + 1 coefficients
-        lines.append(f"    db {poly_length}  ; {spec.label}")
-
-    lines.append("")
-    lines.append("; Version identifiers (matches qr_versions.asm enum)")
-    lines.append("GeneratorPolynomialVersionIds::")
-    for spec in GENERATOR_SPECS:
-        lines.append(f"    db {spec.version_label}  ; Version {spec.version} Level {spec.error_level}")
-
-    lines.append("")
-    for spec in GENERATOR_SPECS:
-        lines.extend(render_single_generator(gf, spec))
-
-    # Legacy aliases: keep existing symbols until assembly is descriptor-driven
-    legacy = GENERATOR_SPECS[0]
     lines.extend([
-        "; Legacy aliases for current runtime (Version 3 Level L)",
-        f"GeneratorPolynomial EQU {legacy.label}",
-        f"GeneratorPolynomialLength EQU {legacy.length_label}",
+        "",
+        "; Polynomial lengths (bytes)",
+        "GeneratorPolynomialLengths::",
+        f"    db {GENERATOR_SPECS[0].length_label}",
+        "",
+        "; Version identifiers (matches qr_versions.asm enum)",
+        "GeneratorPolynomialVersionIds::",
+        f"    db {GENERATOR_SPECS[0].version_label}",
         "",
     ])
+
+    for spec in GENERATOR_SPECS:
+        lines.extend(render_single_generator(gf, spec))
 
     return lines
 
@@ -221,7 +213,7 @@ def render_single_generator(gf: GF256, spec: GeneratorSpec) -> list[str]:
         f"{spec.label}::",
         format_asm_bytes(polynomial),
         f"{spec.end_label}::",
-        f"{spec.length_label} EQU {spec.end_label} - {spec.label}",
+        f"DEF {spec.length_label} EQU {spec.end_label} - {spec.label}",
         "",
     ]
     return lines

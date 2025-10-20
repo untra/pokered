@@ -144,7 +144,7 @@ TestFull_Mew::
 ; Constants
 ; ============================================================
 
-NUM_TEST_VECTORS EQU 5
+DEF NUM_TEST_VECTORS EQU 5
 
 ; Test vector table (for iteration)
 TestVectorTable::

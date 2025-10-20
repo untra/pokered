@@ -73,7 +73,7 @@ GenerateECC::
 	; For j = 0 to 25:
 	;   ecc[j] ^= gf_multiply(generator[j], feedback)
 	pop hl                   ; HL = ecc[0] address
-	ld de, GeneratorPolynomial
+    ld de, QRGeneratorPoly_V3_L
 	ld c, 26                 ; 26 coefficients
 
 .poly_loop:

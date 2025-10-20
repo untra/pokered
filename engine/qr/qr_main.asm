@@ -20,10 +20,11 @@
 ;   wQRURLBuffer:     47 bytes  - Input URL string
 ;   wQRCodewords:     70 bytes  - Data (44) + ECC (26)
 ;   wQRMatrix:        106 bytes - 29×29 packed bits
-;   wQRTileBuffer:    256 bytes - 16 tiles (4×4 grid)
+;   wQRTileBuffer:    16 bytes  - Streaming staging buffer (1 tile)
 ;
 ; Total RAM: ~479 bytes (uses UNION overlay with wTileMapBackup)
 
+INCLUDE "engine/qr/dmg/memory.asm"
 INCLUDE "constants/hardware_constants.asm"
 
 
@@ -92,9 +93,9 @@ _InitBuffers:
 	ld bc, 70
 	call .clearMemory
 
-	; Clear wQRTileBuffer (256 bytes)
+	; Clear wQRTileBuffer staging (16 bytes)
 	ld hl, wQRTileBuffer
-	ld bc, 256
+	ld bc, 16
 	call .clearMemory
 
 	ret

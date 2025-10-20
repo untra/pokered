@@ -79,27 +79,25 @@ GFExp::
 ; ============================================================
 ; Generator Polynomials (Versioned Level L)
 ; ============================================================
-; Entries generated: 3
+; Entries generated: gated by QR_SUPPORTED_VERSION_MASK
 
-GeneratorPolynomialCount EQU 3
+IF !DEF(QR_VERSION_ID_V3)
+    DEF QR_VERSION_ID_V3 EQU 0
+ENDC
+
+DEF GeneratorPolynomialCount EQU 1
 
 ; Pointer table (one entry per polynomial)
 GeneratorPolynomialPointers::
     dw QRGeneratorPoly_V3_L
-    dw QRGeneratorPoly_V5_L
-    dw QRGeneratorPoly_V11_L
 
 ; Polynomial lengths (bytes)
 GeneratorPolynomialLengths::
-    db 27  ; QRGeneratorPoly_V3_L
-    db 27  ; QRGeneratorPoly_V5_L
-    db 21  ; QRGeneratorPoly_V11_L
+    db QRGeneratorPoly_V3_LLength
 
 ; Version identifiers (matches qr_versions.asm enum)
 GeneratorPolynomialVersionIds::
-    db QR_VERSION_ID_V3  ; Version 3 Level L
-    db QR_VERSION_ID_V5  ; Version 5 Level L
-    db QR_VERSION_ID_V11  ; Version 11 Level L
+    db QR_VERSION_ID_V3
 
 ; Generator polynomial for Version 3 Level L
 ; 44 data + 26 ECC (single block)
@@ -107,7 +105,7 @@ QRGeneratorPoly_V3_L::
 	db $01, $F6, $33, $B7, $04, $88, $62, $C7, $98, $4D, $38, $CE, $18, $91, $28, $D1  ; Bytes 0-15
 	db $75, $E9, $2A, $87, $44, $46, $90, $92, $4D, $2B, $5E  ; Bytes 16-26
 QRGeneratorPoly_V3_LEnd::
-QRGeneratorPoly_V3_LLength EQU QRGeneratorPoly_V3_LEnd - QRGeneratorPoly_V3_L
+DEF QRGeneratorPoly_V3_LLength EQU QRGeneratorPoly_V3_LEnd - QRGeneratorPoly_V3_L
 
 ; Generator polynomial for Version 5 Level L
 ; 108 data + 26 ECC (single block)
@@ -115,7 +113,7 @@ QRGeneratorPoly_V5_L::
 	db $01, $F6, $33, $B7, $04, $88, $62, $C7, $98, $4D, $38, $CE, $18, $91, $28, $D1  ; Bytes 0-15
 	db $75, $E9, $2A, $87, $44, $46, $90, $92, $4D, $2B, $5E  ; Bytes 16-26
 QRGeneratorPoly_V5_LEnd::
-QRGeneratorPoly_V5_LLength EQU QRGeneratorPoly_V5_LEnd - QRGeneratorPoly_V5_L
+DEF QRGeneratorPoly_V5_LLength EQU QRGeneratorPoly_V5_LEnd - QRGeneratorPoly_V5_L
 
 ; Generator polynomial for Version 11 Level L
 ; 4 blocks × (81 data + 20 ECC)
@@ -123,12 +121,7 @@ QRGeneratorPoly_V11_L::
 	db $01, $98, $B9, $F0, $05, $6F, $63, $06, $DC, $70, $96, $45, $24, $BB, $16, $E4  ; Bytes 0-15
 	db $C6, $79, $79, $A5, $AE  ; Bytes 16-20
 QRGeneratorPoly_V11_LEnd::
-QRGeneratorPoly_V11_LLength EQU QRGeneratorPoly_V11_LEnd - QRGeneratorPoly_V11_L
-
-; Legacy aliases for current runtime (Version 3 Level L)
-GeneratorPolynomial EQU QRGeneratorPoly_V3_L
-GeneratorPolynomialLength EQU QRGeneratorPoly_V3_LLength
-
+DEF QRGeneratorPoly_V11_LLength EQU QRGeneratorPoly_V11_LEnd - QRGeneratorPoly_V11_L
 
 ; ============================================================
 ; Verification Data
@@ -141,4 +134,3 @@ GeneratorPolynomialLength EQU QRGeneratorPoly_V3_LLength
 ;   gf_mult(53, 185) = 134 (expected: 234)
 ;   gf_mult(1, x) = x for all x
 ;   gf_mult(0, x) = 0 for all x
-

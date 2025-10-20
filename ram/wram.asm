@@ -156,7 +156,7 @@ SECTION "Tilemap", WRAM0
 ; buffer for tiles that are visible on screen (20 columns by 18 rows)
 wTileMap:: ds SCREEN_AREA
 
-; This union spans 480 bytes.
+; This union historically targeted 480 bytes.
 UNION
 ; buffer for temporarily saving and restoring current screen's tiles
 ; (e.g. if menus are drawn on top)
@@ -184,16 +184,25 @@ wSerialEnemyMonsPatchList:: ds 200
 
 NEXTU
 ; QR Code generation buffers (only used during QR code generation)
-; Total: 477 bytes (fits in 480-byte SCREEN_AREA)
+; Default DMG footprint totals 239 bytes; extended builds may allocate more.
 wQRURLBuffer:: ds 47           ; Input URL string (max 47 chars for QR V3)
 wQRCodewords:: ds 70           ; Data (44 bytes) + ECC (26 bytes)
 wQRMatrix:: ds 106             ; QR code matrix (29×29 modules = 106 bytes packed)
-wQRTileBuffer:: ds 256         ; 16 tiles for VRAM (16 tiles × 16 bytes)
-; Removed wQRRowBuffer (32 bytes) - was too large, use wQRCurrentByte instead
+
+IF DEF(QR_ENABLE_EXTENDED_VERSIONS)
+; Extended builds (CGB/tooling) keep a full tile buffer alongside scratch.
+wQRTileBuffer:: ds 400         ; 5×5 tile grid staging (V5 target canvas)
 wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
 wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary)
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
+ELSE
+wQRTileBuffer:: ds 16          ; Streaming staging buffer (1 tile × 16 bytes)
+wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
+wQRCharCount:: ds 1            ; URL character count (temporary)
+wQRPairCount:: ds 1            ; Number of character pairs (temporary)
+wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
+ENDC
 ENDU
 
 

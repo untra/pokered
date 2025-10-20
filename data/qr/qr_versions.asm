@@ -17,13 +17,15 @@
 ;   14 - tile_width                (tiles across target canvas)
 ;   15 - tile_height               (tiles down target canvas)
 ;   16 - tile_buffer_bytes         (word, WRAM requirement)
-;   18 - block_count               (number of RS blocks)
-;   19 - RS block pairs            (4 × {data_bytes, ecc_bytes})
-;   27 - alignment_count           (number of alignment centers)
-;   28 - alignment_table_pointer   (word pointer to positions list)
-;   30 - descriptor_flags          (runtime/tooling capability bits)
+;   18 - tilemap_origin_row        (tilemap override row or $FF)
+;   19 - tilemap_origin_col        (tilemap override column or $FF)
+;   20 - block_count               (number of RS blocks)
+;   21 - RS block pairs            (4 × {data_bytes, ecc_bytes})
+;   29 - alignment_table_pointer   (word pointer; first byte = count)
+;   31 - descriptor_flags          (runtime/tooling capability bits)
+;   32 - ram_footprint_pointer     (word pointer to per-version WRAM sizes)
 ;
-; Descriptor size: 31 bytes.
+; Descriptor size: 34 bytes.
 
 
 ; ------------------------------------------------------------
@@ -34,11 +36,15 @@ QR_VERSION_ID_V5  EQU 1
 QR_VERSION_ID_V11 EQU 2
 QR_VERSION_COUNT  EQU 3
 
+QR_VERSION_MASK_V3  EQU (1 << QR_VERSION_ID_V3)
+QR_VERSION_MASK_V5  EQU (1 << QR_VERSION_ID_V5)
+QR_VERSION_MASK_V11 EQU (1 << QR_VERSION_ID_V11)
+
 
 ; ------------------------------------------------------------
 ; Descriptor field offsets
 ; ------------------------------------------------------------
-QR_VERSION_DESCRIPTOR_SIZE         EQU 31
+QR_VERSION_DESCRIPTOR_SIZE         EQU 34
 QR_VERSION_FIELD_VERSION_ID        EQU 0
 QR_VERSION_FIELD_MODULE_COUNT      EQU 1
 QR_VERSION_FIELD_QUIET_ZONE        EQU 2
@@ -51,11 +57,13 @@ QR_VERSION_FIELD_MAX_CHARS         EQU 12
 QR_VERSION_FIELD_TILE_WIDTH        EQU 14
 QR_VERSION_FIELD_TILE_HEIGHT       EQU 15
 QR_VERSION_FIELD_TILE_BUFFER_BYTES EQU 16
-QR_VERSION_FIELD_BLOCK_COUNT       EQU 18
-QR_VERSION_FIELD_BLOCK_DATA_0      EQU 19  ; data/ecc pairs follow
-QR_VERSION_FIELD_ALIGNMENT_COUNT   EQU 27
-QR_VERSION_FIELD_ALIGNMENT_PTR     EQU 28
-QR_VERSION_FIELD_FLAGS             EQU 30
+QR_VERSION_FIELD_TILEMAP_ROW       EQU 18
+QR_VERSION_FIELD_TILEMAP_COL       EQU 19
+QR_VERSION_FIELD_BLOCK_COUNT       EQU 20
+QR_VERSION_FIELD_BLOCK_DATA_0      EQU 21  ; data/ecc pairs follow
+QR_VERSION_FIELD_ALIGNMENT_PTR     EQU 29
+QR_VERSION_FIELD_FLAGS             EQU 31
+QR_VERSION_FIELD_RAM_PTR           EQU 32
 
 
 ; ------------------------------------------------------------
@@ -80,7 +88,12 @@ QR_V3_MAX_CHARS         EQU 47
 QR_V3_TILE_WIDTH        EQU 4    ; 32 px target canvas
 QR_V3_TILE_HEIGHT       EQU 4
 QR_V3_TILE_BUFFER_BYTES EQU 256
+QR_V3_TILEMAP_ROW       EQU 6    ; overrides DisplayQRCode centering
+QR_V3_TILEMAP_COL       EQU 8
 QR_V3_BLOCK_COUNT       EQU 1
+QR_V3_URL_BUFFER_BYTES  EQU 47
+QR_V3_CODEWORD_BYTES    EQU 70
+QR_V3_SCRATCH_BYTES     EQU 4    ; bit position, char count, pair count, current byte
 
 QR_V5_MODULE_COUNT      EQU 37
 QR_V5_MATRIX_BYTES      EQU 172
@@ -92,7 +105,12 @@ QR_V5_MAX_CHARS         EQU 81
 QR_V5_TILE_WIDTH        EQU 5    ; 40 px target canvas
 QR_V5_TILE_HEIGHT       EQU 5
 QR_V5_TILE_BUFFER_BYTES EQU 400
+QR_V5_TILEMAP_ROW       EQU $FF  ; fallback to computed centre
+QR_V5_TILEMAP_COL       EQU $FF
 QR_V5_BLOCK_COUNT       EQU 1
+QR_V5_URL_BUFFER_BYTES  EQU 81
+QR_V5_CODEWORD_BYTES    EQU 134
+QR_V5_SCRATCH_BYTES     EQU 4
 
 QR_V11_MODULE_COUNT      EQU 61
 QR_V11_MATRIX_BYTES      EQU 466
@@ -104,21 +122,58 @@ QR_V11_MAX_CHARS         EQU 162
 QR_V11_TILE_WIDTH        EQU 16    ; 128 px tooling canvas
 QR_V11_TILE_HEIGHT       EQU 16
 QR_V11_TILE_BUFFER_BYTES EQU 4096
+QR_V11_TILEMAP_ROW       EQU $FF
+QR_V11_TILEMAP_COL       EQU $FF
 QR_V11_BLOCK_COUNT       EQU 4
+QR_V11_URL_BUFFER_BYTES  EQU 162
+QR_V11_CODEWORD_BYTES    EQU 404
+QR_V11_SCRATCH_BYTES     EQU 4
 
 
 ; ------------------------------------------------------------
 ; Alignment position tables (centers)
 ; Values are module coordinates as defined in QR spec.
 ; ------------------------------------------------------------
+; Each alignment list starts with a count byte followed by centres
 QRAlignment_V3::
-	db 6, 22
+	db 2, 6, 22
 
 QRAlignment_V5::
-	db 6, 30
+	db 2, 6, 30
 
 QRAlignment_V11::
-	db 6, 30, 54
+	db 3, 6, 30, 54
+
+
+; ------------------------------------------------------------
+; RAM footprint tables
+; Layout:
+;   0 - URL buffer bytes (word)
+;   2 - codeword buffer bytes (word)
+;   4 - matrix buffer bytes (word)
+;   6 - tile buffer bytes (word)
+;   8 - scratch bytes (word, encoder bookkeeping)
+; ------------------------------------------------------------
+QRV3RamFootprint::
+	dw QR_V3_URL_BUFFER_BYTES
+	dw QR_V3_CODEWORD_BYTES
+	dw QR_V3_MATRIX_BYTES
+	dw QR_V3_TILE_BUFFER_BYTES
+	dw QR_V3_SCRATCH_BYTES
+
+QRV5RamFootprint::
+	dw QR_V5_URL_BUFFER_BYTES
+	dw QR_V5_CODEWORD_BYTES
+	dw QR_V5_MATRIX_BYTES
+	dw QR_V5_TILE_BUFFER_BYTES
+	dw QR_V5_SCRATCH_BYTES
+
+QRV11RamFootprint::
+	dw QR_V11_URL_BUFFER_BYTES
+	dw QR_V11_CODEWORD_BYTES
+	dw QR_V11_MATRIX_BYTES
+	dw QR_V11_TILE_BUFFER_BYTES
+	dw QR_V11_SCRATCH_BYTES
 
 
 ; ------------------------------------------------------------
@@ -138,11 +193,13 @@ QRVersionTable::
 	db QR_V3_TILE_WIDTH
 	db QR_V3_TILE_HEIGHT
 	dw QR_V3_TILE_BUFFER_BYTES
+	db QR_V3_TILEMAP_ROW
+	db QR_V3_TILEMAP_COL
 	db QR_V3_BLOCK_COUNT
 	db 44, 26, 0, 0, 0, 0, 0, 0   ; RS blocks (data, ecc pairs ×4)
-	db 2                          ; alignment count
 	dw QRAlignment_V3
 	db QR_VERSION_FLAG_RUNTIME | QR_VERSION_FLAG_DMG
+	dw QRV3RamFootprint
 
 	; Version 5 (CGB/tooling prep)
 	db QR_VERSION_ID_V5
@@ -157,11 +214,13 @@ QRVersionTable::
 	db QR_V5_TILE_WIDTH
 	db QR_V5_TILE_HEIGHT
 	dw QR_V5_TILE_BUFFER_BYTES
+	db QR_V5_TILEMAP_ROW
+	db QR_V5_TILEMAP_COL
 	db QR_V5_BLOCK_COUNT
 	db 108, 26, 0, 0, 0, 0, 0, 0
-	db 2
 	dw QRAlignment_V5
 	db QR_VERSION_FLAG_TOOLING | QR_VERSION_FLAG_CGB
+	dw QRV5RamFootprint
 
 	; Version 11 (tooling-only)
 	db QR_VERSION_ID_V11
@@ -176,11 +235,13 @@ QRVersionTable::
 	db QR_V11_TILE_WIDTH
 	db QR_V11_TILE_HEIGHT
 	dw QR_V11_TILE_BUFFER_BYTES
+	db QR_V11_TILEMAP_ROW
+	db QR_V11_TILEMAP_COL
 	db QR_V11_BLOCK_COUNT
 	db 81, 20, 81, 20, 81, 20, 81, 20
-	db 3
 	dw QRAlignment_V11
 	db QR_VERSION_FLAG_TOOLING | QR_VERSION_FLAG_CGB
+	dw QRV11RamFootprint
 
 
 ; Convenience alias for default DMG runtime descriptor

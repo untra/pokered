@@ -9,10 +9,10 @@
 ;   - Byte 0-1: row 0 (low/high bits)
 ;   - Byte 2-3: row 1, etc.
 ;
-; QR Code Display:
-;   - 29×29 modules + 3-pixel border = 32×32 canvas
+; QR Code Display (DMG prototype):
+;   - 29×29 modules rendered into a 32×32 canvas (quiet zone padded)
 ;   - 32×32 / 8×8 = 4×4 grid = 16 tiles
-;   - Total: 256 bytes for wQRTileBuffer
+;   - Streaming pipeline stages one tile (16 bytes) at a time
 
 
 ; ============================================================
@@ -23,39 +23,17 @@
 ; Input:
 ;   - wQRMatrix: 106 bytes (29×29 packed bits)
 ; Output:
-;   - wQRTileBuffer: 256 bytes (16 tiles)
+;   - Tiles streamed directly into vChars2 (single-tile staging buffer)
 ;   - Carry flag set on success
-; Destroys: all registers
+; Destroys: all registers, staging buffer contents undefined on return
 ConvertToTiles::
-	; TODO: Convert matrix to 2bpp tile format
-	;
-	; Steps:
-	;   1. Clear wQRTileBuffer to white (all zeros)
-	;   2. Add 3-pixel border (or center within 32×32)
-	;   3. For each of 16 tiles (4×4 grid):
-	;      a. Extract 8×8 region from QR matrix
-	;      b. Convert to 2bpp format:
-	;         - Each QR module becomes 1 pixel
-	;         - Dark module -> both bitplanes = 1 (color 3)
-	;         - Light module -> both bitplanes = 0 (color 0)
-	;      c. Write 16 bytes to wQRTileBuffer
-	;
-	; Test:
-	;   Convert test matrix, verify tile data
-	;   Compare with expected tile patterns
-
-	; Placeholder
-	xor a
+	call QRStreamMatrixToVRAM
 	ret
 
 
 ; Display QR code on screen
-; Input:
-;   - wQRTileBuffer: 256 bytes of tile data
-; Output:
-;   - Tiles copied to VRAM
-;   - Tilemap set up for 4×4 display
-;   - Screen shows QR code
+; Input: none (assumes tiles already streamed to vChars2)
+; Output: (TODO) tilemap/text initialisation
 ; Destroys: all registers
 DisplayQRCode::
 	; TODO: Copy tiles to VRAM and set up display
@@ -108,21 +86,107 @@ ConvertRegionToTile::
 ; VRAM OPERATIONS
 ; ============================================================
 
-; Copy tiles to VRAM
-; Input:
-;   - wQRTileBuffer: source tiles (256 bytes)
-; Output:
-;   - vChars2: tiles in VRAM
-; Destroys: all registers
-CopyTilesToVRAM::
-	; TODO: Copy during VBlank
-	;
-	; Using existing pokered functions:
-	;   ld hl, wQRTileBuffer
-	;   ld de, vChars2
-	;   ld bc, 256
-	;   call CopyVideoData
+; Prototype streaming converter
+; -----------------------------
+; Converts the packed QR matrix into tiles one at a time and writes them
+; directly into vChars2 during VBlank. The current implementation emits
+; placeholder (white) tiles; matrix sampling will be added in Phase 4.
 
+QRStreamMatrixToVRAM::
+	ld b, 0                      ; tile row (0-3)
+.row_loop
+	ld a, b
+	cp 4
+	jr z, .done
+
+	ld c, 0                      ; tile column (0-3)
+.col_loop
+	ld a, c
+	cp 4
+	jr z, .next_row
+
+	; Clear staging buffer (placeholder: all white pixels for now)
+	push bc
+	call QRPrepTileStaging
+	pop bc
+
+	; Stream the prepared tile into VRAM
+	push bc
+	call QRWriteStagingTileToVRAM
+	pop bc
+
+	inc c
+	jr .col_loop
+
+.next_row
+	inc b
+	jr .row_loop
+
+.done
+	scf
+	ret
+
+
+; Clear the single-tile staging buffer (16 bytes)
+QRPrepTileStaging::
+	ld hl, wQRTileBuffer
+	ld c, 16
+	xor a
+.clear_loop
+	ld [hli], a
+	dec c
+	jr nz, .clear_loop
+	ret
+
+
+; Copy the staging tile into vChars2 for the current tile position
+; Input:
+;   - b: tile row (0-3)
+;   - c: tile column (0-3)
+; Uses: a, d, e, hl
+QRWriteStagingTileToVRAM::
+	; Wait for the next VBlank window
+	call QRDisplayWaitForVBlank
+
+	; Compute tile index = row * 4 + col
+	ld a, b
+	add a, a
+	add a, a                    ; a = row * 4
+	add a, c                    ; a = tile index (0-15)
+
+	; Convert tile index to byte offset (tile * 16)
+	swap a                      ; multiply by 16 for indices 0-15
+	and $F0
+
+	ld hl, vChars2
+	ld e, a
+	ld d, 0
+	add hl, de
+
+	; Copy 16 bytes from staging buffer to VRAM
+	ld de, wQRTileBuffer
+	ld c, 16
+.copy_loop
+	ld a, [de]
+	ld [hli], a
+	inc de
+	dec c
+	jr nz, .copy_loop
+	ret
+
+
+; Wait for the start of the next VBlank period
+QRDisplayWaitForVBlank::
+	; Wait until we are out of the current VBlank
+.wait_end
+	ldh a, [rLY]
+	cp 144
+	jr nc, .wait_end
+	; Wait for VBlank to begin
+.wait_start
+	ldh a, [rLY]
+	cp 144
+	jr c, .wait_start
 	ret
 
 
