@@ -42,7 +42,7 @@ DisplayStartupQRTest::
 	; Now copy the precomputed QR matrix to a buffer
 	; (For now we'll use the precomputed matrix since we haven't implemented matrix generation yet)
 	ld hl, TestQRMatrix
-	ld de, wQRRowBuffer  ; Temporary - using row buffer to hold packed matrix
+	ld de, wQRMatrix
 	ld bc, 106  ; Packed matrix size
 	call QRMemcpy
 
@@ -77,7 +77,7 @@ DisplayStartupQRTest::
 ; Phase 6 will implement this fully
 ConvertToTiles_Stub::
 	; TODO: Phase 6 - Convert 29x29 QR matrix to 4x4 grid of 8x8 tiles
-	; Input: wQRRowBuffer has packed matrix (106 bytes)
+	; Input: wQRMatrix has packed matrix (106 bytes)
 	; Output: wQRTileBuffer has 16 tiles (256 bytes)
 	ret
 

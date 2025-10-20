@@ -11,10 +11,15 @@ This script validates the Z80 assembly ECC implementation by:
 This provides true hardware validation of the assembly code.
 """
 
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+import pytest
+
+RUN_EMU_TESTS = bool(os.environ.get("QR_RUN_EMU_TESTS"))
 
 
 class SameBoyTester:
@@ -151,26 +156,25 @@ class SameBoyTester:
 
 def test_build_rom():
     """Test that ROM builds successfully"""
+    if not RUN_EMU_TESTS:
+        pytest.skip("Set QR_RUN_EMU_TESTS=1 to run SameBoy integration tests.")
+
     print("Building ROM...")
     result = subprocess.run(['make'], capture_output=True, text=True)
 
-    if result.returncode != 0:
-        print("❌ ROM build failed!")
-        print(result.stderr)
-        return False
-
+    assert result.returncode == 0, f"ROM build failed:\n{result.stderr}"
     print("✅ ROM built successfully")
-    return True
 
 
 def test_symbols_present():
     """Test that required symbols are in the symbol file"""
+    if not RUN_EMU_TESTS:
+        pytest.skip("Set QR_RUN_EMU_TESTS=1 to run SameBoy integration tests.")
+
     print("\nChecking for required symbols...")
 
     sym_path = Path("pokered.sym")
-    if not sym_path.exists():
-        print("❌ Symbol file not found")
-        return False
+    assert sym_path.exists(), "Symbol file not found. Run `make` to build pokered.gbc first."
 
     required_symbols = [
         "GenerateECC",
@@ -192,22 +196,21 @@ def test_symbols_present():
 
     all_present = True
     for symbol in required_symbols:
-        if symbol in symbols:
-            print(f"  ✅ {symbol}: {symbols[symbol]}")
-        else:
-            print(f"  ❌ {symbol}: NOT FOUND")
-            all_present = False
+                    if symbol in symbols:
+                        print(f"  ✅ {symbol}: {symbols[symbol]}")
+                    else:
+                        print(f"  ❌ {symbol}: NOT FOUND")
+                        all_present = False
 
-    if all_present:
-        print("\n✅ All required symbols present")
-    else:
-        print("\n❌ Some symbols missing")
-
-    return all_present
+    assert all_present, "Missing required symbols in pokered.sym"
+    print("\n✅ All required symbols present")
 
 
 def test_manual_validation():
     """Provide instructions for manual validation"""
+    if not RUN_EMU_TESTS:
+        pytest.skip("Set QR_RUN_EMU_TESTS=1 to run SameBoy integration tests.")
+
     print("\n" + "="*70)
     print("ECC EMULATOR VALIDATION")
     print("="*70)
@@ -215,33 +218,21 @@ def test_manual_validation():
     # Check if SameBoy exists
     sameboy_path = Path("/Applications/SameBoy.app/Contents/MacOS/SameBoy")
     if not sameboy_path.exists():
-        print("\n⚠️  SameBoy not found at expected location")
-        print("Please install SameBoy or update the path")
-        return False
+        pytest.skip("SameBoy not found; manual validation requires local installation.")
 
     # Check if ROM exists
     rom_path = Path("pokered.gbc")
     if not rom_path.exists():
         print("\n⚠️  ROM not found. Building...")
-        if not test_build_rom():
-            return False
+        test_build_rom()
 
     # Create tester
-    tester = SameBoyTester(rom_path)
+    tester = SameBoyTester(rom_path, sameboy_path)
 
     # Print instructions
     tester.print_test_instructions()
 
-    # Ask if user wants to launch
-    print("\n" + "="*70)
-    response = input("\nLaunch SameBoy now? (y/n): ").strip().lower()
-    if response == 'y':
-        tester.run_sameboy_headless()
-        print("\n✅ SameBoy launched. Follow the manual testing instructions above.")
-    else:
-        print("\n✅ Instructions printed. Launch SameBoy manually when ready.")
-
-    return True
+    print("\n✅ Manual validation instructions emitted (SameBoy available).")
 
 
 def main():
@@ -250,15 +241,15 @@ def main():
     print("=" * 70)
 
     # Step 1: Build ROM
-    if not test_build_rom():
-        return 1
-
-    # Step 2: Check symbols
-    if not test_symbols_present():
-        return 1
-
-    # Step 3: Manual validation instructions
-    if not test_manual_validation():
+    try:
+        test_build_rom()
+        test_symbols_present()
+        try:
+            test_manual_validation()
+        except pytest.SkipTest as exc:
+            print(f"\n⚠️  {exc}")
+    except AssertionError as exc:
+        print(f"\n❌ {exc}")
         return 1
 
     print("\n" + "="*70)
