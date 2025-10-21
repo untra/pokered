@@ -37,23 +37,40 @@ DisplayStartupQRTest::
 	; *** THE ACTUAL TEST! ***
 	; Call GenerateECC to fill in the ECC bytes (wQRCodewords+44)
 	call GenerateECC
+	jr nc, .display_failure
 
-	; At this point, wQRCodewords[44..69] should contain valid ECC bytes
-	; Now copy the precomputed QR matrix to a buffer
-	; (For now we'll use the precomputed matrix since we haven't implemented matrix generation yet)
+	; Compare generated ECC bytes with expected reference
+	ld hl, TestExpectedECC
+	ld de, wQRCodewords + 44
+	ld b, 26
+.compare_ecc_loop:
+	ld a, [de]
+	cp [hl]
+	jr nz, .display_failure
+	inc hl
+	inc de
+	dec b
+	jr nz, .compare_ecc_loop
+
+	; Copy precomputed QR matrix to working buffer
 	ld hl, TestQRMatrix
 	ld de, wQRMatrix
 	ld bc, 106  ; Packed matrix size
 	call QRMemcpy
 
-	; Call stub tile converter
-	call ConvertToTiles_Stub
+	; Stream tiles into VRAM
+	call ConvertToTiles
+	jr nc, .display_failure
 
-	; Call stub display routine
-	call DisplayQRToScreen_Stub
+	; Display QR code on screen
+	call DisplayQRCode
+	jr .wait_and_clear
 
-	; Wait approximately 3 seconds
-	; At 60 FPS, that's 180 frames
+.display_failure:
+	call DisplayStartupFailurePattern
+
+.wait_and_clear:
+	; Wait approximately 3 seconds (180 frames at 60 FPS)
 	ld b, 180
 .wait_loop:
 	call QRDelayFrame
@@ -68,51 +85,6 @@ DisplayStartupQRTest::
 	pop de
 	pop bc
 	pop af
-
-	ret
-
-
-; Stub: Convert QR matrix to Game Boy tiles
-; For now, this does nothing - just returns
-; Phase 6 will implement this fully
-ConvertToTiles_Stub::
-	; TODO: Phase 6 - Convert 29x29 QR matrix to 4x4 grid of 8x8 tiles
-	; Input: wQRMatrix has packed matrix (106 bytes)
-	; Output: wQRTileBuffer has 16 tiles (256 bytes)
-	ret
-
-
-; Stub: Display QR code on screen
-; For now, this shows a simple message
-; Phase 6 will implement this fully
-DisplayQRToScreen_Stub::
-	; Wait for VBlank
-	call QRWaitForVBlank
-
-	; For now, just write a test pattern or message
-	; In Phase 6, we'll:
-	; - Copy tiles to VRAM
-	; - Set up tilemap
-	; - Display "SCAN TO SHARE" text
-
-	; Simple test: fill center of screen with a pattern
-	ld hl, vBGMap0 + (8 * 32) + 10  ; Center position
-	ld b, 8  ; 8 rows
-.row_loop:
-	push bc
-	push hl
-	ld b, 8  ; 8 columns
-	ld a, $7F  ; Tile index (should be a visible tile)
-.col_loop:
-	ld [hli], a
-	dec b
-	jr nz, .col_loop
-	pop hl
-	ld bc, 32  ; Next row
-	add hl, bc
-	pop bc
-	dec b
-	jr nz, .row_loop
 
 	ret
 
@@ -166,6 +138,319 @@ QRMemcpy::
 	ret
 
 
+; Display fallback pattern if ECC or rendering fails
+DisplayStartupFailurePattern::
+	; Wait for VBlank before writing to BG map
+	call QRWaitForVBlank
+
+	; Fill an 8×8 block near the center with a diagnostic pattern
+	ld hl, vBGMap0 + (8 * 32) + 10
+	ld b, 8
+.row_loop:
+	push bc
+	push hl
+	ld b, 8
+	ld a, $7F
+.col_loop:
+	ld [hli], a
+	dec b
+	jr nz, .col_loop
+	pop hl
+	ld bc, 32
+	add hl, bc
+	pop bc
+	dec b
+	jr nz, .row_loop
+
+	ret
+
+
+; ============================================================
+; Minimal QR Tile Conversion & Display Helpers (Phase 4.5)
+; ============================================================
+
+DEF QR_MATRIX_SIZE        EQU 29
+DEF QR_CANVAS_SIZE        EQU 32
+DEF QR_TILE_SIZE          EQU 8
+DEF QR_CANVAS_TOP_OFFSET  EQU 1
+DEF QR_CANVAS_LEFT_OFFSET EQU 1
+
+
+; Convert packed QR matrix to tiles and stream into vChars2
+ConvertToTiles::
+	ld d, 0                          ; tile row (0-3)
+.row_loop:
+	ld a, d
+	cp 4
+	jr z, .done
+
+	ld e, 0                          ; tile column (0-3)
+.col_loop:
+	ld a, e
+	cp 4
+	jr z, .next_row
+
+	push de                          ; preserve tile coordinates
+	call QRBuildTileFromMatrix       ; output → wQRTileBuffer
+	pop de
+
+	push de
+    call QRWriteStagingTileToVRAM    ; copy tile into vChars2
+	pop de
+
+	inc e
+	jr .col_loop
+
+.next_row:
+	inc d
+	jr .row_loop
+
+.done:
+	scf
+	ret
+
+
+; Display 4×4 tile grid centred on screen (tiles already in vChars2)
+DisplayQRCode::
+	call QRWaitForVBlank
+
+	ld hl, vBGMap0 + (6 * 32) + 8    ; Row 6, column 8
+	ld b, 4                          ; 4 tile rows
+	ld d, 0                          ; current tile index
+.tilemap_row_loop:
+	push bc
+	push hl
+
+	ld c, 4                          ; 4 tiles per row
+.tilemap_col_loop:
+	ld a, d
+	ld [hli], a
+	inc d
+	dec c
+	jr nz, .tilemap_col_loop
+
+	pop hl
+	ld bc, 32
+	add hl, bc
+	pop bc
+
+	dec b
+	jr nz, .tilemap_row_loop
+	ret
+
+
+; Copy the staging tile into vChars2 for the given tile position
+; Input: d = tile row (0-3), e = tile column (0-3)
+QRWriteStagingTileToVRAM::
+	; Wait for VBlank before writing to VRAM
+	call QRWaitForVBlank
+
+	; Compute tile index = row * 4 + col
+	ld a, d
+	add a, a
+	add a, a
+	add a, e
+
+	; Convert tile index to byte offset (tile * 16)
+	swap a
+	and $F0
+
+    ld hl, vChars2
+	ld c, a
+	ld b, 0
+	add hl, bc
+
+	; Copy 16 bytes from staging buffer to VRAM
+	ld de, wQRTileBuffer
+	ld c, 16
+.copy_loop:
+	ld a, [de]
+	ld [hli], a
+	inc de
+	dec c
+	jr nz, .copy_loop
+
+	ret
+
+
+; Build tile data for the given tile position into wQRTileBuffer
+; Input: d = tile row (0-3), e = tile column (0-3)
+QRBuildTileFromMatrix::
+	; Persist tile coordinates in scratch bytes
+	ld a, d
+	ld [wQRBitPosition], a
+	ld a, e
+	ld [wQRCharCount], a
+
+	ld hl, wQRTileBuffer
+	ld b, 0                          ; row within tile (0-7)
+.row_loop:
+	ld d, 0                          ; low plane accumulator
+	ld e, 0                          ; high plane accumulator
+	ld c, 0                          ; column within tile (0-7)
+.col_loop:
+	ld a, c
+	cp QR_TILE_SIZE
+	jr z, .store_row
+
+	; Shift accumulators to make room for next pixel
+	sla d
+	sla e
+
+	; Preserve accumulators and offsets while querying matrix
+	push de
+	push bc
+	ld a, [wQRBitPosition]
+	ld d, a
+	ld a, [wQRCharCount]
+	ld e, a
+	call QRLookupModule
+	pop bc
+	pop de
+	jr nc, .increment_column
+
+	; Dark module → set both bitplanes
+	inc d
+	inc e
+
+.increment_column:
+	inc c
+	jr .col_loop
+
+.store_row:
+	ld a, d
+	ld [hli], a
+	ld a, e
+	ld [hli], a
+
+	inc b
+	ld a, b
+	cp QR_TILE_SIZE
+	jr nz, .row_loop
+	ret
+
+
+; Determine whether the module at the specified tile-relative offset is dark.
+; Input:
+;   - d: tile row (0-3)
+;   - e: tile column (0-3)
+;   - b: row offset within tile (0-7)
+;   - c: column offset within tile (0-7)
+; Output:
+;   - Carry set if module is dark, clear if light
+;   - All registers restored on return
+QRLookupModule::
+	push de
+	push bc
+
+	; Compute canvas row (0-31)
+	ld a, d
+	add a, a
+	add a, a
+	add a, a
+	add a, b
+	cp QR_CANVAS_TOP_OFFSET
+	jr c, .light
+	sub QR_CANVAS_TOP_OFFSET
+	cp QR_MATRIX_SIZE
+	jr nc, .light
+	ld d, a                  ; module row (0-28)
+
+	; Compute canvas column (0-31)
+	ld a, e
+	add a, a
+	add a, a
+	add a, a
+	add a, c
+	cp QR_CANVAS_LEFT_OFFSET
+	jr c, .light
+	sub QR_CANVAS_LEFT_OFFSET
+	cp QR_MATRIX_SIZE
+	jr nc, .light
+	ld e, a                  ; module column (0-28)
+
+	; Compute bit index = row * 29 + column
+	ld l, d
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	push hl                  ; row * 16
+
+	ld l, d
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	push hl                  ; row * 8
+
+	ld l, d
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	push hl                  ; row * 4
+
+	ld l, d
+	ld h, 0                  ; hl = row
+	pop bc                   ; row * 4
+	add hl, bc
+	pop bc                   ; row * 8
+	add hl, bc
+	pop bc                   ; row * 16
+	add hl, bc               ; hl = row * 29
+
+	ld a, e
+	ld c, a
+	ld b, 0
+	add hl, bc               ; hl = bit index
+
+	; Preserve bit offset (hl & 7)
+	ld a, l
+	and 7
+	ld b, a                  ; bit offset (0-7)
+
+	; Convert to byte index (hl >> 3)
+	srl h
+	rr l
+	srl h
+	rr l
+	srl h
+	rr l
+	ld d, h
+	ld e, l                  ; de = byte index
+
+	; Look up mask = 1 << (7 - bit_offset)
+	ld a, 7
+	sub b
+	ld c, a
+	ld b, 0
+	ld hl, QRMatrixBitMaskTable
+	add hl, bc
+	ld b, [hl]
+
+	; Load matrix byte and test mask
+	ld hl, wQRMatrix
+	add hl, de
+	ld a, [hl]
+	and b
+	jr z, .light
+
+	scf
+	jr .return
+
+.light
+	or a                     ; clear carry
+
+.return
+	pop bc
+	pop de
+	ret
+
+QRMatrixBitMaskTable::
+	db $80, $40, $20, $10, $08, $04, $02, $01
+
+
 ; Test data
 TestURLString:
 	db "HTTP://GBQR.US/", 0
@@ -175,3 +460,6 @@ TestEncodedData:
 
 TestQRMatrix:
 	INCLUDE "data/qr/test_qr_matrix.asm"
+
+TestExpectedECC:
+	INCLUDE "data/qr/test_ecc_expected.asm"

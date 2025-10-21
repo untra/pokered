@@ -257,43 +257,58 @@ QRWriteStagingTileToVRAM::
 ;   - Carry unaffected
 ; Destroys: a, hl, bc (within helper), preserves d/e via helper
 QRBuildTileFromMatrix::
-	ld de, wQRTileBuffer
-	ld h, 0
-.row_loop
-	ld a, h
-	cp QR_TILE_SIZE
-	jr z, .done
+	; Preserve tile coordinates before reusing de for staging pointer
+	ld a, d
+	ld [wQRBitPosition], a       ; tile row
+	ld a, e
+	ld [wQRCharCount], a         ; tile column
 
-	ld l, 0                  ; accumulator (low plane)
-	ld c, 0                  ; column index
+	ld hl, wQRTileBuffer
+	ld b, 0                      ; row counter (0-7)
+.row_loop
+	ld d, 0                      ; low bitplane accumulator
+	ld e, 0                      ; high bitplane accumulator
+	ld c, 0                      ; column counter (0-7)
 .col_loop
 	ld a, c
 	cp QR_TILE_SIZE
-	jr z, .row_complete
+	jr z, .store_row
 
-	ld a, l
-	add a, a
-	push af
-	ld b, h                  ; row offset for helper
+	; Shift accumulators to make room for next pixel
+	sla d
+	sla e
+
+	; Look up module value for current pixel
+	push de
+	push bc
+	ld a, [wQRBitPosition]
+	ld d, a
+	ld a, [wQRCharCount]
+	ld e, a
 	call QRLookupModule
-	pop af
-	jr nc, .no_dark
-	inc a
-.no_dark
-	ld l, a
+	pop bc
+	pop de
+	jr nc, .next_pixel
+
+	; Dark module → set both bitplanes (color index 3 = black)
+	inc d
+	inc e
+
+.next_pixel
 	inc c
 	jr .col_loop
 
-.row_complete
-	ld a, l
-	ld (de), a
-	inc de
-	ld (de), a
-	inc de
-	inc h
-	jr .row_loop
+.store_row
+		; Write the two bitplane bytes for this row
+		ld a, d
+		ld [hli], a
+		ld a, e
+		ld [hli], a
 
-.done
+	inc b
+	ld a, b
+	cp QR_TILE_SIZE
+	jr nz, .row_loop
 	ret
 
 
@@ -321,7 +336,7 @@ QRLookupModule::
 	sub QR_CANVAS_TOP_OFFSET
 	cp QR_MATRIX_SIZE
 	jr nc, .light
-	ld b, a                  ; module row (0-28)
+	ld d, a                  ; module row (0-28)
 
 	; Compute canvas column (0-31)
 	ld a, e
@@ -334,45 +349,71 @@ QRLookupModule::
 	sub QR_CANVAS_LEFT_OFFSET
 	cp QR_MATRIX_SIZE
 	jr nc, .light
-	ld c, a                  ; module column (0-28)
+	ld e, a                  ; module column (0-28)
 
-	; Load base byte offset for this row
-	ld hl, QRRowByteOffsets
-	ld a, b
-	add a, a
-	ld e, a
-	ld d, 0
-	add hl, de
-	ld e, [hl]
-	inc hl
-	ld d, [hl]
+	; Compute bit index = row * 29 + column
+	ld l, d
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	push hl                  ; row * 16
+
+	ld l, d
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	push hl                  ; row * 8
+
+	ld l, d
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	push hl                  ; row * 4
+
+	ld l, d
+	ld h, 0                  ; hl = row
+	pop bc                   ; row * 4
+	add hl, bc
+	pop bc                   ; row * 8
+	add hl, bc
+	pop bc                   ; row * 16
+	add hl, bc               ; hl = row * 29
+
+	ld a, e
+	ld c, a
+	ld b, 0
+	add hl, bc               ; hl = bit index
+
+	; Preserve bit offset (hl & 7)
+	ld a, l
+	and 7
+	ld b, a                  ; bit offset (0-7)
+
+	; Convert to byte index (hl >> 3)
+	srl h
+	rr l
+	srl h
+	rr l
+	srl h
+	rr l
+	ld d, h
+	ld e, l                  ; de = byte index
+
+	; Look up mask = 1 << (7 - bit_offset)
+	ld a, 7
+	sub b
+	ld c, a
+	ld b, 0
+	ld hl, QRDisplayBitMaskTable
+	add hl, bc
+	ld b, [hl]
+
+	; Load matrix byte and test mask
 	ld hl, wQRMatrix
-	add hl, de               ; HL -> byte containing first module in row
-
-	; Load base mask for this row
-	ld de, QRRowBaseMasks
-	ld a, b
-	add a, e
-	ld e, a
-	jr nc, .mask_no_carry
-	inc d
-.mask_no_carry
-	ld b, [de]               ; mask for column 0
-
-	; Advance mask/pointer by column index
-	ld a, c
-.adjust_loop
-	or a
-	jr z, .mask_ready
-	srl b
-	jr nz, .mask_shifted
-	ld b, $80
-	inc hl
-.mask_shifted
-	dec a
-	jr .adjust_loop
-
-.mask_ready
+	add hl, de
 	ld a, [hl]
 	and b
 	jr z, .light
@@ -404,17 +445,8 @@ QRDisplayWaitForVBlank::
 
 
 ; Row lookup tables for packed matrix access
-QRRowByteOffsets::
-	dw $0000, $0003, $0007, $000A, $000E, $0012, $0015, $0019
-	dw $001D, $0020, $0024, $0027, $002B, $002F, $0032, $0036
-	dw $003A, $003D, $0041, $0044, $0048, $004C, $004F, $0053
-	dw $0057, $005A, $005E, $0061, $0065
-
-QRRowBaseMasks::
-	db $80, $04, $20, $01, $08, $40, $02, $10
-	db $80, $04, $20, $01, $08, $40, $02, $10
-	db $80, $04, $20, $01, $08, $40, $02, $10
-	db $80, $04, $20, $01, $08
+QRDisplayBitMaskTable::
+	db $80, $40, $20, $10, $08, $04, $02, $01
 
 ; Set up tilemap for QR code display
 ; Input: none

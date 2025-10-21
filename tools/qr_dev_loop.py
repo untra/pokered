@@ -25,6 +25,7 @@ Arguments:
 import argparse
 import subprocess
 import sys
+import json
 from pathlib import Path
 from typing import Optional
 
@@ -148,6 +149,149 @@ def build_test_rom(version_id: int) -> bool:
     return success
 
 
+def resolve_path(path_str: str) -> Path:
+    """Resolve path relative to project root when not absolute."""
+    path = Path(path_str)
+    if not path.is_absolute():
+        path = project_root / path
+    return path
+
+
+def load_symbol_addresses(sym_path: Path, labels: dict[str, int]) -> Optional[dict[str, int]]:
+    """Load addresses for given labels from RGBDS .sym file."""
+    if not sym_path.exists():
+        print_error(f"Symbol file not found: {sym_path}")
+        return None
+
+    remaining = set(labels.keys())
+    addresses: dict[str, int] = {}
+
+    try:
+        with sym_path.open("r") as handle:
+            for raw_line in handle:
+                line = raw_line.strip()
+                if not line or line.startswith(";"):
+                    continue
+                parts = line.split()
+                if len(parts) < 2:
+                    continue
+                location, label = parts[0], parts[1]
+                if label not in remaining:
+                    continue
+                if ":" not in location:
+                    continue
+                _, addr_hex = location.split(":", 1)
+                try:
+                    address = int(addr_hex, 16)
+                except ValueError:
+                    continue
+                addresses[label] = address
+                remaining.remove(label)
+                if not remaining:
+                    break
+    except OSError as exc:
+        print_error(f"Failed to read symbol file {sym_path}: {exc}")
+        return None
+
+    if remaining:
+        missing = ", ".join(sorted(remaining))
+        print_error(f"Missing symbols in {sym_path}: {missing}")
+        return None
+
+    return addresses
+
+
+def dump_ram_snapshot(
+    rom_path: Path,
+    sym_path: Path,
+    frames: int,
+    output_base: Path,
+) -> bool:
+    """Run ROM in PyBoy and dump QR-related RAM buffers."""
+    try:
+        from pyboy import PyBoy
+    except ImportError:
+        print_warning("PyBoy not installed - cannot dump RAM state")
+        print("Install with: pip install pyboy")
+        return False
+
+    if not rom_path.exists():
+        print_error(f"ROM not found: {rom_path}")
+        return False
+
+    print_step(f"Dumping RAM snapshot (frames={frames})")
+
+    required_symbols = {
+        "wQRURLBuffer": 47,
+        "wQRCodewords": 70,
+        "wQRMatrix": 106,
+        "wQRTileBuffer": 16,
+        "wCurrentQRVersionPtr": 2,
+    }
+
+    addresses = load_symbol_addresses(sym_path, required_symbols)
+    if addresses is None:
+        return False
+
+    try:
+        pyboy = PyBoy(str(rom_path), window="null", sound=False)
+    except Exception as exc:
+        print_error(f"Failed to start PyBoy: {exc}")
+        return False
+
+    try:
+        for _ in range(max(frames, 0)):
+            pyboy.tick()
+
+        sections: dict[str, list[int]] = {}
+        for label, length in required_symbols.items():
+            base_addr = addresses[label]
+            data = [pyboy.memory[base_addr + offset] for offset in range(length)]
+            sections[label] = data
+
+        # Include some derived fields for convenience
+        snapshot = {
+            "rom": str(rom_path),
+            "symbols": str(sym_path),
+            "frames": frames,
+            "sections": {
+                label: [f"{byte:02X}" for byte in data]
+                for label, data in sections.items()
+            },
+        }
+    finally:
+        pyboy.stop()
+
+    output_base = output_base
+    if output_base.suffix:
+        txt_path = output_base
+        json_path = output_base.with_suffix(".json")
+    else:
+        txt_path = output_base.with_suffix(".txt")
+        json_path = output_base.with_suffix(".json")
+
+    txt_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        with txt_path.open("w") as txt_file:
+            for label in required_symbols:
+                hex_line = " ".join(snapshot["sections"][label])
+                txt_file.write(f"{label}: {hex_line}\n")
+            txt_file.write(f"frames: {frames}\n")
+            txt_file.write(f"rom: {rom_path}\n")
+            txt_file.write(f"symbols: {sym_path}\n")
+
+        with json_path.open("w") as json_file:
+            json.dump(snapshot, json_file, indent=2)
+    except OSError as exc:
+        print_error(f"Failed to write RAM snapshot: {exc}")
+        return False
+
+    print_success(f"RAM snapshot saved to {txt_path} and {json_path}")
+    return True
+
+
 def run_python_tests() -> bool:
     """Run Python QR test suite"""
     print_step("Running Python test suite")
@@ -179,6 +323,7 @@ def launch_emulator(version_id: int, emulator_path: str) -> bool:
     print_step(f"Launching SameBoy with V{version_id} test ROM")
 
     rom_path = project_root / f"qr_test_v{version_id}.gbc"
+    screenshot_dir = project_root / "test_output" / "screenshots"
 
     if not rom_path.exists():
         print_error(f"ROM not found: {rom_path}")
@@ -191,14 +336,19 @@ def launch_emulator(version_id: int, emulator_path: str) -> bool:
         print(f"  {rom_path}")
         return False
 
+    # Ensure SameBoy drops screenshots into the shared output directory
+    screenshot_dir.mkdir(parents=True, exist_ok=True)
+
     try:
         # Launch emulator in background
         subprocess.Popen(
             [str(emulator), str(rom_path)],
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
+            stderr=subprocess.DEVNULL,
+            cwd=screenshot_dir
         )
         print_success(f"SameBoy launched with {rom_path.name}")
+        print(f"Screenshots will save to: {screenshot_dir}")
         return True
 
     except Exception as e:
@@ -264,6 +414,33 @@ def main():
         default="/Applications/SameBoy.app/Contents/MacOS/SameBoy",
         help="Path to emulator executable"
     )
+    parser.add_argument(
+        "--dump-ram",
+        action="store_true",
+        help="Run PyBoy headless and dump QR-related RAM buffers"
+    )
+    parser.add_argument(
+        "--dump-rom",
+        type=str,
+        help="ROM path to use for RAM dump (default: built test ROM)"
+    )
+    parser.add_argument(
+        "--dump-sym",
+        type=str,
+        help="Symbol file for RAM dump (default: built test ROM symbol map)"
+    )
+    parser.add_argument(
+        "--dump-frames",
+        type=int,
+        default=900,
+        help="Frames to run before capturing RAM snapshot (default: 900)"
+    )
+    parser.add_argument(
+        "--dump-output",
+        type=str,
+        default="dump",
+        help="Output base path for RAM snapshot (default: ./dump)"
+    )
 
     args = parser.parse_args()
     version_id = args.version
@@ -314,6 +491,22 @@ def main():
     else:
         print_warning("Skipping emulator launch (--no-emulator)")
         print(f"You can manually run: qr_test_v{version_id}.gbc")
+
+    # Optional PyBoy RAM snapshot
+    if args.dump_ram:
+        if args.dump_rom:
+            rom_path = resolve_path(args.dump_rom)
+        else:
+            rom_path = project_root / f"qr_test_v{version_id}.gbc"
+
+        if args.dump_sym:
+            sym_path = resolve_path(args.dump_sym)
+        else:
+            sym_path = project_root / f"qr_test_v{version_id}.sym"
+
+        output_base = resolve_path(args.dump_output)
+        if not dump_ram_snapshot(rom_path, sym_path, args.dump_frames, output_base):
+            all_success = False
 
     # Print summary
     print(f"\n{Colors.HEADER}{Colors.BOLD}{'='*70}")

@@ -358,6 +358,7 @@ INCLUDE "engine/items/tm_prices.asm"
 
 SECTION "QR Code Bank", ROMX
 
+INCLUDE "data/qr/test_fixtures.asm"
 INCLUDE "engine/qr/qr_ecc.asm"
 INCLUDE "engine/qr/qr_ecc_test.asm"
 INCLUDE "engine/qr/qr_startup_test.asm"
