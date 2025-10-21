@@ -16,7 +16,7 @@
 ;   - Timing patterns: 2 (row 6, column 6)
 ;   - Data area: Remaining modules (after fixed patterns)
 
-INCLUDE "engine/qr/qr_version.asm"
+INCLUDE "data/qr/qr_constants.asm"
 
 
 ; ============================================================

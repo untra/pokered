@@ -161,37 +161,6 @@ make qr_test.gbc
 
 ---
 
-### **Phase 2.7: Documentation Refresh** (1 hour)
-
-**Goal**: Mark Phase 2 complete and document integration work
-
-**Tasks**:
-
-1. **Update Migration Docs** (30 min)
-   - [ ] Edit `docs/qr-phase1-migration.md`
-   - [ ] Mark descriptor-related items as ✅ complete
-   - [ ] Add "Phase 2.5 Integration" section with refactoring notes
-   - [ ] List remaining hard-coded assumptions (mask patterns, padding bytes)
-
-2. **Update Complex TODO** (15 min)
-   - [ ] Mark Phase 2 as `[x]` complete in `qr-complex-TODO.md`
-   - [ ] Add note: "Phase 2.5-2.7 completed descriptor runtime integration"
-   - [ ] Update deliverables section
-
-3. **Create Completion Summary** (15 min)
-   - [ ] Write `docs/qr-phase2-completion.md`
-   - [ ] Document what changed (constants → descriptors)
-   - [ ] Explain how to extend (add new version to Python dict)
-   - [ ] List all files modified in Phase 2.5-2.7
-
-**Deliverables**:
-- Updated `docs/qr-phase1-migration.md`
-- Updated `qr-complex-TODO.md` (Phase 2 ✅)
-- New `docs/qr-phase2-completion.md`
-- Clear handoff to Phase 3 or Midway Phases 5-9
-
----
-
 ### **Phase 4.5: Startup QR Test Display** (2-3 hours)
 
 **Status**: 20% complete (generator script created, needs integration)

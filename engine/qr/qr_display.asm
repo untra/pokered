@@ -14,7 +14,7 @@
 ;   - 32×32 / 8×8 = 4×4 grid = 16 tiles
 ;   - Streaming pipeline stages one tile (16 bytes) at a time
 
-INCLUDE "engine/qr/qr_version.asm"
+INCLUDE "data/qr/qr_constants.asm"
 
 QR_MATRIX_SIZE        EQU 29
 QR_CANVAS_SIZE        EQU 32
@@ -114,14 +114,13 @@ DisplayQRCode::
 	push bc
 	push de
 	ld a, h                  ; a = row
-	ld l, 0
 	ld h, 0
-	add a, a                 ; * 2
-	add a, a                 ; * 4
-	add a, a                 ; * 8
-	add a, a                 ; * 16
-	add a, a                 ; * 32
-	ld l, a
+	ld l, a                  ; hl = row
+	add hl, hl               ; * 2
+	add hl, hl               ; * 4
+	add hl, hl               ; * 8
+	add hl, hl               ; * 16
+	add hl, hl               ; * 32
 	ld de, vBGMap0
 	add hl, de               ; hl = vBGMap0 + row * 32
 	pop de
@@ -351,41 +350,26 @@ QRLookupModule::
 	jr nc, .light
 	ld e, a                  ; module column (0-28)
 
-	; Compute bit index = row * 29 + column
-	ld l, d
+	; Compute bit index = row * 29 + column (29 = 16 + 8 + 4 + 1)
+	ld a, d
 	ld h, 0
-	add hl, hl
-	add hl, hl
-	add hl, hl
-	add hl, hl
-	push hl                  ; row * 16
-
-	ld l, d
-	ld h, 0
-	add hl, hl
-	add hl, hl
-	add hl, hl
-	push hl                  ; row * 8
-
-	ld l, d
-	ld h, 0
-	add hl, hl
-	add hl, hl
-	push hl                  ; row * 4
-
-	ld l, d
-	ld h, 0                  ; hl = row
-	pop bc                   ; row * 4
-	add hl, bc
-	pop bc                   ; row * 8
-	add hl, bc
-	pop bc                   ; row * 16
-	add hl, bc               ; hl = row * 29
-
-	ld a, e
-	ld c, a
-	ld b, 0
-	add hl, bc               ; hl = bit index
+	ld l, a                  ; hl = row
+	add hl, hl               ; row * 2
+	add hl, hl               ; row * 4
+	push hl                  ; save row * 4
+	add hl, hl               ; row * 8
+	push hl                  ; save row * 8
+	add hl, hl               ; row * 16
+	pop bc                   ; bc = row * 8
+	add hl, bc               ; hl = row * 24
+	pop bc                   ; bc = row * 4
+	add hl, bc               ; hl = row * 28
+	ld a, e                  ; a = column
+	add a, l                 ; add column to low byte
+	ld l, a
+	ld a, 0
+	adc a, h                 ; add carry to high byte
+	ld h, a                  ; hl = row * 29 + column = bit index
 
 	; Preserve bit offset (hl & 7)
 	ld a, l

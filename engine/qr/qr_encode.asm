@@ -15,7 +15,7 @@
 ; Input capacity: 47 characters max for QR V3 alphanumeric
 ; Output: 44 bytes of data codewords
 
-INCLUDE "engine/qr/qr_version.asm"
+INCLUDE "data/qr/qr_constants.asm"
 
 
 ; ============================================================
