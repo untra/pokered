@@ -15,6 +15,8 @@
 ; Input capacity: 47 characters max for QR V3 alphanumeric
 ; Output: 44 bytes of data codewords
 
+INCLUDE "engine/qr/qr_version.asm"
+
 
 ; ============================================================
 ; PUBLIC INTERFACE
@@ -29,15 +31,26 @@
 ;   - Carry flag set on success
 ; Destroys: all registers
 EncodeAlphanumeric::
+	; 0. Load current version descriptor (Phase 2.5)
+	call LoadCurrentVersion
+
 	; 1. Count characters in URL
 	ld hl, wQRURLBuffer
 	push hl            ; Save URL buffer start
 	call StrLen
 	pop hl             ; Restore URL buffer start
 
-	; 2. Validate length (must be ≤ 47)
-	cp 48
-	jr nc, .error      ; If >= 48, error
+	; 2. Validate length against descriptor max_chars (offset 12)
+	push af            ; Save character count
+	push hl            ; Save URL buffer start
+	call GetMaxChars   ; bc = max_chars
+	pop hl             ; Restore URL buffer start
+	pop de             ; de = character count (actually just e is used)
+	ld a, e            ; a = character count
+	; Compare with max_chars+1 (in bc)
+	inc c              ; c = max_chars + 1
+	cp c               ; Compare char_count with max_chars+1
+	jr nc, .error      ; If char_count >= max_chars+1, error
 
 	; Save character count
 	ld [wQRCharCount], a
@@ -54,11 +67,15 @@ EncodeAlphanumeric::
 	ld a, 4            ; 4 bits
 	call WriteBits
 
-	; 6. Write character count (9 bits for Version 3)
+	; 6. Write character count (use descriptor charcount_bits from offset 11)
+	push hl            ; Save output buffer position
+	call GetCharCountBits  ; a = charcount_bits (9 for V3)
+	ld d, a            ; Save bit count in d
 	ld a, [wQRCharCount]
 	ld c, a
 	ld b, 0            ; bc = character count
-	ld a, 9            ; 9 bits
+	ld a, d            ; a = bit count
+	pop hl             ; Restore output buffer position
 	call WriteBits
 
 	; 7. Process character pairs
@@ -185,9 +202,14 @@ EncodeAlphanumeric::
 	ld b, a            ; bc = bytes written
 	pop hl
 
-	; We need to fill to 44 bytes
-	ld a, 44
+	; We need to fill to total_data bytes (use descriptor)
+	push hl
+	push bc            ; Save bytes written
+	call GetTotalDataBytes  ; bc = total_data (44 for V3)
+	ld a, c            ; a = total_data (assumes < 256)
+	pop bc             ; Restore bytes written
 	sub c              ; a = bytes remaining
+	pop hl
 	jr z, .done        ; If 0, we're done
 
 	ld b, a            ; b = bytes remaining
@@ -209,8 +231,9 @@ EncodeAlphanumeric::
 	jr .padLoop
 
 .done
-	; Success!
-	ld a, 44
+	; Success! Return total_data bytes written (from descriptor)
+	call GetTotalDataBytes  ; bc = total_data
+	ld a, c            ; a = total_data (assumes < 256)
 	scf
 	ret
 

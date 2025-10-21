@@ -16,6 +16,8 @@
 ;   - Timing patterns: 2 (row 6, column 6)
 ;   - Data area: Remaining modules (after fixed patterns)
 
+INCLUDE "engine/qr/qr_version.asm"
+
 
 ; ============================================================
 ; PUBLIC INTERFACE
@@ -29,9 +31,15 @@
 ;   - Carry flag set on success
 ; Destroys: all registers
 GenerateQRMatrix::
-	; 1. Initialize matrix to all light (0)
+	; 0. Load current version descriptor (Phase 2.5)
+	call LoadCurrentVersion
+
+	; 1. Initialize matrix to all light (0) - use descriptor matrix_bytes
 	ld hl, wQRMatrix
-	ld bc, 106
+	push hl
+	ld a, QR_VERSION_FIELD_MATRIX_BYTES
+	call GetVersionWord  ; bc = matrix_bytes
+	pop hl
 	xor a
 .clear_loop:
 	ld [hli], a
@@ -53,7 +61,16 @@ GenerateQRMatrix::
 	call PlaceAlignmentPattern
 
 	; 6. Place data/ECC modules in zigzag pattern
-	; First, clear the byte index tracker
+	; Store total_codewords for later use in wQRCharCount (temp storage)
+	call GetTotalCodewords  ; bc = total_codewords
+	ld a, c
+	ld [wQRCharCount], a    ; Store for PlaceDataModules
+
+	; Store module_count for later use in wQRPairCount (temp storage)
+	call GetModuleCount     ; a = module_count
+	ld [wQRPairCount], a    ; Store for ApplyMask
+
+	; Clear the byte index tracker
 	xor a
 	ld [wQRRowBuffer], a
 	call PlaceDataModules
@@ -307,18 +324,29 @@ PlaceTimingPatterns::
 	ret
 
 
-; Place alignment pattern at (20, 20)
-; Input: none (uses wQRMatrix)
+; Place alignment pattern using descriptor table
+; Input: none (uses wQRMatrix and descriptor)
 ; Output: wQRMatrix updated with alignment pattern
 ; Destroys: a, bc, de, hl
 PlaceAlignmentPattern::
-	; Alignment pattern is 5×5 centered at (20, 20)
-	; So top-left is at (18, 18)
+	; Get alignment pattern position from descriptor
+	push bc
+	call GetAlignmentTablePtr  ; hl = alignment table
+	ld a, [hli]                ; a = count
+	or a
+	jr z, .no_alignment        ; If count == 0, no alignment pattern
+	ld a, [hl]                 ; a = center position (20 for V3)
+	pop bc
+
+	; Alignment pattern is 5×5 centered at (a, a)
+	; So top-left is at (a-2, a-2)
+	sub 2
+	ld b, a                    ; b = top-left row
+	ld c, a                    ; c = top-left col
 
 	; Draw outer 5×5 border (all dark)
-	; Top row (row 18, cols 18-22)
-	ld b, 18
-	ld c, 18
+	; Top row
+	push bc
 	ld d, 5
 .top_row:
 	call SetModuleDark
@@ -326,9 +354,12 @@ PlaceAlignmentPattern::
 	dec d
 	jr nz, .top_row
 
-	; Bottom row (row 22, cols 18-22)
-	ld b, 22
-	ld c, 18
+	; Bottom row
+	pop bc
+	push bc
+	ld a, b
+	add a, 4  ; bottom row = top + 4
+	ld b, a
 	ld d, 5
 .bottom_row:
 	call SetModuleDark
@@ -336,9 +367,9 @@ PlaceAlignmentPattern::
 	dec d
 	jr nz, .bottom_row
 
-	; Left column (rows 18-22, col 18)
-	ld b, 18
-	ld c, 18
+	; Left column
+	pop bc
+	push bc
 	ld d, 5
 .left_col:
 	call SetModuleDark
@@ -346,9 +377,12 @@ PlaceAlignmentPattern::
 	dec d
 	jr nz, .left_col
 
-	; Right column (rows 18-22, col 22)
-	ld b, 18
-	ld c, 22
+	; Right column
+	pop bc
+	push bc
+	ld a, c
+	add a, 4  ; right col = left + 4
+	ld c, a
 	ld d, 5
 .right_col:
 	call SetModuleDark
@@ -356,9 +390,11 @@ PlaceAlignmentPattern::
 	dec d
 	jr nz, .right_col
 
-	; Fill inner 3×3 with light (rows 19-21, cols 19-21)
-	ld b, 19
-	ld c, 19
+	; Fill inner 3×3 with light
+	pop bc
+	push bc
+	inc b  ; row + 1
+	inc c  ; col + 1
 	ld d, 3
 .inner_row_loop:
 	push bc
@@ -375,11 +411,18 @@ PlaceAlignmentPattern::
 	dec d
 	jr nz, .inner_row_loop
 
-	; Set center dark (row 20, col 20)
-	ld b, 20
-	ld c, 20
+	; Set center dark (center row, center col)
+	pop bc
+	inc b  ; row + 2
+	inc b
+	inc c  ; col + 2
+	inc c
 	call SetModuleDark
 
+	ret
+
+.no_alignment:
+	pop bc
 	ret
 
 
@@ -493,10 +536,13 @@ PlaceDataModules::
 	inc h
 .no_carry:
 
-	; Check if we've processed all 70 bytes
+	; Check if we've processed all codewords (stored in wQRCharCount)
 	ld a, [wQRRowBuffer]
-	cp 70
-	jr nc, .no_more_data
+	ld e, a
+	ld a, [wQRCharCount]  ; Get total_codewords
+	cp e
+	jr c, .no_more_data   ; If total_codewords < byte_index, no more data
+	jr z, .no_more_data   ; If total_codewords == byte_index, no more data
 
 	; Get current byte
 	ld a, [hl]
@@ -654,13 +700,13 @@ ApplyMask::
 
 .skip_module:
 	inc c
-	ld a, c
-	cp 29
+	ld a, [wQRPairCount]  ; Get module_count
+	cp c
 	jr nz, .col_loop
 
 	inc b
-	ld a, b
-	cp 29
+	ld a, [wQRPairCount]  ; Get module_count
+	cp b
 	jr nz, .row_loop
 
 	pop af

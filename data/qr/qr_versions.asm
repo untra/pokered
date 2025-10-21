@@ -139,7 +139,7 @@ QR_V11_SCRATCH_BYTES     EQU 4
 ; ------------------------------------------------------------
 ; Each alignment list starts with a count byte followed by centres
 QRAlignment_V3::
-	db 2, 6, 22
+	db 1, 20
 
 QRAlignment_V5::
 	db 2, 6, 30
@@ -183,6 +183,7 @@ QRV11RamFootprint::
 ; Version descriptor table
 ; ------------------------------------------------------------
 QRVersionTable::
+QRVersionDescriptor_V3::
 	; Version 3 (DMG runtime)
 	db QR_VERSION_ID_V3
 	db QR_V3_MODULE_COUNT

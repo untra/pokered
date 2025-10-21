@@ -202,6 +202,7 @@ wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
 wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary)
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
+wCurrentQRVersionPtr:: ds 2    ; Pointer to current QR version descriptor (Phase 2.5)
 ENDC
 ENDU
 

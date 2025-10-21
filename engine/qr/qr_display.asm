@@ -14,11 +14,17 @@
 ;   - 32×32 / 8×8 = 4×4 grid = 16 tiles
 ;   - Streaming pipeline stages one tile (16 bytes) at a time
 
+INCLUDE "engine/qr/qr_version.asm"
+
 QR_MATRIX_SIZE        EQU 29
 QR_CANVAS_SIZE        EQU 32
 QR_TILE_SIZE          EQU 8
 QR_CANVAS_TOP_OFFSET  EQU 1
 QR_CANVAS_LEFT_OFFSET EQU 1
+
+; Screen dimensions
+SCREEN_WIDTH  EQU 20  ; tiles
+SCREEN_HEIGHT EQU 18  ; tiles
 
 
 ; ============================================================
@@ -39,28 +45,121 @@ ConvertToTiles::
 
 ; Display QR code on screen
 ; Input: none (assumes tiles already streamed to vChars2)
-; Output: (TODO) tilemap/text initialisation
+; Output: Tilemap set up with QR code
 ; Destroys: all registers
 DisplayQRCode::
-	; TODO: Copy tiles to VRAM and set up display
-	;
-	; Steps:
-	;   1. Wait for VBlank
-	;   2. Copy tiles from wQRTileBuffer to vChars2
-	;      - Use existing CopyVideoData function
-	;      - 256 bytes = 16 tiles
-	;   3. Set up tilemap (vBGMap0):
-	;      - Center 4×4 grid on screen
-	;      - Screen is 20×18 tiles
-	;      - Position: (8, 6) for centering
-	;      - Write tile indices 0-15
-	;   4. Add "SCAN TO SHARE!" text below QR code
-	;   5. Wait for B button to exit
-	;
-	; Test:
-	;   Visual inspection on emulator
-	;   Scan with smartphone QR reader
+	; 0. Load current version descriptor
+	call LoadCurrentVersion
 
+	; 1. Get tilemap position from descriptor
+	call GetTilemapRow       ; a = tilemap_row
+	cp $FF
+	jr z, .auto_center_row
+	ld b, a                  ; b = row from descriptor
+	jr .got_row
+
+.auto_center_row:
+	; Auto-center: (SCREEN_HEIGHT - tile_height) / 2
+	call GetTileHeight       ; a = tile_height
+	ld c, a
+	ld a, SCREEN_HEIGHT
+	sub c
+	srl a                    ; a = (SCREEN_HEIGHT - tile_height) / 2
+	ld b, a                  ; b = centered row
+
+.got_row:
+	call GetTilemapCol       ; a = tilemap_col
+	cp $FF
+	jr z, .auto_center_col
+	ld c, a                  ; c = col from descriptor
+	jr .got_col
+
+.auto_center_col:
+	; Auto-center: (SCREEN_WIDTH - tile_width) / 2
+	push bc                  ; Save row
+	call GetTileWidth        ; a = tile_width
+	ld c, a
+	ld a, SCREEN_WIDTH
+	sub c
+	srl a                    ; a = (SCREEN_WIDTH - tile_width) / 2
+	pop bc                   ; Restore row
+	ld c, a                  ; c = centered col
+
+.got_col:
+	; Now b = row, c = col
+	; 2. Set up tilemap (vBGMap0)
+	; Calculate tilemap address: vBGMap0 + (row * 32 + col) * 1
+	push bc
+	call GetTileWidth        ; a = tile_width
+	ld [wQRCharCount], a     ; Store tile_width temporarily
+	call GetTileHeight       ; a = tile_height
+	ld [wQRPairCount], a     ; Store tile_height temporarily
+	pop bc
+
+	; Write tile indices to tilemap
+	ld d, 0                  ; tile_index starts at 0
+	ld e, b                  ; e = current row
+	ld a, [wQRPairCount]     ; a = tile_height
+	add a, e
+	ld [wQRCurrentByte], a   ; Store end row
+
+.tilemap_row_loop:
+	ld a, e
+	ld h, a                  ; h = current row
+	ld a, [wQRCurrentByte]
+	cp h
+	jr z, .tilemap_done      ; If current_row == end_row, done
+
+	; Calculate row start address: vBGMap0 + row * 32
+	push bc
+	push de
+	ld a, h                  ; a = row
+	ld l, 0
+	ld h, 0
+	add a, a                 ; * 2
+	add a, a                 ; * 4
+	add a, a                 ; * 8
+	add a, a                 ; * 16
+	add a, a                 ; * 32
+	ld l, a
+	ld de, vBGMap0
+	add hl, de               ; hl = vBGMap0 + row * 32
+	pop de
+	pop bc
+
+	; Add column offset
+	push de
+	ld a, c
+	ld e, a
+	ld d, 0
+	add hl, de               ; hl = vBGMap0 + row * 32 + col
+	pop de
+
+	; Write tile_width tiles
+	push bc
+	push de
+	ld a, [wQRCharCount]     ; a = tile_width
+	ld b, a
+	ld a, d                  ; a = tile_index
+
+.tilemap_col_loop:
+	call QRDisplayWaitForVBlank
+	ld [hli], a              ; Write tile index
+	inc a                    ; Next tile
+	dec b
+	jr nz, .tilemap_col_loop
+
+	pop de
+	pop bc
+	ld d, a                  ; Save next tile_index
+	inc e                    ; Next row
+	jr .tilemap_row_loop
+
+.tilemap_done:
+	; 3. Add "SCAN TO SHARE!" text below QR code (TODO: Phase 6)
+	; For now, just return
+
+	; 4. Wait for B button to exit (TODO: Phase 6)
 	ret
 
 
