@@ -4,11 +4,10 @@
 ;
 ; To use:
 ; 1. Build ROM with this included
-; 2. Set breakpoint at TestECCEntry
-; 3. Call the function
-; 4. Check wQRTestResults for pass/fail status
-
-INCLUDE "data/qr/test_fixtures.asm"
+; 2. INCLUDE appropriate test_fixtures_vX.asm file BEFORE this file
+; 3. Set breakpoint at TestECCEntry
+; 4. Call the function
+; 5. Check wQRTestResults for pass/fail status
 
 SECTION "QR ECC Test", ROMX
 

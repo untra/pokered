@@ -25,8 +25,23 @@ def sample_urls():
 
 
 @pytest.fixture
+def qr_metadata():
+    """
+    Factory fixture that returns QR metadata for a specific version
+
+    Usage:
+        def test_example(qr_metadata):
+            meta = qr_metadata(3)  # Get V3 metadata
+            assert meta.version_id == 3
+    """
+    def _get_metadata(version_id: int):
+        return get_version(version_id)
+    return _get_metadata
+
+
+@pytest.fixture
 def qr_constants():
-    """QR Code V3-L specifications"""
+    """QR Code V3-L specifications (backward compatibility)"""
     meta = get_version(DEFAULT_VERSION_ID)
     return {
         "version": meta.version_id,

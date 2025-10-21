@@ -35,13 +35,15 @@ V3_ONLY = [3]  # Focus on V3 accuracy for now
 
 class QRReedSolomon:
     """
-    Reed-Solomon encoder for QR Code Version 3, Error Level L
+    Reed-Solomon encoder for QR codes at Error Level L
 
     Uses the reedsolo library as reference implementation.
+    Supports V3/V5/V11 via version_id parameter.
     """
 
     def __init__(
         self,
+        version_id: Optional[int] = None,
         ecc_symbols: Optional[int] = None,
         data_codewords: Optional[int] = None,
     ):
@@ -49,10 +51,20 @@ class QRReedSolomon:
         Initialize Reed-Solomon codec
 
         Args:
-            ecc_symbols: Number of error correction symbols (26 for V3-L)
+            version_id: QR version (3, 5, or 11). Defaults to V3.
+            ecc_symbols: Override ECC symbols (for manual testing)
+            data_codewords: Override data capacity (for manual testing)
         """
-        self.data_codewords = data_codewords or DEFAULT_VERSION.data_codewords
-        self.ecc_symbols = ecc_symbols or DEFAULT_VERSION.ecc_codewords
+        # Use version metadata if provided, otherwise fall back to explicit params or V3
+        if version_id is not None:
+            version_meta = get_version(version_id)
+            self.data_codewords = data_codewords or version_meta.data_codewords
+            self.ecc_symbols = ecc_symbols or version_meta.ecc_codewords
+            self.version_id = version_id
+        else:
+            self.data_codewords = data_codewords or DEFAULT_VERSION.data_codewords
+            self.ecc_symbols = ecc_symbols or DEFAULT_VERSION.ecc_codewords
+            self.version_id = DEFAULT_VERSION_ID
 
         # QR codes use a specific primitive polynomial and first consecutive root (fcr)
         # Primitive polynomial: 0x11D

@@ -1,0 +1,250 @@
+; QR Code Test ROM - Version 11
+; =================
+; Minimal ROM dedicated to testing QR code ECC implementation for V11 (61x61)
+; This ROM boots directly into the test harness and displays results
+; NOTE: V11 is CGB-only in production; this ROM is for tooling/testing only
+
+; Hardware constants inline (minimal set)
+DEF rLCDC EQU $FF40
+DEF rBGP EQU $FF47
+DEF rLY EQU $FF44
+DEF rIE EQU $FFFF
+DEF IEF_VBLANK EQU %00000001
+DEF LCDCF_ON EQU %10000000
+DEF LCDCF_BG8000 EQU %00010000
+DEF LCDCF_BG9800 EQU %00001000
+DEF LCDCF_BGON EQU %00000001
+DEF _VRAM EQU $8000
+DEF _SCRN0 EQU $9800
+DEF SCRN_VX_B EQU 32
+DEF SCRN_VY_B EQU 32
+
+; ============================================================================
+; Header Section
+; ============================================================================
+
+SECTION "Header", ROM0[$0100]
+	nop
+	jp Start
+
+	; Nintendo Logo (required for valid ROM)
+	ds $150 - $104
+
+; ============================================================================
+; Interrupt Vectors (Minimal Implementation)
+; ============================================================================
+
+SECTION "VBlank Interrupt", ROM0[$0040]
+	reti
+
+SECTION "LCD Interrupt", ROM0[$0048]
+	reti
+
+SECTION "Timer Interrupt", ROM0[$0050]
+	reti
+
+SECTION "Serial Interrupt", ROM0[$0058]
+	reti
+
+SECTION "Joypad Interrupt", ROM0[$0060]
+	reti
+
+; ============================================================================
+; Main Code Section
+; ============================================================================
+
+SECTION "Main", ROM0[$0150]
+
+Start:
+	; Disable interrupts during init
+	di
+
+	; Initialize stack pointer
+	ld sp, $fffe
+
+	; Turn off LCD for VRAM access
+	call WaitVBlank
+	xor a
+	ldh [rLCDC], a
+
+	; Clear VRAM
+	call ClearVRAM
+
+	; Set up palette (white on black for better visibility)
+	ld a, %11100100  ; BGP: 3=black, 2=dark, 1=light, 0=white
+	ldh [rBGP], a
+
+	; Initialize display
+	call InitDisplay
+
+	; Draw header text
+	call DrawHeader
+
+	; Turn on LCD
+	ld a, LCDCF_ON | LCDCF_BG8000 | LCDCF_BG9800 | LCDCF_BGON
+	ldh [rLCDC], a
+
+	; Enable VBlank interrupt
+	ld a, IEF_VBLANK
+	ldh [rIE], a
+	ei
+
+	; Run the ECC tests
+	ld a, BANK(TestECCEntry)
+	call BankswitchTo
+	call TestECCEntry
+
+	; Display results
+	call DisplayResults
+
+	; Infinite loop
+.loop:
+	halt
+	nop
+	jr .loop
+
+; ============================================================================
+; Helper Functions
+; ============================================================================
+
+WaitVBlank:
+	ldh a, [rLY]
+	cp 144
+	jr c, WaitVBlank
+	ret
+
+ClearVRAM:
+	ld hl, _VRAM
+	ld bc, $2000
+	xor a
+.loop:
+	ld [hli], a
+	dec bc
+	ld a, b
+	or c
+	jr nz, .loop
+	ret
+
+InitDisplay:
+	; Clear tilemap
+	ld hl, _SCRN0
+	ld bc, SCRN_VX_B * SCRN_VY_B
+	ld a, " "
+.loop:
+	ld [hli], a
+	dec bc
+	ld a, b
+	or c
+	jr nz, .loop
+	ret
+
+DrawHeader:
+	; Write "QR V11 TEST ROM" at top of screen
+	ld hl, _SCRN0 + 32 * 2 + 2  ; Row 2, column 2
+	ld de, HeaderText
+.loop:
+	ld a, [de]
+	cp "@"
+	ret z
+	ld [hli], a
+	inc de
+	jr .loop
+
+DisplayResults:
+	; Display test results on screen
+	; Row 5: "TESTS PASSED: X"
+	ld hl, _SCRN0 + 32 * 5 + 2
+	ld de, PassedText
+	call WriteString
+
+	; Display number of passed tests
+	ld a, [wQRTestResults]
+	add "0"
+	ld [hl], a
+
+	; Row 7: "TESTS FAILED: X"
+	ld hl, _SCRN0 + 32 * 7 + 2
+	ld de, FailedText
+	call WriteString
+
+	; Display number of failed tests
+	ld a, [wQRTestResults + 1]
+	add "0"
+	ld [hl], a
+
+	; Row 10: Status message
+	ld hl, _SCRN0 + 32 * 10 + 2
+	ld a, [wQRTestResults]
+	cp 5
+	jr z, .all_passed
+
+	; Some tests failed
+	ld de, FailStatusText
+	call WriteString
+	ret
+
+.all_passed:
+	ld de, PassStatusText
+	call WriteString
+	ret
+
+WriteString:
+	; Write string at DE to screen at HL
+	; String is null-terminated with "@"
+.loop:
+	ld a, [de]
+	cp "@"
+	ret z
+	ld [hli], a
+	inc de
+	jr .loop
+
+BankswitchTo:
+	; Switch to ROM bank in A
+	; For MBC1: write to $2000-$3FFF
+	ld [$2000], a
+	ret
+
+; ============================================================================
+; Text Data
+; ============================================================================
+
+HeaderText:
+	db "QR V11 TEST ROM@"
+
+PassedText:
+	db "TESTS PASSED: @"
+
+FailedText:
+	db "TESTS FAILED: @"
+
+PassStatusText:
+	db "ALL TESTS PASS!@"
+
+FailStatusText:
+	db "SOME TESTS FAIL@"
+
+; ============================================================================
+; Test Fixtures for Version 11
+; ============================================================================
+
+INCLUDE "data/qr/test_fixtures_v11.asm"
+
+; ============================================================================
+; QR Code Implementation and Tests
+; ============================================================================
+; Note: These files define their own SECTION directives internally
+
+INCLUDE "engine/qr/qr_ecc.asm"
+INCLUDE "engine/qr/qr_ecc_test.asm"
+
+; ============================================================================
+; RAM Definitions
+; ============================================================================
+; This must come AFTER the includes to avoid section context issues
+
+SECTION "QR Code WRAM", WRAM0
+
+; QR Code buffers for V11 (324 data + 80 ECC bytes = 404 total)
+wQRCodewords:: ds 404
+; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm

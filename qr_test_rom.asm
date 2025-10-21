@@ -224,6 +224,12 @@ FailStatusText:
 	db "SOME TESTS FAIL@"
 
 ; ============================================================================
+; Test Fixtures (default V3)
+; ============================================================================
+
+INCLUDE "data/qr/test_fixtures.asm"
+
+; ============================================================================
 ; QR Code Implementation and Tests
 ; ============================================================================
 ; Note: These files define their own SECTION directives internally

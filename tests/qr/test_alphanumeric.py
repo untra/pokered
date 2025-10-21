@@ -50,6 +50,7 @@ class AlphanumericEncoder:
 
     def __init__(
         self,
+        version_id: Optional[int] = None,
         data_capacity: Optional[int] = None,
         charcount_bits: Optional[int] = None,
         max_chars: Optional[int] = None,
@@ -58,13 +59,23 @@ class AlphanumericEncoder:
         Initialize encoder
 
         Args:
-            data_capacity: Number of data bytes for the QR version
-            charcount_bits: Character count indicator width
-            max_chars: Maximum alphanumeric payload length
+            version_id: QR version (3, 5, or 11). Defaults to V3.
+            data_capacity: Override data capacity (for manual testing)
+            charcount_bits: Override character count indicator width
+            max_chars: Override maximum alphanumeric payload length
         """
-        self.data_capacity = data_capacity or DEFAULT_VERSION.data_codewords
-        self.charcount_bits = charcount_bits or DEFAULT_VERSION.charcount_bits
-        self.max_chars = max_chars or DEFAULT_VERSION.max_chars
+        # Use version metadata if provided, otherwise fall back to explicit params or V3
+        if version_id is not None:
+            version_meta = get_version(version_id)
+            self.data_capacity = data_capacity or version_meta.data_codewords
+            self.charcount_bits = charcount_bits or version_meta.charcount_bits
+            self.max_chars = max_chars or version_meta.max_chars
+            self.version_id = version_id
+        else:
+            self.data_capacity = data_capacity or DEFAULT_VERSION.data_codewords
+            self.charcount_bits = charcount_bits or DEFAULT_VERSION.charcount_bits
+            self.max_chars = max_chars or DEFAULT_VERSION.max_chars
+            self.version_id = DEFAULT_VERSION_ID
         self._char_to_value = {
             char: idx for idx, char in enumerate(self.ALPHANUMERIC_TABLE)
         }
