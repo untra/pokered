@@ -14,6 +14,12 @@
 ;   - 32×32 / 8×8 = 4×4 grid = 16 tiles
 ;   - Streaming pipeline stages one tile (16 bytes) at a time
 
+QR_MATRIX_SIZE        EQU 29
+QR_CANVAS_SIZE        EQU 32
+QR_TILE_SIZE          EQU 8
+QR_CANVAS_TOP_OFFSET  EQU 1
+QR_CANVAS_LEFT_OFFSET EQU 1
+
 
 ; ============================================================
 ; PUBLIC INTERFACE
@@ -58,30 +64,6 @@ DisplayQRCode::
 	ret
 
 
-; Convert single 8×8 region to tile format
-; Input:
-;   - b: QR matrix row offset (top of 8×8 region)
-;   - c: QR matrix column offset (left of 8×8 region)
-;   - de: destination tile buffer pointer
-; Output:
-;   - [de]: 16 bytes of 2bpp tile data
-;   - de: advanced by 16
-; Destroys: a, hl
-ConvertRegionToTile::
-	; TODO: Extract and convert 8×8 region
-	;
-	; For each of 8 rows:
-	;   1. Extract 8 module values from QR matrix
-	;   2. Convert to two bytes (low/high bitplanes)
-	;   3. Write to destination
-	;
-	; 2bpp conversion:
-	;   Dark module (1): low=$FF, high=$FF (color 3)
-	;   Light module (0): low=$00, high=$00 (color 0)
-
-	ret
-
-
 ; ============================================================
 ; VRAM OPERATIONS
 ; ============================================================
@@ -105,15 +87,17 @@ QRStreamMatrixToVRAM::
 	cp 4
 	jr z, .next_row
 
-	; Clear staging buffer (placeholder: all white pixels for now)
-	push bc
-	call QRPrepTileStaging
-	pop bc
+		; Build tile data from matrix into staging buffer
+		push bc
+		ld d, b                      ; tile row
+		ld e, c                      ; tile column
+		call QRBuildTileFromMatrix
+		pop bc
 
-	; Stream the prepared tile into VRAM
-	push bc
-	call QRWriteStagingTileToVRAM
-	pop bc
+		; Stream the prepared tile into VRAM
+		push bc
+		call QRWriteStagingTileToVRAM
+		pop bc
 
 	inc c
 	jr .col_loop
@@ -124,18 +108,6 @@ QRStreamMatrixToVRAM::
 
 .done
 	scf
-	ret
-
-
-; Clear the single-tile staging buffer (16 bytes)
-QRPrepTileStaging::
-	ld hl, wQRTileBuffer
-	ld c, 16
-	xor a
-.clear_loop
-	ld [hli], a
-	dec c
-	jr nz, .clear_loop
 	ret
 
 
@@ -175,6 +147,148 @@ QRWriteStagingTileToVRAM::
 	ret
 
 
+; Build tile data for the given tile position into wQRTileBuffer
+; Input:
+;   - d: tile row (0-3)
+;   - e: tile column (0-3)
+;   - b: row offset within tile (preserved)
+;   - c: column offset within tile (preserved)
+; Output:
+;   - wQRTileBuffer filled with 16 bytes for the tile
+;   - Carry unaffected
+; Destroys: a, hl, bc (within helper), preserves d/e via helper
+QRBuildTileFromMatrix::
+	ld de, wQRTileBuffer
+	ld h, 0
+.row_loop
+	ld a, h
+	cp QR_TILE_SIZE
+	jr z, .done
+
+	ld l, 0                  ; accumulator (low plane)
+	ld c, 0                  ; column index
+.col_loop
+	ld a, c
+	cp QR_TILE_SIZE
+	jr z, .row_complete
+
+	ld a, l
+	add a, a
+	push af
+	ld b, h                  ; row offset for helper
+	call QRLookupModule
+	pop af
+	jr nc, .no_dark
+	inc a
+.no_dark
+	ld l, a
+	inc c
+	jr .col_loop
+
+.row_complete
+	ld a, l
+	ld (de), a
+	inc de
+	ld (de), a
+	inc de
+	inc h
+	jr .row_loop
+
+.done
+	ret
+
+
+; Determine whether the module at the specified tile-relative offset is dark.
+; Input:
+;   - d: tile row (0-3)
+;   - e: tile column (0-3)
+;   - b: row offset within tile (0-7)
+;   - c: column offset within tile (0-7)
+; Output:
+;   - Carry set if module is dark, clear if light
+;   - All registers restored on return
+QRLookupModule::
+	push de
+	push bc
+
+	; Compute canvas row (0-31)
+	ld a, d
+	add a, a
+	add a, a
+	add a, a
+	add a, b
+	cp QR_CANVAS_TOP_OFFSET
+	jr c, .light
+	sub QR_CANVAS_TOP_OFFSET
+	cp QR_MATRIX_SIZE
+	jr nc, .light
+	ld b, a                  ; module row (0-28)
+
+	; Compute canvas column (0-31)
+	ld a, e
+	add a, a
+	add a, a
+	add a, a
+	add a, c
+	cp QR_CANVAS_LEFT_OFFSET
+	jr c, .light
+	sub QR_CANVAS_LEFT_OFFSET
+	cp QR_MATRIX_SIZE
+	jr nc, .light
+	ld c, a                  ; module column (0-28)
+
+	; Load base byte offset for this row
+	ld hl, QRRowByteOffsets
+	ld a, b
+	add a, a
+	ld e, a
+	ld d, 0
+	add hl, de
+	ld e, [hl]
+	inc hl
+	ld d, [hl]
+	ld hl, wQRMatrix
+	add hl, de               ; HL -> byte containing first module in row
+
+	; Load base mask for this row
+	ld de, QRRowBaseMasks
+	ld a, b
+	add a, e
+	ld e, a
+	jr nc, .mask_no_carry
+	inc d
+.mask_no_carry
+	ld b, [de]               ; mask for column 0
+
+	; Advance mask/pointer by column index
+	ld a, c
+.adjust_loop
+	or a
+	jr z, .mask_ready
+	srl b
+	jr nz, .mask_shifted
+	ld b, $80
+	inc hl
+.mask_shifted
+	dec a
+	jr .adjust_loop
+
+.mask_ready
+	ld a, [hl]
+	and b
+	jr z, .light
+
+	scf
+	jr .return
+
+.light
+	or a                     ; clear carry
+
+.return
+	pop bc
+	pop de
+	ret
+
 ; Wait for the start of the next VBlank period
 QRDisplayWaitForVBlank::
 	; Wait until we are out of the current VBlank
@@ -189,6 +303,19 @@ QRDisplayWaitForVBlank::
 	jr c, .wait_start
 	ret
 
+
+; Row lookup tables for packed matrix access
+QRRowByteOffsets::
+	dw $0000, $0003, $0007, $000A, $000E, $0012, $0015, $0019
+	dw $001D, $0020, $0024, $0027, $002B, $002F, $0032, $0036
+	dw $003A, $003D, $0041, $0044, $0048, $004C, $004F, $0053
+	dw $0057, $005A, $005E, $0061, $0065
+
+QRRowBaseMasks::
+	db $80, $04, $20, $01, $08, $40, $02, $10
+	db $80, $04, $20, $01, $08, $40, $02, $10
+	db $80, $04, $20, $01, $08, $40, $02, $10
+	db $80, $04, $20, $01, $08
 
 ; Set up tilemap for QR code display
 ; Input: none

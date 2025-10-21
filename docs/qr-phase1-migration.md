@@ -33,7 +33,7 @@ we intend to introduce during Phase 1.
 
 | Symbol | Current allocation | Descriptor impact |
 | --- | --- | --- |
-| `wQRURLBuffer`, `wQRCodewords`, `wQRMatrix`, `wQRTileBuffer` | Sized exactly for V3 (47/70/106/16 staging) | Descriptor-linked RAM footprint table drives future guarded unions; current V3 footprint totals 239 B (plus shared staging/scratch); extended builds will re-enable larger buffers |
+| `wQRURLBuffer`, `wQRCodewords`, `wQRMatrix`, `wQRTileBuffer` | Sized exactly for V3 (47/70/106/16 staging + 4 scratch) | Descriptor-linked RAM footprint table drives future guarded unions; current V3 footprint totals 243 B; extended builds will re-enable larger buffers |
 | `wQRBitPosition`, `wQRCharCount`, `wQRPairCount`, `wQRCurrentByte` | Version-neutral | No change required |
 
 ### Tooling (`tools/qr_*.py`)

@@ -27,11 +27,11 @@
 
 | Version | URL buffer (B) | Codewords (B) | Packed matrix (B) | Tile buffer (B) | Total overlay (B) |
 |---------|----------------|---------------|-------------------|-----------------|-------------------|
-| V3      | 47             | 70            | 106               | 16              | 239 |
+| V3      | 47             | 70            | 106               | 16 (+4 scratch) | 243 |
 | V5      | 81             | 134           | 172               | 400             | 791 |
 | V11     | 162            | 404           | 466               | 4096            | 5132 |
 
-- Implications: V5+ cannot coexist with `wTileMapBackup` without a streaming tile pipeline or relocating data to CGB-only, banked WRAM sections and staging tile uploads via CGB VRAM features. The V3 DMG path now keeps only a 16-byte staging buffer (239 B total), leaving ample headroom but relying on streaming logic.
+- Implications: V5+ cannot coexist with `wTileMapBackup` without a streaming tile pipeline or relocating data to CGB-only, banked WRAM sections and staging tile uploads via CGB VRAM features. The V3 DMG path now keeps only a 16-byte staging buffer plus 4 bytes of scratch (243 B total), leaving ample headroom but relying on streaming logic.
 - Action items: update the union comment with measured sizes, prototype tile streaming so the tile buffer can be reclaimed (reducing V5 to 391 B), and audit alternative WRAM unions (e.g., `wOverworldMap`) for CGB builds. Plan for V5/V11 to compile into banked WRAM overlays guarded by `IF DEF(_CGB)` and confirm VRAM staging paths (e.g., `rVBK` double-buffering) in tooling builds. Record any bank-switch requirements discovered during this audit.
 
 ## Implementation Outline
@@ -60,6 +60,46 @@
 - Banked WRAM access (for CGB) requires guarding all routines with `IF DEF(_CGB)` to avoid DMG regressions and documenting tile copy requirements for CGB VRAM banks.
 - Alignment centre tables must stay consistent with the descriptor enum; tooling should emit both to prevent drift.
 - Generator polynomial gating must keep pointer order stable for tooling vs ROM builds; add unit tests covering the pointer table when extended versions are enabled.
+
+## Bank-Macro Audit (Completed)
+Phase 2 includes a comprehensive audit of bank-switching infrastructure to ensure descriptor/tooling work doesn't require additional helpers and to prepare for CGB WRAM banking when V5/V11 arrive.
+
+### Findings Summary
+1. **Existing ROM helpers** (macros/farcall.asm):
+   - ✅ farcall/farjp: Cross-bank calls/jumps
+   - ✅ homecall: Bank save/restore for nested calls
+   - ✅ dba/dab: Data bank+address helpers
+   - ✅ lb bc, BANK(foo): Graphics loading pattern (20+ uses)
+   - **Conclusion**: Existing ROM banking macros are sufficient for QR pipeline
+
+2. **QR code bank usage**:
+   - ❌ No BANK() calls in engine/qr/** (no cross-bank dependencies)
+   - ✅ New SECTION directives added to data/qr/qr_ecc_tables.asm and qr_versions.asm
+   - ✅ Size assertions ensure tables stay within 16KB bank limits
+   - Current sizes: ECC tables ~853B, descriptors ~141B (both <1% of limits)
+
+3. **WRAM banking gaps** (for future CGB builds):
+   - ❌ No WRAMX sections exist in current codebase (all WRAM0)
+   - ❌ No WRAM bank switch macros (CGB needs rSVBK register control)
+   - ✅ Created macros/qr.asm with CGB banking stubs for Phase 4+
+
+### Deliverables
+- **Assertions added**:
+  - data/qr/qr_ecc_tables.asm: 16KB bank limit check
+  - data/qr/qr_versions.asm: 8KB descriptor budget check
+  - engine/qr/dmg/memory.asm: Enhanced with CGB banking notes
+- **Macro stubs created** (macros/qr.asm):
+  - switch_wram_bank / restore_wram_bank (CGB-only)
+  - switch_vram_bank / restore_vram_bank (CGB-only)
+  - All guarded by IF DEF(_CGB) to prevent DMG usage
+- **Documentation**: This section added to qr-phase2-plan.md
+
+### Phase 4+ Requirements
+When extended V5/V11 buffers are implemented:
+1. Define WRAMX sections for extended buffers (V5: 791B, V11: 5132B)
+2. Guard all banked WRAM access with IF DEF(_CGB)
+3. Use switch_wram_bank before accessing extended buffers
+4. Document VRAM double-buffering strategy for CGB tile uploads
 
 ## Deferred / Later Goals
 - After Phase 2 stabilises, tree-shake the V3 DMG-only pipeline so the combined URL/codeword/matrix/tile buffers and helpers shrink under the 480 B overlay ceiling without CGB banking.

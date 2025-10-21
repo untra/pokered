@@ -1,5 +1,8 @@
 ; QR Version Descriptor Table (Level L Targets)
 ; =============================================
+
+SECTION "QR Version Descriptors", ROMX
+
 ;
 ; Each descriptor entry is a fixed-size struct so engine code can index
 ; version-specific metadata at runtime.
@@ -255,3 +258,19 @@ MACRO QR_VERSION_FIELD_ADDR
 	; \1 = symbol name, \2 = version id (constant), \3 = field offset
 	\1 EQU QRVersionTable + (\2) * QR_VERSION_DESCRIPTOR_SIZE + \3
 ENDM
+
+
+; ============================================================
+; Section Size Assertion
+; ============================================================
+; Ensure QR version descriptors + alignment tables + footprints fit
+; within a reasonable ROM budget.
+; Current size breakdown:
+;   Alignment tables: 9 bytes (3 versions × ~3 bytes)
+;   RAM footprints: 30 bytes (3 versions × 10 bytes)
+;   Descriptors: 102 bytes (3 versions × 34 bytes)
+;   Total: ~141 bytes (<1% of 8KB budget)
+
+DEF QR_DESCRIPTOR_SECTION_END EQUS "@"
+DEF QR_DESCRIPTOR_SECTION_SIZE EQU {QR_DESCRIPTOR_SECTION_END} - QRAlignment_V3
+ASSERT QR_DESCRIPTOR_SECTION_SIZE <= $2000, "QR descriptors exceed 8KB budget ({d:QR_DESCRIPTOR_SECTION_SIZE} bytes)"

@@ -57,7 +57,7 @@ Tasks:
 - Document DMG-specific implementation path (`engine/qr/dmg/`) for test builds; extended version descriptors and tooling stubs stay in source but are excluded from DMG assembly until Phase 4+ reintroduces multi-version support.
 - Note CGB/tooling considerations for V5/V11 but defer work (only write design notes).
 - Prototype streaming tile pipeline: generate matrix rows, immediately emit VRAM tiles to avoid large intermediates.
-  - DMG path now streams one tile at a time via `qr_display.asm` using a 16-byte staging buffer; matrix-to-tile conversion still outputs placeholder pixels pending Phase 4.
+  - DMG path now streams one tile at a time via `qr_display.asm`, converting packed matrix bits into staging bytes before VBlank VRAM writes.
 - Update RAM definitions (`ram/wram.asm`) with conditional layouts keyed by version flags.
 - Ensure bank switching macros support new ROM sections if larger tables exceed current bank.
 

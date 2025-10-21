@@ -6,6 +6,7 @@
 ; versions (Level L). The implementation uses GF(256) arithmetic with
 ; primitive polynomial 0x11D (x^8 + x^4 + x^3 + x^2 + 1).
 
+SECTION "QR ECC Tables", ROMX
 
 ; ============================================================
 ; GF(256) Logarithm Table
@@ -134,3 +135,18 @@ DEF QRGeneratorPoly_V11_LLength EQU QRGeneratorPoly_V11_LEnd - QRGeneratorPoly_V
 ;   gf_mult(53, 185) = 134 (expected: 234)
 ;   gf_mult(1, x) = x for all x
 ;   gf_mult(0, x) = 0 for all x
+
+; ============================================================
+; Section Size Assertion
+; ============================================================
+; Ensure QR ECC tables fit within a single 16KB ROM bank.
+; Current size breakdown:
+;   GFLog: 256 bytes
+;   GFExp: 512 bytes (256 + 256 extended)
+;   Generator polynomials: ~75 bytes (V3/V5/V11)
+;   Metadata tables: ~10 bytes
+;   Total: ~853 bytes (~5% of 16KB bank)
+
+DEF QR_ECC_SECTION_END EQUS "@"
+DEF QR_ECC_SECTION_SIZE EQU {QR_ECC_SECTION_END} - GFLog
+ASSERT QR_ECC_SECTION_SIZE <= $4000, "QR ECC tables exceed 16KB bank limit ({d:QR_ECC_SECTION_SIZE} bytes)"
