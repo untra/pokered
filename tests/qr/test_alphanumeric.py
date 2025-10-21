@@ -1,7 +1,7 @@
 """
 Test alphanumeric encoding for QR codes
 
-This module implements and tests the alphanumeric encoding mode for QR Code Version 3.
+This module implements and tests the alphanumeric encoding mode for QR codes.
 The reference implementation serves as ground truth for validating the Z80 assembly code.
 
 Algorithm (from Thonky QR Tutorial):
@@ -12,9 +12,11 @@ Algorithm (from Thonky QR Tutorial):
 3. If odd character remains:
    - Encode as 6-bit binary
 4. Add mode indicator (0010 = alphanumeric)
-5. Add character count (9 bits for V3)
+5. Add character count (version-dependent: V3=9 bits, V5=11 bits, V11=13 bits)
 6. Pad to byte boundary with 0000
 7. Fill remaining with $EC/$11 alternating bytes
+
+Phase 3: Parameterized for V3/V5/V11 (focusing on V3 accuracy)
 """
 import pytest
 from typing import Optional
@@ -22,6 +24,10 @@ from typing import Optional
 from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 
 DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
+
+# Version IDs for parameterized tests (Phase 3)
+ALL_VERSIONS = [3, 5, 11]
+V3_ONLY = [3]  # Focus on V3 accuracy for now
 
 
 class AlphanumericEncoder:
@@ -204,25 +210,30 @@ def test_invalid_character():
         encoder.encode_char_value('!')  # not in table
 
 
-def test_simple_encoding():
-    """Test encoding of simple strings"""
-    encoder = AlphanumericEncoder()
+@pytest.mark.parametrize("version_id", V3_ONLY)
+def test_simple_encoding(version_id):
+    """Test encoding of simple strings (version-specific)"""
+    version = get_version(version_id)
+    encoder = AlphanumericEncoder(
+        data_capacity=version.data_codewords,
+        charcount_bits=version.charcount_bits,
+        max_chars=version.max_chars,
+    )
 
     # Test "HELLO WORLD" (11 characters)
     result = encoder.encode("HELLO WORLD")
 
     # Should match descriptor data capacity
-    assert len(result) == DEFAULT_VERSION.data_codewords
+    assert len(result) == version.data_codewords
 
     # First byte should contain mode indicator (0010) and start of char count
-    # Mode: 0010, Count high bits: 0000 (since count = 11 = 0b000001011)
+    # For V3: Mode: 0010, Count high bits: 0000 (since count = 11 = 0b000001011)
     # First byte: 0010_0000 = 0x20
-    assert result[0] == 0x20
-
-    # Second byte: remaining count bits (01011) + first encoded pair bits
-    # Count low: 01011 (5 bits) -> shifted left 3 positions
-    # 01011_xxx = 0x58 + pair bits
-    assert (result[1] >> 3) == 0b01011
+    if version_id == 3:
+        assert result[0] == 0x20
+        # Second byte: remaining count bits (01011) + first encoded pair bits
+        # Count low: 01011 (5 bits) -> shifted left 3 positions
+        assert (result[1] >> 3) == 0b01011
 
 
 def test_encode_sample_url(sample_urls):
@@ -245,26 +256,32 @@ def test_encode_sample_url(sample_urls):
     assert all(0 <= b <= 255 for b in result)
 
 
-def test_encoding_length_edge_cases():
-    """Test encoding messages of various lengths"""
-    encoder = AlphanumericEncoder()
+@pytest.mark.parametrize("version_id", V3_ONLY)
+def test_encoding_length_edge_cases(version_id):
+    """Test encoding messages of various lengths (version-specific)"""
+    version = get_version(version_id)
+    encoder = AlphanumericEncoder(
+        data_capacity=version.data_codewords,
+        charcount_bits=version.charcount_bits,
+        max_chars=version.max_chars,
+    )
 
     # Single character (odd length)
     result = encoder.encode("A")
-    assert len(result) == DEFAULT_VERSION.data_codewords
+    assert len(result) == version.data_codewords
 
     # Two characters (even length)
     result = encoder.encode("AB")
-    assert len(result) == DEFAULT_VERSION.data_codewords
+    assert len(result) == version.data_codewords
 
     # Maximum capacity (descriptor-defined)
-    max_msg = "A" * DEFAULT_VERSION.max_chars
+    max_msg = "A" * version.max_chars
     result = encoder.encode(max_msg)
-    assert len(result) == DEFAULT_VERSION.data_codewords
+    assert len(result) == version.data_codewords
 
     # Too long (exceed max chars)
     with pytest.raises(ValueError, match="too long"):
-        encoder.encode("A" * (DEFAULT_VERSION.max_chars + 1))
+        encoder.encode("A" * (version.max_chars + 1))
 
 
 def test_padding_bytes():

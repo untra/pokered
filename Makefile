@@ -232,6 +232,12 @@ gen-qr-fixtures:
 	@echo "Generating QR Code test fixtures..."
 	python3 tools/qr_gen_fixtures.py
 
+gen-qr-tables: data/qr/qr_versions.asm
+
+data/qr/qr_versions.asm: tools/qr_gen_descriptors.py tools/qr_version_metadata.py
+	@echo "Generating QR version descriptor tables..."
+	python3 tools/qr_gen_descriptors.py
+
 ### QR Test ROM
 
 run-test-rom: qr_test.gbc

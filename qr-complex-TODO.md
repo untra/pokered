@@ -46,7 +46,7 @@ Dependencies: Phase 0 outputs.
 
 ---
 
-## [ ] Phase 2 – Memory Architecture & Buffer Strategy (V3 focus)
+## [x] Phase 2 – Memory Architecture & Buffer Strategy (V3 focus)
 **Goal:** Ensure V3 fits cleanly; document V5/V11 considerations without full implementation.
 
 Reference: `qr-phase2-plan.md` for detailed tasks, decisions, and validation checklist.
@@ -63,9 +63,19 @@ Tasks:
 
 Deliverables: Memory layout spec, branch-ready WRAM changes guarded by feature flags.
 
+**Phase 2 Extensions Completed:**
+- **Phase 2.5 (Runtime Descriptor Integration)**: Refactored engine to consume descriptor fields instead of hard-coded V3 constants
+  - Created `engine/qr/qr_version.asm` with descriptor accessor helpers
+  - Added `wCurrentQRVersionPtr:: ds 2` to `ram/wram.asm`
+  - Refactored `engine/qr/qr_encode.asm`, `engine/qr/qr_matrix.asm`, `engine/qr/qr_display.asm` to use descriptors
+- **Phase 2.6 (Python Descriptor Generator)**: Established Python as single source of truth
+  - Created `tools/qr_gen_descriptors.py` to generate `data/qr/qr_versions.asm`
+  - Added Makefile rule: `data/qr/qr_versions.asm` regenerates when Python metadata changes
+  - Fixed V3 alignment table: changed from `(6, 22)` to `(20,)` for single alignment pattern at center
+
 ---
 
-## [ ] Phase 3 – Tooling & Test Harness Overhaul
+## [~] Phase 3 – Tooling & Test Harness Overhaul
 **Goal:** Upgrade Python and ROM tooling to support multi-version validation.
 
 Tasks:

@@ -28,6 +28,10 @@ DATA_CODEWORDS = DEFAULT_VERSION.data_codewords
 ECC_CODEWORDS = DEFAULT_VERSION.ecc_codewords
 TOTAL_CODEWORDS = DEFAULT_VERSION.total_codewords
 
+# Version IDs for parameterized tests (Phase 3)
+ALL_VERSIONS = [3, 5, 11]
+V3_ONLY = [3]  # Focus on V3 accuracy for now
+
 
 class QRReedSolomon:
     """

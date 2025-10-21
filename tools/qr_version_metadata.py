@@ -64,7 +64,7 @@ QR_VERSION_METADATA: Dict[int, QRVersionMetadata] = {
         tile_height=4,
         tile_buffer_bytes=256,
         rs_blocks=(RSBlock(44, 26),),
-        alignment_centers=(6, 22),
+        alignment_centers=(20,),  # Single alignment pattern at center
         flags=("runtime", "dmg"),
     ),
     5: QRVersionMetadata(

@@ -21,6 +21,10 @@ from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 
 DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
 
+# Version IDs for parameterized tests (Phase 3)
+ALL_VERSIONS = [3, 5, 11]
+V3_ONLY = [3]  # Focus on V3 accuracy for now
+
 
 class QRMatrixGenerator:
     """
@@ -166,9 +170,17 @@ class QRMatrixGenerator:
 
     def _alignment_positions(self) -> List[Tuple[int, int]]:
         """Return valid alignment pattern centers for the descriptor."""
-        if len(self.alignment_centers) <= 1:
+        if len(self.alignment_centers) == 0:
             return []
 
+        # Special case: single alignment center (V3)
+        if len(self.alignment_centers) == 1:
+            center = self.alignment_centers[0]
+            if not self._alignment_overlaps_finder(center, center):
+                return [(center, center)]
+            return []
+
+        # Multi-center case: cross product of centers
         positions: List[Tuple[int, int]] = []
         for center_y in self.alignment_centers:
             for center_x in self.alignment_centers:

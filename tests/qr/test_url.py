@@ -8,13 +8,14 @@ actual QR code generation - it's pure string formatting and validation.
 URL Format: HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]
 Example:    HTTP://GBQR.US/GAME01/AB/001C4EX
 
-Max Length: 47 characters (QR Version 3, alphanumeric mode)
+Max Length: Version-dependent (V3: 47, V5: 81, V11: 162 characters)
 
 Test Strategy:
 1. Unit tests for helper functions (ByteToHex, ByteToDec3)
 2. Integration tests for BuildQRURL
 3. Edge case tests (min/max values, length validation)
 4. Game Boy harness tests (actual ROM execution)
+5. Parameterized tests for V3/V5/V11 (Phase 3)
 """
 
 import pytest
@@ -24,6 +25,10 @@ from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 
 DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
 MAX_CHARS = DEFAULT_VERSION.max_chars
+
+# Version IDs for parameterized tests (Phase 3)
+ALL_VERSIONS = [3, 5, 11]
+V3_ONLY = [3]  # Focus on V3 accuracy for now
 
 
 class TestByteToHex:
@@ -237,8 +242,12 @@ class TestBuildQRURL:
         assert url[28:30] == "C4"  # Trainer ID low byte (0xC4)
         assert url[30:32] == "EX"  # Extra suffix
 
-    def test_length_under_limit(self):
-        f"""Ensure all generated URLs are under {MAX_CHARS} character limit"""
+    @pytest.mark.parametrize("version_id", V3_ONLY)
+    def test_length_under_limit(self, version_id):
+        """Ensure all generated URLs are under version-specific character limit"""
+        version = get_version(version_id)
+        max_chars = version.max_chars
+
         # Test a variety of values
         test_cases = [
             (1, 0xABC4),
@@ -251,8 +260,9 @@ class TestBuildQRURL:
 
         for species, trainer_id in test_cases:
             url = self.build_qr_url(species, trainer_id)
-            assert len(url) <= MAX_CHARS, (
-                f"URL too long: {len(url)} chars for species={species}, tid={trainer_id:04X}"
+            assert len(url) <= max_chars, (
+                f"V{version_id}: URL too long: {len(url)} chars (max {max_chars}) "
+                f"for species={species}, tid={trainer_id:04X}"
             )
 
     def test_all_pokemon_species(self):
@@ -397,28 +407,38 @@ class TestURLConfiguration:
 
 
 class TestURLLengthValidation:
-    f"""
-    Tests for URL length validation
+    """
+    Tests for URL length validation (parameterized for all versions)
 
-    QR Version 3 alphanumeric mode has a {MAX_CHARS}-character limit.
-    These tests ensure the URL builder enforces this constraint.
+    QR alphanumeric mode character limits:
+    - V3: 47 characters
+    - V5: 81 characters
+    - V11: 162 characters
     """
 
-    def test_standard_url_within_limit(self):
-        f"""Standard URLs should be well under {MAX_CHARS} character limit"""
+    @pytest.mark.parametrize("version_id", V3_ONLY)
+    def test_standard_url_within_limit(self, version_id):
+        """Standard URLs should be well under version-specific character limit"""
+        version = get_version(version_id)
         url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
         assert len(url) == 32
-        assert len(url) <= MAX_CHARS
+        assert len(url) <= version.max_chars, (
+            f"V{version_id}: URL length {len(url)} exceeds max {version.max_chars}"
+        )
 
-    def test_max_length_url(self):
+    @pytest.mark.parametrize("version_id", V3_ONLY)
+    def test_max_length_url(self, version_id):
         """Test with maximum length values to ensure still under limit"""
+        version = get_version(version_id)
         # Species 255 = 3 digits, Trainer ID 0xFFFF = 4 hex chars
         url = "HTTP://GBQR.US/GAME01/FF/255FFEX"
         assert len(url) == 32
-        assert len(url) <= MAX_CHARS
+        assert len(url) <= version.max_chars
 
-    def test_url_length_budget(self):
-        """Verify character budget breakdown"""
+    @pytest.mark.parametrize("version_id", V3_ONLY)
+    def test_url_length_budget(self, version_id):
+        """Verify character budget breakdown for each version"""
+        version = get_version(version_id)
         url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
 
         # Character budget from spec:
@@ -428,7 +448,7 @@ class TestURLLengthValidation:
         # AB               =  2 chars
         # /                =  1 char
         # 001C4EX          =  7 chars
-        # Total: 32 chars (15 chars remaining for expansion)
+        # Total: 32 chars
 
         assert url[:15] == "HTTP://GBQR.US/"
         assert len("GAME01") == 6
@@ -436,9 +456,12 @@ class TestURLLengthValidation:
         assert len("001C4EX") == 7
         assert len(url) == 32
 
-        # Verify we have room for expansion
-        remaining = MAX_CHARS - len(url)
-        assert remaining == 15, f"Should have 15 chars remaining, got {remaining}"
+        # Verify we have room for expansion (version-dependent)
+        remaining = version.max_chars - len(url)
+        expected_remaining = {3: 15, 5: 49, 11: 130}
+        assert remaining == expected_remaining[version_id], (
+            f"V{version_id}: Expected {expected_remaining[version_id]} chars remaining, got {remaining}"
+        )
 
 
 # Integration tests with Game Boy harness will be added separately
