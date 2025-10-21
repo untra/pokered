@@ -28,86 +28,152 @@ INCLUDE "data/qr/qr_ecc_tables.asm"
 ;   - wQRCodewords[44-69]: 26 bytes of ECC
 ;   - Carry flag set on success
 ; Destroys: all registers
-; Time: ~22,000 cycles (~21ms at 1.05MHz)
+; Uses: wQRMatrix[0-69] as temporary workspace (70 bytes)
+; Time: ~44,000 cycles (~42ms at 1.05MHz)
+;
+; Algorithm: Polynomial Long Division
+;   1. Copy data to msg_out buffer + append 26 zeros (70 bytes total)
+;   2. For each data byte i (0 to 43):
+;      - coef = msg_out[i]
+;      - If coef != 0:
+;        - For each generator coefficient j (0 to 26):
+;          - msg_out[i+j] ^= gf_mult(generator[j], coef)
+;   3. Copy last 26 bytes of msg_out to wQRCodewords[44-69]
 GenerateECC::
-	; Initialize ECC workspace to zeros
-	ld hl, wQRCodewords + 44
-	ld b, 26
-	xor a
-.init_loop:
-	ld [hli], a
-	dec b
-	jr nz, .init_loop
-
-	; Process each data byte (outer loop: 44 iterations)
-	ld hl, wQRCodewords      ; HL = pointer to current data byte
-	ld c, 44                 ; C = data byte counter
-
-.data_loop:
-	push bc
-	push hl
-
-	; Calculate feedback = data[i] XOR ecc[0]
-	ld a, [hl]               ; A = data[i]
-	ld hl, wQRCodewords + 44
-	xor [hl]                 ; A = feedback = data[i] XOR ecc[0]
-	ld b, a                  ; B = feedback (save for inner loop)
-
-	; Shift ECC array left by one position (25 bytes)
-	ld de, wQRCodewords + 44
-	inc hl                   ; HL = ecc[1]
-	push de                  ; Save ecc[0] address
-	ld c, 25                 ; Move 25 bytes
-.shift_loop:
+	; Step 1: Copy data to wQRMatrix and zero-extend
+	; Copy 44 data bytes
+	ld b, 44
+	ld hl, wQRCodewords
+	ld de, wQRMatrix
+.copy_data:
 	ld a, [hli]
 	ld [de], a
 	inc de
-	dec c
-	jr nz, .shift_loop
+	dec b
+	jr nz, .copy_data
 
-	; Set last ECC byte to zero (will be recalculated)
+	; Append 26 zeros
+	ld b, 26
 	xor a
+.append_zeros:
 	ld [de], a
+	inc de
+	dec b
+	jr nz, .append_zeros
 
-	; Inner loop: Process each generator polynomial coefficient
-	; For j = 0 to 25:
-	;   ecc[j] ^= gf_multiply(generator[j], feedback)
-	pop hl                   ; HL = ecc[0] address
-    ld de, QRGeneratorPoly_V3_L
-	ld c, 26                 ; 26 coefficients
+	; Step 2: Polynomial long division
+	; Outer loop: process positions 0-43
+	ld e, 0                  ; E = outer loop index (0-43)
 
-.poly_loop:
-	push bc
+.outer_loop:
+	; Save outer loop index to memory (will be clobbered by inner loop)
+	ld a, e
+	ld [wQRBitPosition], a   ; Save i
+
+	; Calculate address of msg_out[i]
+	ld hl, wQRMatrix
+	ld d, 0
+	add hl, de              ; HL = &msg_out[i]
+
+	; Load coefficient
+	ld a, [hl]              ; A = coef = msg_out[i]
+	or a
+	jr z, .next_outer       ; Skip if zero
+
+	; B = coef (for GF multiplication)
+	ld b, a
+
+	; Inner loop: XOR generator polynomial (27 coefficients)
+	ld c, 0                 ; C = inner loop index (0-26)
+
+.inner_loop:
+	; Calculate msg_out[i+j] address
+	; Load i from memory (not from E which will be clobbered)
+	ld hl, wQRMatrix
+	ld a, [wQRBitPosition]  ; A = i (loaded from memory)
+	add c                   ; A = i + j
+	ld d, 0
+	ld e, a
+	add hl, de              ; HL = &msg_out[i+j]
+
+	; Save msg_out[i+j] pointer
 	push hl
 
-	; Load generator coefficient
-	ld a, [de]
+	; Get generator[j]
+	ld hl, QRGeneratorPoly_V3_L
+	ld d, 0
+	ld e, c                 ; E = j
+	add hl, de              ; HL = &generator[j]
+	ld a, [hl]              ; A = generator[j]
 
-	; Call GF multiplication: gf_multiply(a=generator[j], b=feedback)
-	; Result in a
+	; Call GF multiply: a = gf_mult(generator[j], coef)
+	; B contains coef, GF256Multiply preserves BC
 	call GF256Multiply
 
-	; XOR with current ECC byte: ecc[j] ^= result
-	pop hl
+	; Restore msg_out[i+j] pointer
+	pop hl                  ; Restore HL=&msg_out[i+j]
+
+	; XOR result with msg_out[i+j]
 	xor [hl]
-	ld [hli], a
+	ld [hl], a
 
-	; Move to next generator coefficient
+	; Next inner iteration
+	inc c
+	ld a, c
+	cp 27
+	jr nz, .inner_loop
+
+.next_outer:
+	; Restore E from memory
+	ld a, [wQRBitPosition]
+	ld e, a
+
+	; Next outer iteration
+	inc e
+	ld a, e
+	cp 44
+	jr nz, .outer_loop
+
+	; Step 3: Copy ECC bytes to output
+	ld b, 26
+	ld hl, wQRMatrix + 44
+	ld de, wQRCodewords + 44
+.copy_ecc:
+	ld a, [hli]
+	ld [de], a
 	inc de
+	dec b
+	jr nz, .copy_ecc
 
-	pop bc
-	dec c
-	jr nz, .poly_loop
-
-	; Move to next data byte
-	pop hl
-	inc hl
-	pop bc
-	dec c
-	jr nz, .data_loop
-
-	; Success!
 	scf
+	ret
+
+
+; ============================================================
+; HELPER FUNCTIONS
+; ============================================================
+
+; Copy memory block
+; Input:
+;   - HL: source address
+;   - DE: destination address
+;   - BC: number of bytes to copy
+; Destroys: af, hl, de, bc
+MemCopy::
+	; Check if BC is zero
+	ld a, b
+	or c
+	ret z                    ; Return if nothing to copy
+
+.loop:
+	ld a, [hli]              ; Load from source
+	ld [de], a               ; Store to dest
+	inc de                   ; Next dest
+	dec bc                   ; Decrement counter
+	ld a, b
+	or c                     ; Check if BC == 0
+	jr nz, .loop
+
 	ret
 
 
@@ -117,47 +183,61 @@ GenerateECC::
 ;   - b: multiplier (y)
 ; Output:
 ;   - a: product in GF(256)
-; Destroys: hl, bc
-; Cycles: ~40-50 cycles
+; Preserves: b
+; Destroys: hl, de, c
+; Cycles: ~50-60 cycles
 ;
 ; Algorithm: antilog[(log[x] + log[y]) mod 255]
 ; Special cases: if x=0 or y=0, return 0
 GF256Multiply::
-	; Check if a is zero
-	or a
-	ret z
+	; Save b (coef) - caller expects it preserved
+	; MUST push BEFORE any returns!
+	push bc                  ; Save BC (B=coef, C may contain loop index)
 
-	; Check if b is zero
-	ld c, a
-	ld a, b
+	; Check if a is zero
 	or a
 	jr z, .return_zero
 
-	; Look up log[a] (a is currently = b, c = original a)
-	ld hl, GFLog
-	ld b, 0
-	add hl, bc               ; HL = &GFLog[original_a]
-	ld c, [hl]               ; C = log[original_a]
+	; Check if b is zero
+	ld c, a                  ; C = original A (generator[j])
+	ld a, b                  ; A = B (coef)
+	or a
+	jr z, .return_zero
 
-	; Look up log[b]
+	; Look up log[original_a] (C = generator[j])
 	ld hl, GFLog
 	ld b, 0                  ; B = 0
-	ld l, a                  ; HL = &GFLog[b]
-	ld a, [hl]               ; A = log[b]
+	add hl, bc               ; HL = &GFLog[generator[j]]
+	ld c, [hl]               ; C = log[generator[j]]
 
-	; Add logarithms: log[a] + log[b]
-	add a, c                 ; A = log[a] + log[b]
+	; Look up log[b] (A = coef)
+	ld hl, GFLog
+	ld e, a                  ; E = coef
+	ld d, 0                  ; D = 0
+	add hl, de               ; HL = &GFLog[coef]
+	ld a, [hl]               ; A = log[coef]
 
-	; Look up antilog (extended table handles modulo 255 automatically)
+	; Add logarithms: log[generator[j]] + log[coef]
+	; CRITICAL: Must use 16-bit addition to handle sums ≥255
+	; The sum can be 0-509 (two 8-bit log values 0-254)
+	; GFExp table is extended to 512 bytes to avoid modulo
+	add a, c                 ; A = (log[generator[j]] + log[coef]) & 0xFF
+	ld c, a                  ; C = low byte of sum
+	ld b, 0                  ; B = 0
+	jr nc, .no_carry         ; If no carry, sum < 256
+	inc b                    ; If carry, sum ≥ 256, so B = 1
+
+.no_carry:
+	; Look up antilog using 16-bit index
 	ld hl, GFExp
-	ld c, a
-	ld b, 0
-	add hl, bc               ; HL = &GFExp[log[a] + log[b]]
+	add hl, bc               ; HL = &GFExp[sum] (BC = full 16-bit sum)
 	ld a, [hl]               ; A = antilog = result
 
+	pop bc                   ; Restore BC
 	ret
 
 .return_zero:
+	pop bc                   ; Restore BC
 	xor a
 	ret
 

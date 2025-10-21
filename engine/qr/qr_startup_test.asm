@@ -293,9 +293,17 @@ QRBuildTileFromMatrix::
 	cp QR_TILE_SIZE
 	jr z, .store_row
 
-	; Shift accumulators to make room for next pixel
-	sla d
-	sla e
+	; Get bit mask for current column from lookup table
+	; Column 0 = bit 7 (0x80), Column 1 = bit 6 (0x40), ..., Column 7 = bit 0 (0x01)
+	ld a, c                          ; a = column number (0-7)
+	ld hl, QRMatrixBitMaskTable
+	add a, l
+	ld l, a
+	ld a, 0
+	adc a, h
+	ld h, a
+	ld a, [hl]                       ; a = bit mask from table
+	push af                          ; save mask
 
 	; Preserve accumulators and offsets while querying matrix
 	push de
@@ -307,11 +315,16 @@ QRBuildTileFromMatrix::
 	call QRLookupModule
 	pop bc
 	pop de
+	pop af                           ; restore mask
 	jr nc, .increment_column
 
-	; Dark module → set both bitplanes
-	inc d
-	inc e
+	; Dark module → OR mask into both bitplanes
+	push af                          ; save mask again
+	or d
+	ld d, a
+	pop af                           ; restore mask
+	or e
+	ld e, a
 
 .increment_column:
 	inc c
@@ -383,6 +396,10 @@ QRLookupModule::
 	add hl, bc               ; hl = row * 24
 	pop bc                   ; bc = row * 4
 	add hl, bc               ; hl = row * 28
+	ld a, d                  ; a = row (d still contains module row)
+	ld c, a
+	ld b, 0                  ; bc = row
+	add hl, bc               ; hl = row * 29
 	ld a, e                  ; a = column
 	add a, l                 ; add column to low byte
 	ld l, a

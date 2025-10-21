@@ -15,6 +15,8 @@ DEF LCDCF_BG9800 EQU %00001000
 DEF LCDCF_BGON EQU %00000001
 DEF _VRAM EQU $8000
 DEF _SCRN0 EQU $9800
+DEF vBGMap0 EQU $9800
+DEF vChars2 EQU $8800
 DEF SCRN_VX_B EQU 32
 DEF SCRN_VY_B EQU 32
 
@@ -88,15 +90,12 @@ Start:
 	ldh [rIE], a
 	ei
 
-	; Run the ECC tests
-	ld a, BANK(TestECCEntry)
+	; Run the visual QR display test
+	ld a, BANK(DisplayStartupQRTest)
 	call BankswitchTo
-	call TestECCEntry
+	call DisplayStartupQRTest
 
-	; Display results
-	call DisplayResults
-
-	; Infinite loop
+	; QR code displayed - infinite loop for observation
 .loop:
 	halt
 	nop
@@ -236,6 +235,7 @@ INCLUDE "data/qr/test_fixtures_v3.asm"
 
 INCLUDE "engine/qr/qr_ecc.asm"
 INCLUDE "engine/qr/qr_ecc_test.asm"
+INCLUDE "engine/qr/qr_startup_test.asm"
 
 ; ============================================================================
 ; RAM Definitions
@@ -244,6 +244,14 @@ INCLUDE "engine/qr/qr_ecc_test.asm"
 
 SECTION "QR Code WRAM", WRAM0
 
-; QR Code buffers for V3 (44 data + 26 ECC bytes = 70 total)
-wQRCodewords:: ds 70
+; QR Code buffers for V3
+wQRURLBuffer:: ds 47           ; Input URL string (max 47 chars for QR V3)
+wQRCodewords:: ds 70           ; Data (44 bytes) + ECC (26 bytes)
+wQRMatrix:: ds 106             ; QR code matrix (29×29 modules = 106 bytes packed)
+wQRTileBuffer:: ds 16          ; Streaming staging buffer (1 tile × 16 bytes)
+wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
+wQRCharCount:: ds 1            ; URL character count (temporary)
+wQRPairCount:: ds 1            ; Number of character pairs (temporary)
+wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
+wCurrentQRVersionPtr:: ds 2    ; Pointer to current QR version descriptor
 ; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm
