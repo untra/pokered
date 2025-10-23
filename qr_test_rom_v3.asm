@@ -28,8 +28,8 @@ SECTION "Header", ROM0[$0100]
 	nop
 	jp Start
 
-	; Nintendo Logo (required for valid ROM)
-	ds $150 - $104
+	; Nintendo Logo and header - patched by rgbfix after assembly
+	ds $0150 - @
 
 ; ============================================================================
 ; Interrupt Vectors (Minimal Implementation)
@@ -75,12 +75,6 @@ Start:
 	ld a, %11100100  ; BGP: 3=black, 2=dark, 1=light, 0=white
 	ldh [rBGP], a
 
-	; Initialize display
-	call InitDisplay
-
-	; Draw header text
-	call DrawHeader
-
 	; Turn on LCD
 	ld a, LCDCF_ON | LCDCF_BG8000 | LCDCF_BG9800 | LCDCF_BGON
 	ldh [rLCDC], a
@@ -90,9 +84,14 @@ Start:
 	ldh [rIE], a
 	ei
 
-	; Run the visual QR display test
+	; Run the visual QR display test (skip header/init for stability)
 	ld a, BANK(DisplayStartupQRTest)
+	; INSTRUMENTATION: Store the bank number we're switching to
+	ld [$c100], a  ; Store bank number at a known address
 	call BankswitchTo
+	; INSTRUMENTATION: Store $2000 (ROM bank register) to verify switch
+	ld a, [$2000]
+	ld [$c101], a
 	call DisplayStartupQRTest
 
 	; QR code displayed - infinite loop for observation
@@ -254,4 +253,6 @@ wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary)
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
 wCurrentQRVersionPtr:: ds 2    ; Pointer to current QR version descriptor
+wBankswitchHomeTemp:: ds 1     ; Temporary storage for target bank number
+wBankswitchHomeSavedROMBank:: ds 1   ; Saved ROM bank for BankswitchBack
 ; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm

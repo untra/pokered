@@ -83,7 +83,7 @@ def generate_matrix_for_test(test_case):
     codewords = data + ecc
 
     # Generate matrix
-    gen = QRMatrixGenerator(module_size=version_meta.module_count)
+    gen = QRMatrixGenerator(version_meta=version_meta)
     matrix = gen.generate(codewords)
 
     return matrix

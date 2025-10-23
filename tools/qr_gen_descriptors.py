@@ -73,48 +73,48 @@ def emit_enums_and_offsets(f: TextIO) -> None:
     f.write("""; ------------------------------------------------------------
 ; Version enumeration
 ; ------------------------------------------------------------
-QR_VERSION_ID_V3  EQU 0
-QR_VERSION_ID_V5  EQU 1
-QR_VERSION_ID_V11 EQU 2
-QR_VERSION_COUNT  EQU 3
+DEF QR_VERSION_ID_V3  EQU 0
+DEF QR_VERSION_ID_V5  EQU 1
+DEF QR_VERSION_ID_V11 EQU 2
+DEF QR_VERSION_COUNT  EQU 3
 
-QR_VERSION_MASK_V3  EQU (1 << QR_VERSION_ID_V3)
-QR_VERSION_MASK_V5  EQU (1 << QR_VERSION_ID_V5)
-QR_VERSION_MASK_V11 EQU (1 << QR_VERSION_ID_V11)
+DEF QR_VERSION_MASK_V3  EQU (1 << QR_VERSION_ID_V3)
+DEF QR_VERSION_MASK_V5  EQU (1 << QR_VERSION_ID_V5)
+DEF QR_VERSION_MASK_V11 EQU (1 << QR_VERSION_ID_V11)
 
 
 ; ------------------------------------------------------------
 ; Descriptor field offsets
 ; ------------------------------------------------------------
-QR_VERSION_DESCRIPTOR_SIZE         EQU 34
-QR_VERSION_FIELD_VERSION_ID        EQU 0
-QR_VERSION_FIELD_MODULE_COUNT      EQU 1
-QR_VERSION_FIELD_QUIET_ZONE        EQU 2
-QR_VERSION_FIELD_MATRIX_BYTES      EQU 3
-QR_VERSION_FIELD_TOTAL_DATA        EQU 5
-QR_VERSION_FIELD_TOTAL_ECC         EQU 7
-QR_VERSION_FIELD_TOTAL_CODEWORDS   EQU 9
-QR_VERSION_FIELD_CHARCOUNT_BITS    EQU 11
-QR_VERSION_FIELD_MAX_CHARS         EQU 12
-QR_VERSION_FIELD_TILE_WIDTH        EQU 14
-QR_VERSION_FIELD_TILE_HEIGHT       EQU 15
-QR_VERSION_FIELD_TILE_BUFFER_BYTES EQU 16
-QR_VERSION_FIELD_TILEMAP_ROW       EQU 18
-QR_VERSION_FIELD_TILEMAP_COL       EQU 19
-QR_VERSION_FIELD_BLOCK_COUNT       EQU 20
-QR_VERSION_FIELD_BLOCK_DATA_0      EQU 21  ; data/ecc pairs follow
-QR_VERSION_FIELD_ALIGNMENT_PTR     EQU 29
-QR_VERSION_FIELD_FLAGS             EQU 31
-QR_VERSION_FIELD_RAM_PTR           EQU 32
+DEF QR_VERSION_DESCRIPTOR_SIZE         EQU 34
+DEF QR_VERSION_FIELD_VERSION_ID        EQU 0
+DEF QR_VERSION_FIELD_MODULE_COUNT      EQU 1
+DEF QR_VERSION_FIELD_QUIET_ZONE        EQU 2
+DEF QR_VERSION_FIELD_MATRIX_BYTES      EQU 3
+DEF QR_VERSION_FIELD_TOTAL_DATA        EQU 5
+DEF QR_VERSION_FIELD_TOTAL_ECC         EQU 7
+DEF QR_VERSION_FIELD_TOTAL_CODEWORDS   EQU 9
+DEF QR_VERSION_FIELD_CHARCOUNT_BITS    EQU 11
+DEF QR_VERSION_FIELD_MAX_CHARS         EQU 12
+DEF QR_VERSION_FIELD_TILE_WIDTH        EQU 14
+DEF QR_VERSION_FIELD_TILE_HEIGHT       EQU 15
+DEF QR_VERSION_FIELD_TILE_BUFFER_BYTES EQU 16
+DEF QR_VERSION_FIELD_TILEMAP_ROW       EQU 18
+DEF QR_VERSION_FIELD_TILEMAP_COL       EQU 19
+DEF QR_VERSION_FIELD_BLOCK_COUNT       EQU 20
+DEF QR_VERSION_FIELD_BLOCK_DATA_0      EQU 21  ; data/ecc pairs follow
+DEF QR_VERSION_FIELD_ALIGNMENT_PTR     EQU 29
+DEF QR_VERSION_FIELD_FLAGS             EQU 31
+DEF QR_VERSION_FIELD_RAM_PTR           EQU 32
 
 
 ; ------------------------------------------------------------
 ; Descriptor flags
 ; ------------------------------------------------------------
-QR_VERSION_FLAG_RUNTIME EQU %00000001  ; Supported in-game
-QR_VERSION_FLAG_DMG     EQU %00000010  ; DMG-safe buffers/timing
-QR_VERSION_FLAG_CGB     EQU %00000100  ; Requires/targets CGB features
-QR_VERSION_FLAG_TOOLING EQU %00001000  ; Tooling-only workflow
+DEF QR_VERSION_FLAG_RUNTIME EQU %00000001  ; Supported in-game
+DEF QR_VERSION_FLAG_DMG     EQU %00000010  ; DMG-safe buffers/timing
+DEF QR_VERSION_FLAG_CGB     EQU %00000100  ; Requires/targets CGB features
+DEF QR_VERSION_FLAG_TOOLING EQU %00001000  ; Tooling-only workflow
 
 
 """)
@@ -129,29 +129,29 @@ def emit_version_constants(f: TextIO, versions: list[QRVersionMetadata]) -> None
 
     for v in versions:
         vid = v.version_id
-        f.write(f"QR_V{vid}_MODULE_COUNT      EQU {v.module_count}\n")
-        f.write(f"QR_V{vid}_MATRIX_BYTES      EQU {v.matrix_bytes}\n")
-        f.write(f"QR_V{vid}_TOTAL_DATA        EQU {v.data_codewords}\n")
-        f.write(f"QR_V{vid}_TOTAL_ECC         EQU {v.ecc_codewords}\n")
-        f.write(f"QR_V{vid}_TOTAL_CODEWORDS   EQU {v.total_codewords}\n")
-        f.write(f"QR_V{vid}_CHARCOUNT_BITS    EQU {v.charcount_bits}\n")
-        f.write(f"QR_V{vid}_MAX_CHARS         EQU {v.max_chars}\n")
-        f.write(f"QR_V{vid}_TILE_WIDTH        EQU {v.tile_width:<4}  ; {v.tile_width * 8} px target canvas\n")
-        f.write(f"QR_V{vid}_TILE_HEIGHT       EQU {v.tile_height}\n")
-        f.write(f"QR_V{vid}_TILE_BUFFER_BYTES EQU {v.tile_buffer_bytes}\n")
+        f.write(f"DEF QR_V{vid}_MODULE_COUNT      EQU {v.module_count}\n")
+        f.write(f"DEF QR_V{vid}_MATRIX_BYTES      EQU {v.matrix_bytes}\n")
+        f.write(f"DEF QR_V{vid}_TOTAL_DATA        EQU {v.data_codewords}\n")
+        f.write(f"DEF QR_V{vid}_TOTAL_ECC         EQU {v.ecc_codewords}\n")
+        f.write(f"DEF QR_V{vid}_TOTAL_CODEWORDS   EQU {v.total_codewords}\n")
+        f.write(f"DEF QR_V{vid}_CHARCOUNT_BITS    EQU {v.charcount_bits}\n")
+        f.write(f"DEF QR_V{vid}_MAX_CHARS         EQU {v.max_chars}\n")
+        f.write(f"DEF QR_V{vid}_TILE_WIDTH        EQU {v.tile_width:<4}  ; {v.tile_width * 8} px target canvas\n")
+        f.write(f"DEF QR_V{vid}_TILE_HEIGHT       EQU {v.tile_height}\n")
+        f.write(f"DEF QR_V{vid}_TILE_BUFFER_BYTES EQU {v.tile_buffer_bytes}\n")
 
         # Tilemap positions: V3 has explicit override, V5/V11 auto-center
         if vid == 3:
-            f.write(f"QR_V{vid}_TILEMAP_ROW       EQU 6    ; overrides DisplayQRCode centering\n")
-            f.write(f"QR_V{vid}_TILEMAP_COL       EQU 8\n")
+            f.write(f"DEF QR_V{vid}_TILEMAP_ROW       EQU 6    ; overrides DisplayQRCode centering\n")
+            f.write(f"DEF QR_V{vid}_TILEMAP_COL       EQU 8\n")
         else:
-            f.write(f"QR_V{vid}_TILEMAP_ROW       EQU $FF  ; fallback to computed centre\n")
-            f.write(f"QR_V{vid}_TILEMAP_COL       EQU $FF\n")
+            f.write(f"DEF QR_V{vid}_TILEMAP_ROW       EQU $FF  ; fallback to computed centre\n")
+            f.write(f"DEF QR_V{vid}_TILEMAP_COL       EQU $FF\n")
 
-        f.write(f"QR_V{vid}_BLOCK_COUNT       EQU {v.block_count}\n")
-        f.write(f"QR_V{vid}_URL_BUFFER_BYTES  EQU {v.max_chars}\n")
-        f.write(f"QR_V{vid}_CODEWORD_BYTES    EQU {v.total_codewords}\n")
-        f.write(f"QR_V{vid}_SCRATCH_BYTES     EQU 4    ; bit position, char count, pair count, current byte\n")
+        f.write(f"DEF QR_V{vid}_BLOCK_COUNT       EQU {v.block_count}\n")
+        f.write(f"DEF QR_V{vid}_URL_BUFFER_BYTES  EQU {v.max_chars}\n")
+        f.write(f"DEF QR_V{vid}_CODEWORD_BYTES    EQU {v.total_codewords}\n")
+        f.write(f"DEF QR_V{vid}_SCRATCH_BYTES     EQU 4    ; bit position, char count, pair count, current byte\n")
         f.write("\n")
 
 

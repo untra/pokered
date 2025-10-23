@@ -342,7 +342,7 @@ def launch_emulator(version_id: int, emulator_path: str) -> bool:
     try:
         # Launch emulator in background
         subprocess.Popen(
-            [str(emulator), str(rom_path)],
+            [str(emulator), str(rom_path), "--skip-bootstrap"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             cwd=screenshot_dir

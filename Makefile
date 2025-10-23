@@ -7,7 +7,8 @@ test_roms := \
 	qr_test.gbc \
 	qr_test_v3.gbc \
 	qr_test_v5.gbc \
-	qr_test_v11.gbc
+	qr_test_v11.gbc \
+	qr_test_matrix.gbc
 patches := \
 	pokered.patch \
 	pokeblue.patch
@@ -34,6 +35,7 @@ qr_test_obj := qr_test_rom.o
 qr_test_v3_obj := qr_test_rom_v3.o
 qr_test_v5_obj := qr_test_rom_v5.o
 qr_test_v11_obj := qr_test_rom_v11.o
+qr_test_matrix_obj := qr_test_rom_matrix.o
 
 
 ### Build tools
@@ -57,7 +59,7 @@ RGBLINK ?= $(RGBDS)rgblink
 .SECONDEXPANSION:
 .PRECIOUS:
 .SECONDARY:
-.PHONY: all red blue blue_debug clean tidy compare tools test test-qr gen-qr-fixtures test-rom run-test-rom
+.PHONY: all red blue blue_debug clean tidy compare tools test test-qr gen-qr-fixtures test-rom run-test-rom test-rom-matrix test-matrix-asm gen-matrix-fixtures
 
 all: $(roms)
 red:        pokered.gbc
@@ -69,7 +71,8 @@ test-rom:   qr_test.gbc
 test-rom-v3: qr_test_v3.gbc
 test-rom-v5: qr_test_v5.gbc
 test-rom-v11: qr_test_v11.gbc
-test-rom-all: qr_test_v3.gbc qr_test_v5.gbc qr_test_v11.gbc
+test-rom-matrix: qr_test_matrix.gbc
+test-rom-all: qr_test_v3.gbc qr_test_v5.gbc qr_test_v11.gbc qr_test_matrix.gbc
 
 clean: tidy
 	find gfx \
@@ -188,6 +191,10 @@ qr_test_v11.gbc: $(qr_test_v11_obj) test_layout.link data/qr/test_fixtures_v11.a
 	$(RGBLINK) -p $(qr_test_pad) -d -m qr_test_v11.map -n qr_test_v11.sym -l test_layout.link -o $@ $(filter %.o,$^)
 	$(RGBFIX) -p $(qr_test_pad) $(qr_test_v11_opt) $@
 
+qr_test_matrix.gbc: $(qr_test_matrix_obj) test_layout.link data/qr/test_fixtures_v3.asm data/qr/test_matrix_fixtures.asm
+	$(RGBLINK) -p $(qr_test_pad) -d -m qr_test_matrix.map -n qr_test_matrix.sym -l test_layout.link -o $@ $(filter %.o,$^)
+	$(RGBFIX) -p $(qr_test_pad) $(qr_test_opt) $@
+
 # Build rule for test ROM object file (without includes.asm)
 qr_test_rom.o: qr_test_rom.asm
 	$(RGBASM) -Q8 -Weverything -Wtruncation=1 -o $@ $<
@@ -200,6 +207,9 @@ qr_test_rom_v5.o: qr_test_rom_v5.asm data/qr/test_fixtures_v5.asm
 
 qr_test_rom_v11.o: qr_test_rom_v11.asm data/qr/test_fixtures_v11.asm
 	$(RGBASM) -Q8 -Weverything -Wtruncation=1 -o $@ $<
+
+qr_test_rom_matrix.o: qr_test_rom_matrix.asm data/qr/test_fixtures_v3.asm data/qr/test_matrix_fixtures.asm
+	$(RGBASM) -Q8 -P includes.asm -Weverything -Wtruncation=1 -o $@ $<
 
 
 ### Misc file-specific graphics rules
@@ -285,9 +295,26 @@ data/qr/qr_versions.asm: tools/qr_gen_descriptors.py tools/qr_version_metadata.p
 	@echo "Generating QR version descriptor tables..."
 	python3 tools/qr_gen_descriptors.py
 
+gen-matrix-fixtures:
+	@echo "Generating QR matrix test fixtures..."
+	python3 tools/qr_gen_matrix_test.py
+
+data/qr/test_matrix_fixtures.asm: tools/qr_gen_matrix_test.py
+	@echo "Generating QR matrix test fixtures..."
+	python3 tools/qr_gen_matrix_test.py
+
 ### QR Test ROM
 
 run-test-rom: qr_test.gbc
 	@echo "Running QR ECC test ROM in SameBoy..."
 	/Applications/SameBoy.app/Contents/MacOS/SameBoy qr_test.gbc
+
+### QR Matrix Integration Test
+
+test-matrix-asm: qr_test_matrix.gbc
+	@echo "Running QR matrix integration test with PyBoy..."
+	python3 -m pytest tests/qr/test_asm_matrix_generation.py -v -s
+
+test-qr-full: test-qr test-matrix-asm
+	@echo "All QR tests passed!"
 

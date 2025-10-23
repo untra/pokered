@@ -203,6 +203,11 @@ wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary)
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
 wCurrentQRVersionPtr:: ds 2    ; Pointer to current QR version descriptor (Phase 2.5)
+
+; Bankswitch helper state
+wBankswitchHomeTemp:: ds 1           ; Temporary storage for target bank number
+wBankswitchHomeSavedROMBank:: ds 1   ; Saved ROM bank for BankswitchBack
+
 ENDC
 ENDU
 

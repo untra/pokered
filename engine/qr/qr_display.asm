@@ -403,14 +403,13 @@ QRLookupModule::
 	ld d, h
 	ld e, l                  ; de = byte index
 
-	; Look up mask = 1 << (7 - bit_offset)
-	ld a, 7
-	sub b
+	; Look up mask from table (bit_offset 0-7 maps directly to table index)
+	ld a, b          ; a = bit_offset (0-7)
 	ld c, a
-	ld b, 0
+	ld b, 0          ; bc = bit_offset
 	ld hl, QRDisplayBitMaskTable
 	add hl, bc
-	ld b, [hl]
+	ld b, [hl]       ; b = bit mask ($80 for bit 0, $01 for bit 7)
 
 	; Load matrix byte and test mask
 	ld hl, wQRMatrix
