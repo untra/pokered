@@ -17,17 +17,13 @@ SECTION "QR Display", ROMX
 ;   - Streaming pipeline stages one tile (16 bytes) at a time
 
 INCLUDE "data/qr/qr_constants.asm"
+INCLUDE "constants/hardware.inc"
 
-QR_MATRIX_SIZE        EQU 29
-QR_CANVAS_SIZE        EQU 32
-QR_TILE_SIZE          EQU 8
-QR_CANVAS_TOP_OFFSET  EQU 1
-QR_CANVAS_LEFT_OFFSET EQU 1
-
-; Screen dimensions
-SCREEN_WIDTH  EQU 20  ; tiles
-SCREEN_HEIGHT EQU 18  ; tiles
-
+DEF QR_MATRIX_SIZE        EQU 29
+DEF QR_CANVAS_SIZE        EQU 32
+DEF QR_TILE_SIZE          EQU 8
+DEF QR_CANVAS_TOP_OFFSET  EQU 1
+DEF QR_CANVAS_LEFT_OFFSET EQU 1
 
 ; ============================================================
 ; PUBLIC INTERFACE
@@ -287,30 +283,33 @@ QRBuildTileFromMatrix::
 	ld a, 0
 	adc a, h
 	ld h, a
-	ld a, [hl]                   ; a = bit mask from table
-	pop hl                       ; restore tile buffer pointer
-	push af                      ; save mask
+		ld a, [hl]                   ; a = bit mask from table
+		pop hl                       ; restore tile buffer pointer
+		push af                      ; stack: mask
 
-	; Look up module value for current pixel
-	push de
-	push bc
-	ld a, [wQRBitPosition]
+		; Look up module value for current pixel
+		push de
+		push bc
+		ld a, [wQRBitPosition]
 	ld d, a
-	ld a, [wQRCharCount]
-	ld e, a
-	call QRLookupModule
-	pop bc
-	pop de
-	pop af                       ; restore mask
-	jr nc, .next_pixel
+		ld a, [wQRCharCount]
+		ld e, a
+		call QRLookupModule
+		pop bc
+		pop de
+		jr nc, .light_module
 
-	; Dark module → OR mask into both bitplanes
-	push af                      ; save mask again
-	or d
-	ld d, a
-	pop af                       ; restore mask
-	or e
-	ld e, a
+		pop af                       ; retrieve mask
+		push af                      ; keep a copy for second plane
+		or d
+		ld d, a
+		pop af                       ; restore mask
+		or e
+		ld e, a
+		jr .next_pixel
+
+.light_module
+		pop af                       ; discard mask
 
 .next_pixel
 	inc c
@@ -539,48 +538,6 @@ PrepareScreen::
 	;   5. Turn on LCD
 
 	ret
-
-
-; ============================================================
-; HELPER FUNCTIONS
-; ============================================================
-
-; Get module value from QR matrix
-; Input:
-;   - b: row (0-28)
-;   - c: column (0-28)
-; Output:
-;   - a: module value (0 or 1)
-; Destroys: de, hl
-GetModuleValue::
-	; TODO: Read bit from packed matrix
-	;
-	; Matrix is 29×29 bits packed into bytes
-	; Bit index = row * 29 + column
-	; Byte index = bit_index / 8
-	; Bit position = bit_index % 8
-
-	xor a  ; Placeholder
-	ret
-
-
-; ============================================================
-; CONSTANTS
-; ============================================================
-
-; QR code display position (centered)
-QR_DISPLAY_ROW EQU 6   ; Top row (in tiles)
-QR_DISPLAY_COL EQU 8   ; Left column (in tiles)
-
-; QR code size
-QR_TILE_WIDTH EQU 4    ; 4 tiles wide
-QR_TILE_HEIGHT EQU 4   ; 4 tiles high
-
-; Border size (pixels)
-QR_BORDER_SIZE EQU 3   ; 3-pixel white border around QR code
-
-; Tile buffer size
-QR_TILE_BUFFER_SIZE EQU 256  ; 16 tiles × 16 bytes
 
 
 ; ============================================================

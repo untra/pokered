@@ -121,14 +121,6 @@ DisplayStartupQRTest::
 	ldh a, [rLCDC]
 	ld [$c434], a  ; Save current LCDC state
 
-	; Clear screen to white BEFORE converting tiles
-	; This ensures we start with a clean slate
-	call QRClearScreenToWhite
-
-	; INSTRUMENTATION: Verify LCD is off after clear (QRClearScreenToWhite leaves LCD on)
-	ldh a, [rLCDC]
-	ld [$c435], a  ; Should have LCD on
-
 	; Turn off LCD for safe VRAM access during tile upload
 	; SKIP VBlank wait if LCD is already off (would hang forever!)
 	ldh a, [rLCDC]
@@ -151,6 +143,18 @@ DisplayStartupQRTest::
 	; INSTRUMENTATION: Verify LCD is off
 	ldh a, [rLCDC]
 	ld [$c41E], a  ; Should be 0x00
+
+	; Clear all VRAM with LCD safely off
+	ld hl, $8000
+	ld bc, $2000  ; 8KB of VRAM ($8000-$9FFF)
+	xor a
+.clear_vram:
+	ld [hli], a
+	dec bc
+	ld a, b
+	or c
+	ld a, 0
+	jr nz, .clear_vram
 
 	; TEMPORARY TEST: Write known pattern directly to VRAM
 	ld hl, $8000

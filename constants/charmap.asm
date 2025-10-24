@@ -116,6 +116,11 @@
 	charmap "Y",         $98
 	charmap "Z",         $99
 
+	charmap "$",         $20
+	charmap "%",         $21
+	charmap "*",         $22
+	charmap "+",         $23
+
 	charmap "(",         $9a
 	charmap ")",         $9b
 	charmap ":",         $9c

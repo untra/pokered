@@ -39,7 +39,7 @@ EncodeAlphanumeric::
 	; 1. Count characters in URL
 	ld hl, wQRURLBuffer
 	push hl            ; Save URL buffer start
-	call StrLen
+	call QRStrLen
 	pop hl             ; Restore URL buffer start
 
 	; 2. Validate length against descriptor max_chars (offset 12)
@@ -361,28 +361,6 @@ WriteBits::
 
 
 ; ============================================================
-; CONSTANTS
-; ============================================================
-
-; Mode indicator for alphanumeric
-QR_MODE_ALPHANUMERIC EQU %0010  ; 4 bits
-
-; ============================================================
-; DATA TABLES
-; ============================================================
-
-; Alphanumeric character table (45 characters)
-; Characters are in order: 0-9, A-Z, SPACE, $%*+-./:
-AlphanumericTable:
-	db "0123456789"           ; 0-9
-	db "ABCDEFGHIJKLMNOPQRSTUVWXYZ"  ; 10-35
-	db " "                     ; 36
-	db "$%*+-./:"              ; 37-44
-AlphanumericTableEnd:
-AlphanumericTableLength EQU AlphanumericTableEnd - AlphanumericTable
-
-
-; ============================================================
 ; HELPER FUNCTIONS
 ; ============================================================
 
@@ -422,11 +400,11 @@ Multiply45::
 	ret
 
 
-; Count characters in null-terminated string
-; Input: hl = pointer to string
-; Output: a = character count
-; Destroys: hl
-StrLen::
+	; Count characters in null-terminated string
+	; Input: hl = pointer to string
+	; Output: a = character count
+	; Destroys: hl
+QRStrLen::
 	push bc           ; Save bc (we'll use b as counter)
 	ld b, 0           ; Initialize counter to 0
 

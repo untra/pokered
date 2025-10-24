@@ -218,19 +218,22 @@ ByteToDec3::
 ; Base URL (16 characters)
 BaseURL:
 	db "HTTP://GBQR.US/"
-BaseURLLength EQU $ - BaseURL
+BaseURLEnd:
+DEF BaseURLLength EQU BaseURLEnd - BaseURL
 
 ; Game version constant (6 characters)
 ; This identifies the ROM version (Red, Blue, Yellow, etc.)
 GameConstant:
 	db "GAME01"
-GameConstantLength EQU $ - GameConstant
+GameConstantEnd:
+DEF GameConstantLength EQU GameConstantEnd - GameConstant
 
 ; Extra suffix (2 characters)
 ; Could encode additional data like version, language, etc.
 ExtraSuffix:
 	db "EX"
-ExtraSuffixLength EQU $ - ExtraSuffix
+ExtraSuffixEnd:
+DEF ExtraSuffixLength EQU ExtraSuffixEnd - ExtraSuffix
 
 
 ; ============================================================

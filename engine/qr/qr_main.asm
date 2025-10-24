@@ -27,7 +27,7 @@ SECTION "QR Main Pipeline", ROMX
 ; Total RAM: ~479 bytes (uses UNION overlay with wTileMapBackup)
 
 INCLUDE "engine/qr/dmg/memory.asm"
-INCLUDE "constants/hardware_constants.asm"
+INCLUDE "constants/hardware.inc"
 
 
 ; ============================================================
