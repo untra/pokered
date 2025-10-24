@@ -1,3 +1,5 @@
+SECTION "QR Version Accessors", ROMX
+
 ; QR Code Generator - Version Descriptor Accessors
 ; =================================================
 ;
@@ -27,7 +29,8 @@ INCLUDE "data/qr/qr_constants.asm"
 ; Input: none
 ; Output:
 ;   - wCurrentQRVersionPtr: Pointer to QRVersionDescriptor_V3
-; Destroys: hl
+;   - wCurrentQRVersionBank: Bank containing descriptor (Phase 5)
+; Destroys: hl, a
 LoadCurrentVersion::
 	; For now, always use V3 (DMG default)
 	ld hl, QRVersionDescriptor_V3
@@ -35,6 +38,10 @@ LoadCurrentVersion::
 	ld [wCurrentQRVersionPtr], a
 	ld a, h
 	ld [wCurrentQRVersionPtr + 1], a
+
+	; Store descriptor bank using RGBDS compile-time BANK() function
+	ld a, BANK(QRVersionDescriptor_V3)
+	ld [wCurrentQRVersionBank], a
 	ret
 
 
@@ -46,7 +53,15 @@ LoadCurrentVersion::
 ; Destroys: hl
 GetVersionByte::
 	push bc
+	push de
 	ld c, a                          ; Save offset in c
+
+	; Switch to descriptor bank
+	ldh a, [hLoadedROMBank]
+	ld d, a                          ; Save current bank in d
+	ld a, [wCurrentQRVersionBank]
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
 
 	; Load descriptor pointer into hl
 	ld a, [wCurrentQRVersionPtr]
@@ -60,7 +75,15 @@ GetVersionByte::
 
 	; Read byte
 	ld a, [hl]
+	ld b, a                          ; Save result in b
 
+	; Restore original bank
+	ld a, d
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
+
+	ld a, b                          ; Return result
+	pop de
 	pop bc
 	ret
 
@@ -74,6 +97,14 @@ GetVersionByte::
 GetVersionWord::
 	push de
 	ld e, a                          ; Save offset in e
+
+	; Switch to descriptor bank
+	ldh a, [hLoadedROMBank]
+	push af                          ; Save current bank on stack
+
+	ld a, [wCurrentQRVersionBank]
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
 
 	; Load descriptor pointer into hl
 	ld a, [wCurrentQRVersionPtr]
@@ -91,6 +122,11 @@ GetVersionWord::
 	ld a, [hl]
 	ld b, a
 
+	; Restore original bank
+	pop af
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
+
 	pop de
 	ret
 
@@ -106,6 +142,14 @@ GetVersionPointer::
 	push de
 	ld e, a                          ; Save offset in e
 
+	; Switch to descriptor bank
+	ldh a, [hLoadedROMBank]
+	ld d, a                          ; Save current bank in d
+
+	ld a, [wCurrentQRVersionBank]
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
+
 	; Load descriptor pointer into bc
 	ld a, [wCurrentQRVersionPtr]
 	ld c, a
@@ -115,8 +159,10 @@ GetVersionPointer::
 	; Add offset to bc
 	ld h, b
 	ld l, c
+	push de                          ; Save old bank (d) on stack
 	ld d, 0
 	add hl, de
+	pop de                           ; Restore d (old bank)
 
 	; Read pointer (little-endian)
 	ld a, [hli]
@@ -127,6 +173,11 @@ GetVersionPointer::
 	; Return in hl
 	ld h, b
 	ld l, c
+
+	; Restore original bank
+	ld a, d
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
 
 	pop de
 	ret

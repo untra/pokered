@@ -5,9 +5,12 @@
 ; DO NOT EDIT MANUALLY - Edit tools/qr_version_metadata.py instead
 ;
 ; This file contains ONLY constant definitions (EQU) for QR versions.
-; It can be safely included multiple times without conflicts.
+; Protected by include guards to allow safe multiple inclusion.
 ; Data and sections are in qr_version_data.asm.
 ;
+
+IF !DEF(QR_VERSION_CONSTANTS_INCLUDED)
+DEF QR_VERSION_CONSTANTS_INCLUDED EQU 1
 
 ; ------------------------------------------------------------
 ; Version enumeration
@@ -109,5 +112,7 @@ DEF QR_V11_BLOCK_COUNT EQU 4
 DEF QR_V11_URL_BUFFER_BYTES EQU 162
 DEF QR_V11_CODEWORD_BYTES EQU 404
 DEF QR_V11_SCRATCH_BYTES EQU 4    ; bit position, char count, pair count, current byte
+
+ENDC ; QR_VERSION_CONSTANTS_INCLUDED
 
 ; End of constants-only file

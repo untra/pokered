@@ -176,6 +176,10 @@ DisplayStartupQRTest::
 	ldh a, [rLCDC]
 	ld [$c41F], a  ; Should still be 0x00
 
+	; Set up palette for QR code display (white on black)
+	ld a, %11100100  ; BGP: 3=black, 2=dark, 1=light, 0=white
+	ldh [rBGP], a
+
 	; Turn LCD back on
 	ld a, LCDCF_ON | LCDCF_BG8000 | LCDCF_BG9800 | LCDCF_BGON
 	ldh [rLCDC], a
@@ -508,12 +512,13 @@ QRBuildTileFromMatrix::
 	push af                          ; save mask
 
 	; Preserve accumulators and offsets while querying matrix
-	push de
+	push de                          ; Save accumulators
+	push bc                          ; Save pixel row/col
 	ld a, [wQRBitPosition]
-	ld d, a
+	ld d, a                          ; d = tile row
 	ld a, [wQRCharCount]
-	ld e, a
-	; b and c already contain pixel row/col within tile - keep them!
+	ld e, a                          ; e = tile col
+	pop bc                           ; Restore pixel row/col (b=row, c=col)
 
 	; INSTRUMENTATION: Capture FIRST lookup params only
 	push af
@@ -537,24 +542,21 @@ QRBuildTileFromMatrix::
 
 	call QRLookupModule
 
-	; INSTRUMENTATION: Capture FIRST lookup result only
-	push af
-	ld a, [$c456]  ; Check if already captured
-	or a
-	jr nz, .skip_first_lookup_result
-	jr nc, .first_was_light
-	ld a, 1  ; Dark
-	jr .save_first_result
-.first_was_light:
-	ld a, 0  ; Light
-.save_first_result:
-	ld [$c456], a  ; Save result (0=light, 1=dark)
-.skip_first_lookup_result:
-	pop af
+	; QRLookupModule returns: carry set = dark, carry clear = light
+	; We need to restore de (accumulators) and af (mask) without losing the carry
 
-	pop de
-	pop af                           ; restore mask
-	jr nc, .increment_column
+	jr c, .module_is_dark
+
+	; Module is light - skip ORing the mask
+	pop de                           ; Restore accumulators
+	pop af                           ; Restore mask (don't need it)
+	jr .increment_column
+
+.module_is_dark:
+	; Module is dark - OR the mask into accumulators
+	pop de                           ; Restore accumulators
+	pop af                           ; Restore mask in A
+	; Fall through to dark module handling below
 
 	; Dark module → OR mask into both bitplanes
 	push af                          ; save mask again

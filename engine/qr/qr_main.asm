@@ -1,3 +1,5 @@
+SECTION "QR Main Pipeline", ROMX
+
 ; QR Code Generator - Main Entry Point
 ; ====================================
 ;
@@ -181,10 +183,4 @@ _InitBuffers:
 ; ============================================================
 ; ERROR CODES (for debugging)
 ; ============================================================
-QR_ERROR_NONE EQU $00
-QR_ERROR_INVALID_SPECIES EQU $01
-QR_ERROR_BUFFER_OVERFLOW EQU $02
-QR_ERROR_ENCODING_FAILED EQU $03
-QR_ERROR_ECC_FAILED EQU $04
-QR_ERROR_MATRIX_FAILED EQU $05
-QR_ERROR_DISPLAY_FAILED EQU $06
+; Error codes are defined in data/qr/qr_constants.asm

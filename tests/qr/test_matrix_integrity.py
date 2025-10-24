@@ -89,31 +89,27 @@ def test_matrix_data():
     with open(fixture_path) as f:
         lines = f.readlines()
 
-    in_data = False
+    # Skip comments and empty lines, then start parsing db lines
     for line in lines:
         line = line.strip()
 
-        if line.startswith("TestQRMatrix::"):
-            in_data = True
+        # Skip comments and header lines
+        if not line or line.startswith(';'):
             continue
 
-        if in_data:
-            if line.startswith("db "):
-                # Extract hex values
-                hex_str = line[3:].strip()
-                # Remove comments
-                if ';' in hex_str:
-                    hex_str = hex_str.split(';')[0].strip()
+        # Parse db lines
+        if line.startswith("db "):
+            # Extract hex values
+            hex_str = line[3:].strip()
+            # Remove comments
+            if ';' in hex_str:
+                hex_str = hex_str.split(';')[0].strip()
 
-                # Split by comma and parse each byte
-                for byte_str in hex_str.split(','):
-                    byte_str = byte_str.strip()
-                    if byte_str.startswith('$'):
-                        matrix_bytes.append(int(byte_str[1:], 16))
-
-            elif line and not line.startswith(';'):
-                # End of data section
-                break
+            # Split by comma and parse each byte
+            for byte_str in hex_str.split(','):
+                byte_str = byte_str.strip()
+                if byte_str.startswith('$'):
+                    matrix_bytes.append(int(byte_str[1:], 16))
 
     assert len(matrix_bytes) == 106, f"Expected 106 bytes, got {len(matrix_bytes)}"
     return matrix_bytes

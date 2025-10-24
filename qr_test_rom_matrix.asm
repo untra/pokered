@@ -151,6 +151,7 @@ wQRBitPosition:: ds 1         ; Bit position tracker
 wQRCurrentByte:: ds 1         ; Current byte being processed
 wQRRowBuffer:: ds 32          ; Row buffer for matrix operations
 wCurrentQRVersionPtr:: ds 2   ; Pointer to current version descriptor
+wCurrentQRVersionBank:: ds 1  ; Bank containing descriptor (Phase 5)
 wTestComplete:: ds 1          ; Test completion flag
 
 ; ============================================================================

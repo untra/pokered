@@ -5,35 +5,14 @@
 ; Version-specific constants are in data/qr/qr_version_constants.asm (EQU only).
 ; Version-specific data/sections are in data/qr/qr_version_data.asm (SECTION + data).
 
+IF !DEF(QR_CONSTANTS_INCLUDED)
+DEF QR_CONSTANTS_INCLUDED EQU 1
+
 INCLUDE "data/qr/qr_version_constants.asm"
 
 
 ; ============================================================
-; QR CODE VERSION 3 SPECIFICATIONS
-; ============================================================
-
-; Matrix dimensions
-DEF QR_VERSION EQU QR_VERSION_ID_V3
-DEF QR_SIZE EQU QR_V3_MODULE_COUNT               ; 29×29 modules
-DEF QR_MATRIX_BYTES EQU QR_V3_MATRIX_BYTES       ; (29*29 + 7) / 8 = 106 bytes
-
-; Data capacity
-DEF QR_DATA_CAPACITY EQU QR_V3_TOTAL_DATA      ; bytes of data
-DEF QR_ECC_CAPACITY EQU QR_V3_TOTAL_ECC        ; bytes of error correction
-DEF QR_TOTAL_CODEWORDS EQU QR_V3_TOTAL_CODEWORDS
-
-; Error correction level
-DEF QR_ERROR_LEVEL_L EQU %01     ; ~7% error recovery
-
-; Alignment pattern
-DEF QR_ALIGNMENT_POS EQU 20      ; Center position (20, 20) for V3
-
-; Number of blocks
-DEF QR_NUM_BLOCKS EQU QR_V3_BLOCK_COUNT
-
-
-; ============================================================
-; ENCODING CONSTANTS
+; ENCODING CONSTANTS (Version-Independent)
 ; ============================================================
 
 ; Mode indicators (4 bits each)
@@ -42,11 +21,8 @@ DEF QR_MODE_ALPHANUMERIC EQU %0010   ; Alphanumeric mode (we use this)
 DEF QR_MODE_BYTE EQU %0100           ; Byte mode
 DEF QR_MODE_KANJI EQU %1000          ; Kanji mode
 
-; Character count indicator length (for Version 3)
-DEF QR_CHARCOUNT_BITS EQU 9      ; 9 bits for character count
-
-; URL constraints
-DEF QR_URL_MAX_LENGTH EQU 47     ; Maximum URL length (V3 alphanumeric)
+; Error correction level
+DEF QR_ERROR_LEVEL_L EQU %01         ; ~7% error recovery
 
 ; Padding bytes
 DEF QR_PAD_BYTE_1 EQU $EC
@@ -82,7 +58,7 @@ AlphanumericTable:
 	db ":"        ; 44
 
 AlphanumericTableEnd:
-AlphanumericTableLength EQU AlphanumericTableEnd - AlphanumericTable
+DEF AlphanumericTableLength EQU AlphanumericTableEnd - AlphanumericTable
 
 ; Quick lookup for common characters
 DEF CHAR_0 EQU 0
@@ -312,3 +288,5 @@ ENDC ; QR_CONSTANTS_DATA_INCLUDED
 ;   ld b, QR_SIZE               ; Load matrix size
 ;
 ; ============================================================
+
+ENDC ; QR_CONSTANTS_INCLUDED

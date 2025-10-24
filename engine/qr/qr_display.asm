@@ -1,3 +1,5 @@
+SECTION "QR Display", ROMX
+
 ; QR Code Generator - Display & Tile Conversion
 ; ==============================================
 ;

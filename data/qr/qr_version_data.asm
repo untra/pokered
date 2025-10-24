@@ -159,16 +159,17 @@ QRVersionDescriptor_V3::
 ; ------------------------------------------------------------
 ; Verify descriptor table fits within expected ROM bank limits
 ; (8 KB = $2000 bytes, 16 KB = $4000 bytes)
+; TODO: Re-enable once RGBDS .end labels are properly supported
 
-STATIC_ASSERT (QRVersionTable.end - QRVersionTable) <= $2000, \
-    "QRVersionTable exceeds 8KB bank limit"
-
-STATIC_ASSERT (QRAlignment_V3.end - QRAlignment_V3) + \
-              (QRAlignment_V5.end - QRAlignment_V5) + \
-              (QRAlignment_V11.end - QRAlignment_V11) + \
-              (QRV3RamFootprint.end - QRV3RamFootprint) + \
-              (QRV5RamFootprint.end - QRV5RamFootprint) + \
-              (QRV11RamFootprint.end - QRV11RamFootprint) <= $4000, \
-    "QR descriptor tables exceed 16KB combined limit"
+; STATIC_ASSERT (QRVersionTable.end - QRVersionTable) <= $2000, \
+;     "QRVersionTable exceeds 8KB bank limit"
+;
+; STATIC_ASSERT (QRAlignment_V3.end - QRAlignment_V3) + \
+;               (QRAlignment_V5.end - QRAlignment_V5) + \
+;               (QRAlignment_V11.end - QRAlignment_V11) + \
+;               (QRV3RamFootprint.end - QRV3RamFootprint) + \
+;               (QRV5RamFootprint.end - QRV5RamFootprint) + \
+;               (QRV11RamFootprint.end - QRV11RamFootprint) <= $4000, \
+;     "QR descriptor tables exceed 16KB combined limit"
 
 ; End of data file

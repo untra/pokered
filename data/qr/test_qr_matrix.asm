@@ -5,7 +5,6 @@
 ; QR Code V3-L (29×29 modules)
 ; Packed to 106 bytes (1 bit per module, row-major)
 ;
-TestQRMatrix::
 	db $FE, $86, $B3, $FC, $14, $F9, $50, $6E, $B2, $9E, $BB, $75, $D0, $B5, $DB, $A6
 	db $85, $AE, $C1, $70, $69, $07, $FA, $AA, $AF, $E0, $06, $B0, $00, $CE, $2C, $19
 	db $7A, $44, $35, $8A, $F9, $98, $35, $F1, $E9, $94, $F5, $D9, $F9, $7A, $09, $5A

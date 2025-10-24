@@ -1,3 +1,5 @@
+SECTION "QR ECC Generator", ROMX
+
 ; QR Code Generator - Reed-Solomon Error Correction
 ; ===================================================
 ;

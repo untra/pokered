@@ -26,6 +26,56 @@ ALL_VERSIONS = [3, 5, 11]
 V3_ONLY = [3]  # Focus on V3 accuracy for now
 
 
+def bch_15_5_encode(data: int) -> int:
+    """
+    Generate 15-bit format string using BCH(15,5) error correction.
+
+    Implements the QR code format information encoding as specified in ISO/IEC 18004.
+    Takes 5 bits of data (2-bit EC level + 3-bit mask pattern) and generates
+    10 bits of BCH error correction code, then XORs the result with a fixed mask.
+
+    Args:
+        data: 5-bit input (bits 4-0: EC level in bits 4-3, mask pattern in bits 2-0)
+              For EC Level L: data = 0b01000 | mask_pattern
+
+    Returns:
+        15-bit format string ready to write to QR code
+
+    Algorithm:
+        1. Shift data left by 10 bits to make room for ECC
+        2. Perform polynomial division by generator polynomial
+        3. Remainder becomes 10 ECC bits
+        4. Combine: (data << 10) | ecc_bits
+        5. XOR with mask pattern 0x5412
+
+    Example:
+        >>> bch_15_5_encode(0b01000)  # EC Level L, Mask 0
+        30756  # 0b111100000010100
+    """
+    # Generator polynomial: x^10 + x^8 + x^5 + x^4 + x^2 + x + 1
+    # Binary: 10100110111 = 0x537
+    GENERATOR = 0b10100110111
+
+    # XOR mask pattern (applied after BCH encoding)
+    XOR_MASK = 0b101010000010010  # 0x5412
+
+    # Shift data left by 10 bits to make room for ECC
+    format_bits = data << 10
+
+    # Polynomial division to calculate ECC remainder
+    # We need to process each of the 5 data bits (now in positions 14-10)
+    for i in range(4, -1, -1):  # Process bits 14, 13, 12, 11, 10
+        if format_bits & (1 << (i + 10)):
+            format_bits ^= GENERATOR << i
+
+    # Now format_bits contains the 10-bit ECC remainder
+    # Combine original data with ECC: (data << 10) | ecc
+    result = (data << 10) | format_bits
+
+    # XOR with mask pattern
+    return result ^ XOR_MASK
+
+
 class QRMatrixGenerator:
     """
     QR Code matrix generator for the descriptor-driven default version (V3-L).
@@ -486,49 +536,86 @@ class QRMatrixGenerator:
 
     def _write_format_info(self, mask_idx: int):
         """
-        Write 15-bit format information
+        Write 15-bit format information to both locations in the QR code.
 
-        Format: [EC level (2 bits)] [Mask pattern (3 bits)] [Error correction (10 bits)]
-        For Level L with mask, this is specific to QR spec
+        Format information contains:
+        - 2 bits: Error correction level (01 = L, 00 = M, 11 = Q, 10 = H)
+        - 3 bits: Mask pattern (0-7)
+        - 10 bits: BCH error correction
+        Then XORed with 0x5412
+
+        The 15 bits are written twice:
+        1. Around top-left finder pattern
+        2. Split between top-right and bottom-left
+
+        Args:
+            mask_idx: Mask pattern index (0-7)
         """
         # Error correction level L = 01
-        # Mask pattern = mask_idx (3 bits)
+        # Combine: (EC level << 3) | mask pattern
         format_data = (0b01 << 3) | mask_idx  # 5 bits
 
-        # Generate error correction bits (BCH code)
-        format_bits = self._generate_format_bits(format_data)
+        # Generate BCH-encoded format string
+        format_bits = bch_15_5_encode(format_data)
 
-        # Write format bits around top-left finder
-        # (This is a simplified placement - full implementation follows QR spec exactly)
-        self._write_format_bits_top_left(format_bits)
-        self._write_format_bits_split(format_bits)
+        # Write both copies of format information
+        self._write_format_bits(format_bits)
 
-    def _generate_format_bits(self, data: int) -> int:
-        """Generate 15-bit format string with BCH error correction"""
-        # This is simplified - full implementation uses BCH(15,5) code
-        # For now, use a lookup table or simplified version
-        # Format: data (5 bits) + ECC (10 bits) = 15 bits
+        # Always set dark module at (8, 4*version + 9)
+        # For V3: (8, 13)
+        dark_module_col = 4 * self.meta.version_id + 9
+        self.matrix[8][dark_module_col] = self.MODULE_DARK
 
-        # Simplified: just shift and add dummy ECC
-        # Real implementation would calculate BCH error correction
-        return (data << 10) | 0x00  # Placeholder
+    def _write_format_bits(self, format_bits: int):
+        """
+        Write format bits to both locations (around top-left and split top-right/bottom-left).
 
-    def _write_format_bits_top_left(self, format_bits: int):
-        """Write format bits around top-left finder"""
-        # Simplified - write along row 8 and column 8
-        for i in range(8):
+        Bit positions for 29×29 (V3):
+
+        First copy (around top-left finder):
+        - Bits 0-5: (8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5)
+        - Bit 6: (8, 7) - skips column 6 (timing pattern)
+        - Bit 7: (8, 8)
+        - Bit 8: (7, 8)
+        - Bits 9-14: (5, 8), (4, 8), (3, 8), (2, 8), (1, 8), (0, 8)
+
+        Second copy (split between top-right and bottom-left):
+        - Bits 0-7: (28, 8), (27, 8), (26, 8), (25, 8), (24, 8), (23, 8), (22, 8), (21, 8)
+        - Bits 8-14: (8, 21), (8, 22), (8, 23), (8, 24), (8, 25), (8, 26), (8, 27), (8, 28)
+
+        Args:
+            format_bits: 15-bit format string (BCH encoded + XOR masked)
+        """
+        # First copy (around top-left)
+        for i in range(15):
             bit = (format_bits >> i) & 1
+
             if i < 6:
+                # Bits 0-5: row 8, columns 0-5
                 self.matrix[8][i] = bit
             elif i == 6:
+                # Bit 6: (8, 7) - skips timing column 6
                 self.matrix[8][7] = bit
-            else:
+            elif i == 7:
+                # Bit 7: (8, 8)
                 self.matrix[8][8] = bit
+            elif i == 8:
+                # Bit 8: (7, 8)
+                self.matrix[7][8] = bit
+            else:
+                # Bits 9-14: column 8, rows 5 down to 0
+                self.matrix[14 - i][8] = bit
 
-    def _write_format_bits_split(self, format_bits: int):
-        """Write format bits in split locations (top-right, bottom-left)"""
-        # Simplified implementation
-        pass
+        # Second copy (split top-right and bottom-left)
+        for i in range(15):
+            bit = (format_bits >> i) & 1
+
+            if i < 8:
+                # Bits 0-7: bottom-left, column 8, rows 28 down to 21
+                self.matrix[self.size - 1 - i][8] = bit
+            else:
+                # Bits 8-14: top-right, row 8, columns 21-28
+                self.matrix[8][self.size - 15 + i] = bit
 
 
 # Test cases
@@ -700,6 +787,175 @@ def test_penalty_calculation():
 
     # Checkerboard should have lower penalty than solid
     assert penalty_check < penalty_dark
+
+
+def test_bch_encoding():
+    """
+    Test BCH(15,5) encoder produces correct format strings.
+
+    These test vectors are from the QR Code specification (ISO/IEC 18004).
+    Each test case verifies: (EC level || mask pattern) → format string
+    """
+    # Known test vectors from QR spec
+    # Format: (5-bit input, 15-bit expected output after BCH + XOR)
+    test_cases = [
+        # EC Level L (01) with each mask pattern (0-7)
+        (0b01000, 0b111011111000100),  # EC L, Mask 0
+        (0b01001, 0b111001011110011),  # EC L, Mask 1
+        (0b01010, 0b111110110101010),  # EC L, Mask 2
+        (0b01011, 0b111100010011101),  # EC L, Mask 3
+        (0b01100, 0b110011000101111),  # EC L, Mask 4
+        (0b01101, 0b110001100011000),  # EC L, Mask 5
+        (0b01110, 0b110110001000001),  # EC L, Mask 6
+        (0b01111, 0b110100101110110),  # EC L, Mask 7
+    ]
+
+    for data, expected in test_cases:
+        result = bch_15_5_encode(data)
+        assert result == expected, (
+            f"BCH encoding failed for input {bin(data)}:\n"
+            f"  Expected: {bin(expected)} ({expected})\n"
+            f"  Got:      {bin(result)} ({result})"
+        )
+
+    print("\n✓ All 8 BCH encoding test vectors passed")
+
+
+def test_format_bit_positions():
+    """Test format bits are written to correct positions in both copies"""
+    gen = QRMatrixGenerator()
+    gen.matrix = [[gen.MODULE_LIGHT for _ in range(gen.size)] for _ in range(gen.size)]
+    gen._place_finder_patterns()  # Need finders for visual context
+
+    # Write format info with mask 0
+    gen._write_format_info(mask_idx=0)
+
+    # Verify dark module at (8, 4*version + 9) = (8, 21) for V3
+    dark_col = 4 * gen.meta.version_id + 9  # 4*3 + 9 = 21
+    assert gen.matrix[8][dark_col] == gen.MODULE_DARK, f"Dark module not set at (8, {dark_col})"
+
+    # Get expected format bits for EC Level L + Mask 0
+    format_bits = bch_15_5_encode(0b01000)  # 0b111011111000100
+
+    # Verify first copy (around top-left)
+    for i in range(15):
+        bit = (format_bits >> i) & 1
+
+        if i < 6:
+            # Bits 0-5: (8, 0) through (8, 5)
+            assert gen.matrix[8][i] == bit, f"First copy bit {i} mismatch at (8, {i})"
+        elif i == 6:
+            # Bit 6: (8, 7) - skips timing column 6
+            assert gen.matrix[8][7] == bit, f"First copy bit 6 mismatch at (8, 7)"
+        elif i == 7:
+            # Bit 7: (8, 8)
+            assert gen.matrix[8][8] == bit, f"First copy bit 7 mismatch at (8, 8)"
+        elif i == 8:
+            # Bit 8: (7, 8)
+            assert gen.matrix[7][8] == bit, f"First copy bit 8 mismatch at (7, 8)"
+        else:
+            # Bits 9-14: (5, 8) down to (0, 8)
+            row = 14 - i
+            assert gen.matrix[row][8] == bit, f"First copy bit {i} mismatch at ({row}, 8)"
+
+    # Verify second copy (split)
+    for i in range(15):
+        bit = (format_bits >> i) & 1
+
+        if i < 8:
+            # Bits 0-7: bottom-left, (28, 8) down to (21, 8)
+            row = gen.size - 1 - i
+            assert gen.matrix[row][8] == bit, f"Second copy bit {i} mismatch at ({row}, 8)"
+        else:
+            # Bits 8-14: top-right, (8, 21) through (8, 28)
+            col = gen.size - 15 + i
+            assert gen.matrix[8][col] == bit, f"Second copy bit {i} mismatch at (8, {col})"
+
+    print("\n✓ Format bit positions verified for both copies")
+
+
+def test_format_info_all_masks():
+    """Test format information with all 8 mask patterns"""
+    gen = QRMatrixGenerator()
+
+    for mask_idx in range(8):
+        # Reset matrix
+        gen.matrix = [[gen.MODULE_LIGHT for _ in range(gen.size)] for _ in range(gen.size)]
+        gen._place_finder_patterns()
+
+        # Write format info
+        gen._write_format_info(mask_idx)
+
+        # Verify dark module is always set at (8, 4*version + 9) = (8, 21) for V3
+        dark_col = 4 * gen.meta.version_id + 9
+        assert gen.matrix[8][dark_col] == gen.MODULE_DARK, f"Dark module missing for mask {mask_idx}"
+
+        # Get expected format bits
+        format_data = (0b01 << 3) | mask_idx
+        format_bits = bch_15_5_encode(format_data)
+
+        # Verify first bit of first copy matches
+        first_bit = format_bits & 1
+        assert gen.matrix[8][0] == first_bit, f"Format bit 0 mismatch for mask {mask_idx}"
+
+        # Verify first bit of second copy matches
+        assert gen.matrix[28][8] == first_bit, f"Second copy bit 0 mismatch for mask {mask_idx}"
+
+    print("\n✓ Format information verified for all 8 mask patterns")
+
+
+def test_format_info_integration():
+    """
+    Integration test: Generate complete QR code and verify format info is preserved.
+
+    This test ensures format information survives the full generation pipeline:
+    - Fixed patterns
+    - Data placement
+    - Masking
+    - Format info writing
+    """
+    from tests.qr.test_alphanumeric import AlphanumericEncoder
+    from tests.qr.test_ecc import QRReedSolomon
+
+    encoder = AlphanumericEncoder()
+    rs = QRReedSolomon()
+    gen = QRMatrixGenerator()
+
+    # Generate QR code for simple URL
+    url = "HTTP://GBQR.US/"
+    data = encoder.encode(url)
+    ecc = rs.generate_ecc(data)
+    codewords = data + ecc
+
+    matrix = gen.generate(codewords)
+
+    # Matrix should be complete
+    assert len(matrix) == 29
+    assert len(matrix[0]) == 29
+
+    # Dark module should be set at (8, 21) for V3
+    dark_col = 4 * gen.meta.version_id + 9  # 4*3 + 9 = 21
+    assert matrix[8][dark_col] == gen.MODULE_DARK
+
+    # Format bits should be readable (both copies should match)
+    # Read first copy bits 0-2
+    bit0_copy1 = matrix[8][0]
+    bit1_copy1 = matrix[8][1]
+    bit2_copy1 = matrix[8][2]
+
+    # Read second copy bits 0-2
+    bit0_copy2 = matrix[28][8]
+    bit1_copy2 = matrix[27][8]
+    bit2_copy2 = matrix[26][8]
+
+    # Both copies should match
+    assert bit0_copy1 == bit0_copy2, "Format bit 0 mismatch between copies"
+    assert bit1_copy1 == bit1_copy2, "Format bit 1 mismatch between copies"
+    assert bit2_copy1 == bit2_copy2, "Format bit 2 mismatch between copies"
+
+    print(f"\n✓ Format information integrated correctly in complete QR code")
+    print(f"  Generated for: {url}")
+    print(f"  Matrix size: {len(matrix)}×{len(matrix[0])}")
 
 
 if __name__ == "__main__":

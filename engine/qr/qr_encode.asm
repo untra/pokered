@@ -1,3 +1,5 @@
+SECTION "QR Encoder", ROMX
+
 ; QR Code Generator - Alphanumeric Encoder
 ; ==========================================
 ;
@@ -364,17 +366,6 @@ WriteBits::
 
 ; Mode indicator for alphanumeric
 QR_MODE_ALPHANUMERIC EQU %0010  ; 4 bits
-
-; Character count bit length for Version 3
-QR_CHARCOUNT_BITS EQU 9  ; 9 bits for V3
-
-; Padding bytes
-QR_PAD_BYTE_1 EQU $EC
-QR_PAD_BYTE_2 EQU $11
-
-; Data capacity for Version 3
-QR_DATA_CAPACITY EQU 44  ; bytes
-
 
 ; ============================================================
 ; DATA TABLES
