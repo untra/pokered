@@ -52,7 +52,7 @@ EncodeAlphanumeric::
 	; Compare with max_chars+1 (in bc)
 	inc c              ; c = max_chars + 1
 	cp c               ; Compare char_count with max_chars+1
-	jr nc, .error      ; If char_count >= max_chars+1, error
+	jp nc, .error      ; If char_count >= max_chars+1, error
 
 	; Save character count
 	ld [wQRCharCount], a
@@ -95,7 +95,7 @@ EncodeAlphanumeric::
 	ld a, [hli]
 	push hl
 	call LookupAlphanumeric
-	jr nc, .error      ; Invalid character
+	jp nc, .error      ; Invalid character
 	push af            ; Save value1
 
 	; Get second character
@@ -104,7 +104,7 @@ EncodeAlphanumeric::
 	ld a, [hli]
 	call LookupAlphanumeric
 	pop hl
-	jr nc, .error      ; Invalid character
+	jp nc, .error      ; Invalid character
 
 	; Calculate value1 * 45 + value2
 	ld c, a            ; Save value2 in c

@@ -107,10 +107,12 @@ Init::
 
 	; QR Code Startup Test - Phase 4.5
 	; Displays test QR code and validates ECC implementation
-	ld a, BANK(DisplayStartupQRTest)
-	call BankswitchHome
-	call DisplayStartupQRTest
-	call BankswitchBack
+	; NOTE: Commented out for main ROM build - only available in test ROMs
+	; Uncomment for debug builds or use test ROM: qr_test_v3.gbc
+	; ld a, BANK(DisplayStartupQRTest)
+	; call BankswitchHome
+	; call DisplayStartupQRTest
+	; call BankswitchBack
 
 	jp PrepareTitleScreen
 
