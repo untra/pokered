@@ -121,6 +121,14 @@ DisplayStartupQRTest::
 	ldh a, [rLCDC]
 	ld [$c434], a  ; Save current LCDC state
 
+	; Clear screen to white BEFORE converting tiles
+	; This ensures we start with a clean slate
+	call QRClearScreenToWhite
+
+	; INSTRUMENTATION: Verify LCD is off after clear (QRClearScreenToWhite leaves LCD on)
+	ldh a, [rLCDC]
+	ld [$c435], a  ; Should have LCD on
+
 	; Turn off LCD for safe VRAM access during tile upload
 	; SKIP VBlank wait if LCD is already off (would hang forever!)
 	ldh a, [rLCDC]
@@ -262,7 +270,56 @@ QRDelayFrame::
 	ret
 
 
-; Helper: Clear screen
+; Helper: Clear screen to all white
+; This clears all VRAM tiles to white, then clears the tilemap
+QRClearScreenToWhite::
+	; Turn off LCD to safely clear VRAM
+	call QRWaitForVBlank
+	ldh a, [rLCDC]
+	and LCDCF_ON
+	jr z, .lcd_already_off
+
+	; Wait for VBlank before turning off LCD
+	ldh a, [rLY]
+	cp 144
+	jr c, QRClearScreenToWhite
+
+	; Turn LCD off
+	xor a
+	ldh [rLCDC], a
+.lcd_already_off:
+
+	; Clear all tiles in $8000-$8FFF (256 tiles × 16 bytes = 4096 bytes)
+	ld hl, $8000  ; VRAM tile data start
+	ld bc, 256 * 16  ; 256 tiles
+	xor a
+.fill_vram:
+	ld [hli], a
+	dec bc
+	ld a, b
+	or c
+	ld a, 0  ; Restore a to 0 for next iteration
+	jr nz, .fill_vram
+
+	; Clear tilemap to all tile 0
+	ld hl, $9800  ; vBGMap0
+	ld bc, 32 * 32
+	xor a
+.clear_tilemap:
+	ld [hli], a
+	dec bc
+	ld a, b
+	or c
+	ld a, 0  ; Restore a to 0 for next iteration
+	jr nz, .clear_tilemap
+
+	; Turn LCD back on with same settings
+	ld a, LCDCF_ON | LCDCF_BG8000 | LCDCF_BG9800 | LCDCF_BGON
+	ldh [rLCDC], a
+	ret
+
+
+; Helper: Clear screen (original function, kept for compatibility)
 QRClearScreen::
 	call QRWaitForVBlank
 	ld hl, vBGMap0

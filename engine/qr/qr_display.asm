@@ -230,7 +230,9 @@ QRWriteStagingTileToVRAM::
 	swap a                      ; multiply by 16 for indices 0-15
 	and $F0
 
-	ld hl, vChars2
+	; Use vChars0 ($8000) when LCDCF_BG8000 is set (standard mode)
+	; The tilemap references tiles 0-15, which map to $8000-$80F0
+	ld hl, vChars0
 	ld e, a
 	ld d, 0
 	add hl, de
@@ -277,6 +279,7 @@ QRBuildTileFromMatrix::
 
 	; Get bit mask for current column from lookup table
 	; Column 0 = bit 7 (0x80), Column 1 = bit 6 (0x40), ..., Column 7 = bit 0 (0x01)
+	push hl                      ; save tile buffer pointer
 	ld a, c                      ; a = column number (0-7)
 	ld hl, QRDisplayBitMaskTable
 	add a, l
@@ -285,6 +288,7 @@ QRBuildTileFromMatrix::
 	adc a, h
 	ld h, a
 	ld a, [hl]                   ; a = bit mask from table
+	pop hl                       ; restore tile buffer pointer
 	push af                      ; save mask
 
 	; Look up module value for current pixel

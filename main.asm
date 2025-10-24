@@ -358,7 +358,20 @@ INCLUDE "engine/items/tm_prices.asm"
 
 SECTION "QR Code Bank", ROMX
 
+; QR Version Descriptors (must be in same bank as accessor code for Option B)
+INCLUDE "data/qr/qr_version_data.asm"
+
+; QR Engine Modules (each declares its own SECTION internally)
+; These will be linked into separate ROMX sections but accessible via farcall
+INCLUDE "engine/qr/qr_version.asm"
+INCLUDE "engine/qr/qr_url.asm"
+INCLUDE "engine/qr/qr_encode.asm"
+INCLUDE "engine/qr/qr_matrix.asm"
+INCLUDE "engine/qr/qr_display.asm"
+INCLUDE "engine/qr/qr_main.asm"
+
+; Test fixtures (data only, no code duplication)
 INCLUDE "data/qr/test_fixtures.asm"
-INCLUDE "engine/qr/qr_ecc.asm"
-INCLUDE "engine/qr/qr_ecc_test.asm"
-INCLUDE "engine/qr/qr_startup_test.asm"
+
+; Note: qr_ecc.asm, qr_ecc_test.asm, and qr_startup_test.asm are only for test ROMs
+; They duplicate symbols and should not be included in main.asm

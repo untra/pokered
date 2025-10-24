@@ -65,6 +65,13 @@ sys.path.insert(0, str(project_root))
 from tools.qr_version_metadata import QR_VERSION_METADATA, DEFAULT_VERSION_ID, get_version
 from tools.qr_dev_loop import load_symbol_addresses
 
+# Import screenshot analyzer functions
+try:
+    from tools.qr_screenshot_analyzer import analyze_screenshot
+    SCREENSHOT_ANALYZER_AVAILABLE = True
+except ImportError:
+    SCREENSHOT_ANALYZER_AVAILABLE = False
+
 # Try to import optional dependencies
 try:
     from pyboy import PyBoy
@@ -232,7 +239,8 @@ def validate_tile_rendering(vram_data: dict, matrix_bytes: list[int]) -> dict:
     }
 
     # Check first 4 tiles (top row) for now
-    vram_base = vram_data.get("vChars0_$9000", [])
+    # With LCDCF_BG8000 set, tiles 0-15 are at $8000-$80F0
+    vram_base = vram_data.get("vChars0_$8000", [])
     if len(vram_base) < 16 * 4:
         results["passed"] = False
         results["error"] = "Insufficient VRAM data"
@@ -460,16 +468,55 @@ def debug_rom_with_pyboy(
             "vBGMap0_row6": grab_block(0x9800 + (6 * 32) + 8, 32),
         }
 
+        screenshot_analysis = None
+        screenshot_path = None
         if screenshot_dir:
             screenshot_dir.mkdir(parents=True, exist_ok=True)
             screenshot_path = screenshot_dir / f"qr_v{version_id}_final.png"
             try:
-                screen_image = getattr(pyboy, "screen_image", None)
-                if callable(screen_image):
-                    screen_image().save(screenshot_path)
+                # PyBoy v2 API: pyboy.screen.image (not pyboy.screen_image())
+                screenshot_saved = False
+                if hasattr(pyboy, 'screen') and hasattr(pyboy.screen, 'image'):
+                    pyboy.screen.image.save(screenshot_path)
                     print_success(f"Screenshot saved: {screenshot_path}")
+                    screenshot_saved = True
+                elif hasattr(pyboy, 'screen_image'):
+                    # Fallback for older PyBoy versions
+                    screen_image = getattr(pyboy, "screen_image", None)
+                    if callable(screen_image):
+                        screen_image().save(screenshot_path)
+                        print_success(f"Screenshot saved: {screenshot_path}")
+                        screenshot_saved = True
+                else:
+                    print_warning("PyBoy screenshot API not available")
+                    screenshot_path = None
+
+                # Analyze screenshot if analyzer available and screenshot was saved
+                if screenshot_saved and SCREENSHOT_ANALYZER_AVAILABLE and screenshot_path:
+                    screenshot_analysis = analyze_screenshot(screenshot_path)
+                    if "error" not in screenshot_analysis:
+                        score = screenshot_analysis.get("score", 0)
+                        if score >= 95:
+                            print_success(f"Screenshot analysis: {score:.1f}% - Excellent")
+                        elif score >= 70:
+                            print_warning(f"Screenshot analysis: {score:.1f}% - Needs improvement")
+                        else:
+                            print_error(f"Screenshot analysis: {score:.1f}% - Major issues")
+
+                        # Report specific issues
+                        checks = screenshot_analysis.get("checks", {})
+                        if checks.get("stripe_pattern", {}).get("has_horizontal_stripes"):
+                            print_warning("  Horizontal stripes detected (2bpp encoding issue)")
+                        if checks.get("stripe_pattern", {}).get("has_vertical_stripes"):
+                            print_warning("  Vertical stripes detected (2bpp encoding issue)")
+                        if not checks.get("color_palette", {}).get("is_binary"):
+                            color_count = checks.get("color_palette", {}).get("unique_color_count", 0)
+                            print_warning(f"  Not binary: {color_count} colors (expected 2)")
+                        if not checks.get("background", {}).get("is_white"):
+                            white_pct = checks.get("background", {}).get("white_percentage", 0)
+                            print_warning(f"  Background not white: {white_pct:.1f}%")
             except Exception as exc:
-                print_warning(f"Failed to save screenshot: {exc}")
+                print_warning(f"Failed to save/analyze screenshot: {exc}")
 
         pyboy.stop()
 
@@ -531,6 +578,13 @@ def debug_rom_with_pyboy(
             status = "rendering_mismatch"
         elif not center_validation.get("centered"):
             status = "not_centered"
+        elif screenshot_analysis and not screenshot_analysis.get("passed", True):
+            # Screenshot analysis failed (stripes, wrong colors, etc.)
+            score = screenshot_analysis.get("score", 0)
+            if score < 70:
+                status = "screenshot_major_issues"
+            else:
+                status = "screenshot_minor_issues"
 
         print_success(f"Captured debug snapshot for V{version_id}")
         if not matrix_nonzero:
@@ -572,6 +626,8 @@ def debug_rom_with_pyboy(
             "comparison": comparison,
             "rendering_validation": rendering_validation,
             "center_validation": center_validation,
+            "screenshot_analysis": screenshot_analysis,
+            "screenshot_path": str(screenshot_path) if screenshot_path else None,
             "snapshot_paths": output_paths,
         }
 
@@ -601,6 +657,10 @@ def generate_report(results: list[dict]):
             print(f"{Colors.WARNING}⚠️  Version {version}: MATRIX ALL ZEROS{Colors.ENDC}")
         elif status == "not_centered":
             print(f"{Colors.WARNING}⚠️  Version {version}: NOT CENTERED{Colors.ENDC}")
+        elif status == "screenshot_major_issues":
+            print(f"{Colors.FAIL}❌ Version {version}: SCREENSHOT MAJOR ISSUES{Colors.ENDC}")
+        elif status == "screenshot_minor_issues":
+            print(f"{Colors.WARNING}⚠️  Version {version}: SCREENSHOT MINOR ISSUES{Colors.ENDC}")
         elif status == "skipped":
             print(f"{Colors.WARNING}⏭️  Version {version}: SKIPPED ({result.get('reason')}){Colors.ENDC}")
         else:
@@ -634,6 +694,32 @@ def generate_report(results: list[dict]):
                 print(f"   Screen position: {Colors.OKGREEN}✓{Colors.ENDC} {cv.get('message')}")
             else:
                 print(f"   Screen position: {Colors.FAIL}✗{Colors.ENDC} {cv.get('message')}")
+
+        if result.get("screenshot_analysis"):
+            sa = result["screenshot_analysis"]
+            if "error" not in sa:
+                score = sa.get("score", 0)
+                if score >= 95:
+                    print(f"   Screenshot: {Colors.OKGREEN}✓{Colors.ENDC} {score:.1f}% - Excellent")
+                elif score >= 70:
+                    print(f"   Screenshot: {Colors.WARNING}⚠{Colors.ENDC} {score:.1f}% - Needs improvement")
+                else:
+                    print(f"   Screenshot: {Colors.FAIL}✗{Colors.ENDC} {score:.1f}% - Major issues")
+
+                # Show specific issues
+                checks = sa.get("checks", {})
+                if checks.get("stripe_pattern", {}).get("has_horizontal_stripes") or \
+                   checks.get("stripe_pattern", {}).get("has_vertical_stripes"):
+                    print(f"      - Stripes detected")
+                if not checks.get("color_palette", {}).get("is_binary"):
+                    color_count = checks.get("color_palette", {}).get("unique_color_count", 0)
+                    print(f"      - Not binary: {color_count} colors")
+                if not checks.get("background", {}).get("is_white"):
+                    white_pct = checks.get("background", {}).get("white_percentage", 0)
+                    print(f"      - Background not white: {white_pct:.1f}%")
+
+        if result.get("screenshot_path"):
+            print(f"   📸 Screenshot: {result['screenshot_path']}")
 
         print()  # Blank line between versions
 
