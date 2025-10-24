@@ -76,11 +76,12 @@ class TestVisualQRDisplay:
         pyboy.stop()
 
     def test_tilemap_setup(self, emulator):
-        """Verify tilemap has tiles 0-15 in the correct 4x4 grid."""
+        """Verify tilemap has tiles 1-16 in the correct 4x4 grid."""
         print("\n=== Tilemap Setup Test ===")
 
         # QR code should be centered at row 6, col 8
-        expected_tiles = list(range(16))
+        # UPDATED: Tiles are now 1-16 (tile 0 is white background)
+        expected_tiles = list(range(1, 17))
         actual_tiles = []
 
         for row in range(6, 10):
@@ -122,13 +123,13 @@ class TestVisualQRDisplay:
         assert non_zero_count >= 12, f"Only {non_zero_count}/16 tiles have data (expected most tiles to be non-zero)"
 
     def test_finder_pattern_detection(self, emulator):
-        """Verify finder pattern is present in tile 0 (top-left corner)."""
+        """Verify finder pattern is present in tile 1 (top-left corner)."""
         print("\n=== Finder Pattern Detection ===")
 
-        # Read tile 0 data
+        # Read tile 1 data (UPDATED: tile 0 is now white background)
         tile_data = []
         for i in range(16):
-            tile_data.append(emulator.memory[0x8000 + i])
+            tile_data.append(emulator.memory[0x8010 + i])
 
         # Decode 2bpp to get pixel pattern
         # Finder pattern should have black border (all 1s in top rows)
@@ -138,7 +139,7 @@ class TestVisualQRDisplay:
         # In 2bpp: both planes set = color 3 (black with palette %11100100)
         # With quiet zone, first pixel might be white
 
-        print("Tile 0 pixel pattern (█=dark, ·=light):")
+        print("Tile 1 pixel pattern (█=dark, ·=light):")
         finder_detected = False
 
         for row_idx in range(8):
@@ -233,7 +234,8 @@ class TestVisualQRDisplay:
             tile_col = tile_idx % 4
 
             # Read tile data from VRAM
-            tile_addr = 0x8000 + (tile_idx * 16)
+            # UPDATED: Tiles are now 1-16 (tile 0 is white background)
+            tile_addr = 0x8010 + (tile_idx * 16)  # Start at tile 1
             tile_data = [emulator.memory[tile_addr + i] for i in range(16)]
 
             # Decode 2bpp to pixels
@@ -370,9 +372,10 @@ class TestVisualQRDisplay:
         expected_tiles = self._matrix_to_tiles_reference(expected_matrix)
 
         # Read actual tiles from VRAM
+        # UPDATED: Tiles are now 1-16 (tile 0 is white background)
         actual_tiles = []
         for tile_idx in range(16):
-            tile_addr = 0x8000 + (tile_idx * 16)
+            tile_addr = 0x8010 + (tile_idx * 16)  # Start at tile 1
             tile_bytes = [emulator.memory[tile_addr + i] for i in range(16)]
             actual_tiles.append(tile_bytes)
 
@@ -913,13 +916,15 @@ class TestVisualQRDisplay:
         last_write_h = emulator.memory[0xc41C]
         last_write_l = emulator.memory[0xc41D]
 
-        print(f"First VRAM write: ${first_write_h:02X}{first_write_l:02X} (expect $8000)")
-        print(f"Last VRAM write:  ${last_write_h:02X}{last_write_l:02X} (expect $8100)")
+        print(f"First VRAM write: ${first_write_h:02X}{first_write_l:02X} (expect $8010)")
+        print(f"Last VRAM write:  ${last_write_h:02X}{last_write_l:02X} (expect $8110)")
 
-        assert first_write_h == 0x80 and first_write_l == 0x00, \
-            "First VRAM write address incorrect"
-        assert last_write_h == 0x81 and last_write_l == 0x00, \
-            "Last VRAM write address incorrect (should be $8100 after writing 16 tiles)"
+        # UPDATED: First write is now to tile 1 at 0x8010 (tile 0 is white background)
+        assert first_write_h == 0x80 and first_write_l == 0x10, \
+            "First VRAM write address incorrect (expected $8010 for tile 1)"
+        # After writing tile 16 (at 0x8100), HL advances to 0x8110
+        assert last_write_h == 0x81 and last_write_l == 0x10, \
+            "Last VRAM write address incorrect (should be $8110 after writing tiles 1-16)"
 
 
 if __name__ == "__main__":

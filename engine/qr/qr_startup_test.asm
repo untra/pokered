@@ -156,19 +156,23 @@ DisplayStartupQRTest::
 	ld a, 0
 	jr nz, .clear_vram
 
-	; TEMPORARY TEST: Write known pattern directly to VRAM
-	ld hl, $8000
-	ld a, $FF
+	; CRITICAL FIX: Create white tile at index 0 for background
+	; This prevents QR pattern from tiling across the screen
+	; Tile 0 will be solid white (both bitplanes = $00)
+	; QR tiles will be written to indices 1-16 instead
+	; Note: Tile already cleared to $00 above, which is white in both planes
+
+	; Clear tilemap to tile index 0 (white background)
+	ld hl, $9800  ; vBGMap0
+	ld bc, 32 * 32
+	xor a
+.clear_tilemap:
 	ld [hli], a
-	ld a, $00
-	ld [hli], a
-	ld a, $AA
-	ld [hli], a
-	ld a, $55
-	ld [hli], a
-	; Save what we wrote for verification
-	ld a, $FF
-	ld [$c430], a
+	dec bc
+	ld a, b
+	or c
+	ld a, 0
+	jr nz, .clear_tilemap
 
 	; INSTRUMENTATION: Zero out QRLookup capture flags before tile conversion
 	xor a
@@ -236,8 +240,11 @@ DisplayStartupQRTest::
 	dec b
 	jr nz, .wait_loop
 
-	; Clear screen before continuing
-	call QRClearScreen
+	; DISABLED: Don't clear screen - keep QR visible for screenshots/observation
+	; The old QRClearScreen function wrote 1024 bytes during VBlank (impossible - needs
+	; ~6000 cycles but VBlank is only ~1140 cycles), causing VRAM corruption and crashes.
+	; For the test ROM, we want the QR to stay on screen anyway.
+	; call QRClearScreen
 
 	; INSTRUMENTATION: Mark completion
 	push af
@@ -396,6 +403,8 @@ ConvertToTiles::
 	push af
 	ld a, $BB
 	ld [$c409], a
+	xor a
+	ld [$c458], a  ; Clear tile counter
 	pop af
 
 	ld d, 0                          ; tile row (0-3)
@@ -417,6 +426,13 @@ ConvertToTiles::
 	push de
 	call QRWriteStagingTileToVRAM    ; copy tile into vChars2
 	pop de
+
+	; INSTRUMENTATION: Increment tile counter
+	push af
+	ld a, [$c458]
+	inc a
+	ld [$c458], a
+	pop af
 
 	inc e
 	jr .col_loop
@@ -442,7 +458,7 @@ DisplayQRCode::
 
 	ld hl, vBGMap0 + (6 * 32) + 8    ; Row 6, column 8
 	ld b, 4                          ; 4 tile rows
-	ld d, 0                          ; current tile index
+	ld d, 1                          ; current tile index (FIXED: start at 1, not 0)
 .tilemap_row_loop:
 	push bc
 	push hl
@@ -480,22 +496,27 @@ QRWriteStagingTileToVRAM::
 	pop af
 .proceed:
 
-	; Compute tile index = row * 4 + col
+	; Compute tile index = row * 4 + col + 1
+	; CRITICAL FIX: +1 offset so QR tiles occupy indices 1-16, leaving 0 for white background
 	ld a, d
 	add a, a
 	add a, a
 	add a, e
+	inc a  ; Add 1 to skip tile 0 (white background tile)
 
 	; Convert tile index to byte offset (tile * 16)
-	swap a
-	and $F0
+	; CRITICAL FIX: Can't use swap trick for indices > 15!
+	; Must use proper 16-bit multiplication: offset = index * 16
+	ld l, a
+	ld h, 0       ; HL = tile index (1-16)
+	add hl, hl    ; HL = index * 2
+	add hl, hl    ; HL = index * 4
+	add hl, hl    ; HL = index * 8
+	add hl, hl    ; HL = index * 16 (byte offset)
 
-	; With LCDCF_BG8000 set: tile data is at $8000-$8FFF (unsigned addressing)
-	; Tiles 0-255 map to $8000 + (index * 16)
-	ld hl, $8000  ; Tile data base address
-	ld c, a
-	ld b, 0
-	add hl, bc
+	; Add base address $8000
+	ld bc, $8000
+	add hl, bc    ; HL = $8000 + (index * 16)
 
 	; INSTRUMENTATION: Save first write address
 	push af
@@ -507,6 +528,24 @@ QRWriteStagingTileToVRAM::
 	ld a, l
 	ld [$c41B], a  ; Save L
 .skip_first_write_save:
+	pop af
+
+	; INSTRUMENTATION: Save address for tile (3,3) specifically
+	push af
+	push bc
+	ld a, d
+	cp 3
+	jr nz, .not_tile_3_3
+	ld a, e
+	cp 3
+	jr nz, .not_tile_3_3
+	; This is tile (3,3) - save its address
+	ld a, h
+	ld [$c456], a  ; Save H for tile (3,3)
+	ld a, l
+	ld [$c457], a  ; Save L for tile (3,3)
+.not_tile_3_3:
+	pop bc
 	pop af
 
 	; Copy 16 bytes from staging buffer to VRAM

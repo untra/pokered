@@ -7,11 +7,13 @@
 DEF rLCDC EQU $FF40
 DEF rBGP EQU $FF47
 DEF rLY EQU $FF44
+DEF rSCX EQU $FF43
+DEF rSCY EQU $FF42
 DEF rIE EQU $FFFF
 DEF IEF_VBLANK EQU %00000001
 DEF LCDCF_ON EQU %10000000
 DEF LCDCF_BG8000 EQU %00010000
-DEF LCDCF_BG9800 EQU %00001000
+DEF LCDCF_BG9800 EQU %00000000  ; FIXED: Use tilemap at 9800-9BFF (bit 3=0)
 DEF LCDCF_BGON EQU %00000001
 DEF _VRAM EQU $8000
 DEF _SCRN0 EQU $9800
@@ -70,6 +72,11 @@ Start:
 
 	; Clear VRAM
 	call ClearVRAM
+
+	; Initialize scroll registers (prevent scrolling artifacts)
+	xor a
+	ldh [rSCX], a  ; Scroll X = 0
+	ldh [rSCY], a  ; Scroll Y = 0
 
 	; Set up palette (white on black for better visibility)
 	ld a, %11100100  ; BGP: 3=black, 2=dark, 1=light, 0=white

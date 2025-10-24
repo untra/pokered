@@ -98,6 +98,7 @@ def analyze_screenshot(image_path: Path) -> Dict:
     results["checks"]["qr_centering"] = check_qr_centering(img)
     results["checks"]["finder_patterns"] = detect_finder_patterns(img)
     results["checks"]["contrast"] = check_contrast(img)
+    results["checks"]["tiling_repetition"] = check_tiling_repetition(img)
 
     # Calculate overall score
     results["score"] = calculate_score(results["checks"])
@@ -448,16 +449,146 @@ def check_contrast(img: Image.Image) -> Dict:
     }
 
 
+def check_tiling_repetition(img: Image.Image) -> Dict:
+    """
+    Detect if QR pattern is repeating/tiling across the screen.
+
+    For Version 3 QR codes, there should be exactly ONE QR code centered
+    at (80, 72), approximately 32×32 pixels in size. All areas outside
+    this region should be white background.
+
+    This check detects the common bug where:
+    - Tilemap is cleared to tile index 0
+    - Tile 0 contains QR data
+    - Result: QR pattern tiles across entire screen
+    """
+    width, height = img.size
+    pixels = img.load()
+
+    # Expected QR region (center 32×32)
+    expected_qr_x = 80 - 16
+    expected_qr_y = 72 - 16
+    expected_qr_size = 32
+
+    # Define regions to check for unexpected QR patterns
+    # These should all be WHITE if QR is properly centered
+    border_regions = [
+        # Left border (x: 0-48, full height)
+        ("left", 0, 0, expected_qr_x - 4, height),
+        # Right border (x: 96-160, full height)
+        ("right", expected_qr_x + expected_qr_size + 4, 0, width, height),
+        # Top border (full width, y: 0-36)
+        ("top", 0, 0, width, expected_qr_y - 4),
+        # Bottom border (full width, y: 108-144)
+        ("bottom", 0, expected_qr_y + expected_qr_size + 4, width, height),
+    ]
+
+    border_issues = []
+    total_dark_pixels_in_borders = 0
+    total_border_pixels = 0
+
+    for region_name, x1, y1, x2, y2 in border_regions:
+        dark_count = 0
+        region_pixel_count = 0
+
+        for y in range(max(0, y1), min(height, y2)):
+            for x in range(max(0, x1), min(width, x2)):
+                r, g, b = pixels[x, y]
+                lightness = (r + g + b) / 3
+
+                # Count dark pixels (should be 0 in borders)
+                if lightness < 100:
+                    dark_count += 1
+                region_pixel_count += 1
+
+        if region_pixel_count > 0:
+            dark_percentage = (dark_count / region_pixel_count) * 100
+            total_dark_pixels_in_borders += dark_count
+            total_border_pixels += region_pixel_count
+
+            # Flag if more than 5% of border region is dark
+            if dark_percentage > 5.0:
+                border_issues.append({
+                    "region": region_name,
+                    "dark_percentage": round(dark_percentage, 1),
+                    "dark_pixels": dark_count,
+                    "total_pixels": region_pixel_count
+                })
+
+    # Calculate overall border darkness
+    border_dark_percentage = 0.0
+    if total_border_pixels > 0:
+        border_dark_percentage = (total_dark_pixels_in_borders / total_border_pixels) * 100
+
+    # Search for multiple finder patterns across entire screen
+    # A valid V3 QR has exactly 3 finder patterns in specific locations
+    # If we find finder-like patterns in unexpected locations, it's tiling
+    finder_candidates = []
+
+    # Scan screen in 8×8 grid looking for dark square regions
+    for scan_y in range(0, height - 8, 8):
+        for scan_x in range(0, width - 8, 8):
+            # Check if this 8×8 region has a dark center (finder pattern indicator)
+            dark_count = 0
+            for dy in range(2, 6):
+                for dx in range(2, 6):
+                    px = scan_x + dx
+                    py = scan_y + dy
+                    if px < width and py < height:
+                        r, g, b = pixels[px, py]
+                        if (r + g + b) / 3 < 100:
+                            dark_count += 1
+
+            # If center is mostly dark, it might be a finder pattern
+            if dark_count >= 12:  # 75% of 4×4 center
+                finder_candidates.append((scan_x, scan_y))
+
+    # Count candidates outside the expected QR region
+    unexpected_finders = []
+    for fx, fy in finder_candidates:
+        # Check if this finder is OUTSIDE the expected QR region
+        if (fx < expected_qr_x - 4 or fx > expected_qr_x + expected_qr_size or
+            fy < expected_qr_y - 4 or fy > expected_qr_y + expected_qr_size):
+            unexpected_finders.append((fx, fy))
+
+    # Determine if tiling is detected
+    has_tiling = False
+    tiling_indicators = []
+
+    if border_dark_percentage > 10.0:
+        has_tiling = True
+        tiling_indicators.append(f"Border regions {border_dark_percentage:.1f}% dark (expected <5%)")
+
+    if len(unexpected_finders) > 0:
+        has_tiling = True
+        tiling_indicators.append(f"{len(unexpected_finders)} unexpected finder-like patterns found outside QR region")
+
+    if len(border_issues) > 0:
+        has_tiling = True
+        tiling_indicators.append(f"{len(border_issues)} border regions have dark pixels")
+
+    return {
+        "has_tiling": has_tiling,
+        "border_dark_percentage": round(border_dark_percentage, 1),
+        "border_issues": border_issues,
+        "unexpected_finder_count": len(unexpected_finders),
+        "unexpected_finder_locations": unexpected_finders[:5],  # First 5
+        "tiling_indicators": tiling_indicators,
+        "passed": not has_tiling
+    }
+
+
 def calculate_score(checks: Dict) -> float:
     """
     Calculate overall score (0-100) based on all checks.
     """
     weights = {
-        "stripe_pattern": 30,      # Critical: stripes prevent scanning
-        "color_palette": 25,        # Critical: must be binary
-        "background": 15,           # Important: clean display
-        "qr_centering": 10,         # Nice to have: visual quality
-        "finder_patterns": 15,      # Important: structure validation
+        "tiling_repetition": 30,    # Critical: tiling prevents proper QR display
+        "stripe_pattern": 20,       # Critical: stripes prevent scanning
+        "color_palette": 20,        # Critical: must be binary
+        "background": 10,           # Important: clean display
+        "qr_centering": 5,          # Nice to have: visual quality
+        "finder_patterns": 10,      # Important: structure validation
         "contrast": 5               # Basic: must have contrast
     }
 
@@ -535,6 +666,21 @@ def print_report(results: Dict):
         print_error(f"Overall Score: {score:.1f}% - MAJOR ISSUES")
 
     print(f"\n{Colors.BOLD}Diagnostic Checks:{Colors.ENDC}\n")
+
+    # Tiling repetition check
+    tiling = results["checks"]["tiling_repetition"]
+    if tiling["passed"]:
+        print_success("Tiling Repetition: No tiling detected - single QR code")
+    else:
+        print_error("Tiling Repetition: TILING DETECTED")
+        print(f"  - Border dark pixels: {tiling['border_dark_percentage']:.1f}% (expected <5%)")
+        print(f"  - Unexpected finder patterns: {tiling['unexpected_finder_count']}")
+        for indicator in tiling["tiling_indicators"]:
+            print(f"  ⚠️  {indicator}")
+        print(f"  💡 This usually means:")
+        print(f"     - Tilemap was cleared to tile index 0")
+        print(f"     - Tile 0 contains QR data instead of white background")
+        print(f"     - QR pattern tiles across entire screen")
 
     # Stripe pattern check
     stripe = results["checks"]["stripe_pattern"]
