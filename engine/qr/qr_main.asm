@@ -59,7 +59,8 @@ GenerateQRCode::
 	;   Verify QR code is scannable
 
 	; Placeholder: return failure
-	and a  ; Clear carry flag (failure)
+	; Clear carry flag (failure)
+	and a
 	ret
 
 

@@ -8,7 +8,7 @@ SECTION "QR Encoder", ROMX
 ; Algorithm (from Thonky QR Tutorial):
 ;   1. Mode indicator: 0010 (4 bits) = alphanumeric mode
 ;   2. Character count: 9 bits for Version 3
-;   3. Encode character pairs: (C1 × 45 + C2) as 11-bit values
+;   3. Encode character pairs: (C1 x 45 + C2) as 11-bit values
 ;   4. Encode remainder character (if odd): 6-bit value
 ;   5. Terminator: 0000 (up to 4 bits)
 ;   6. Pad to byte boundary with zeros
@@ -86,7 +86,7 @@ EncodeAlphanumeric::
 	srl a              ; a = char_count / 2 (number of pairs)
 	ld [wQRPairCount], a
 
-.pairLoop
+.pair_loop
 	ld a, [wQRPairCount]
 	or a
 	jr z, .pairsDone
@@ -132,7 +132,7 @@ EncodeAlphanumeric::
 	ld [wQRPairCount], a
 
 	pop hl             ; Restore URL pointer
-	jr .pairLoop
+	jr .pair_loop
 
 .pairsDone
 	; 8. Handle remainder character (if odd count)
@@ -217,7 +217,7 @@ EncodeAlphanumeric::
 	ld b, a            ; b = bytes remaining
 	ld a, QR_PAD_BYTE_1  ; Start with $EC
 
-.padLoop
+.pad_loop
 	ld [hli], a        ; Write padding byte
 	dec b
 	jr z, .done
@@ -226,11 +226,11 @@ EncodeAlphanumeric::
 	cp QR_PAD_BYTE_1
 	jr z, .useByte2
 	ld a, QR_PAD_BYTE_1
-	jr .padLoop
+	jr .pad_loop
 
 .useByte2
 	ld a, QR_PAD_BYTE_2
-	jr .padLoop
+	jr .pad_loop
 
 .done
 	; Success! Return total_data bytes written (from descriptor)
@@ -258,7 +258,7 @@ LookupAlphanumeric::
 	ld hl, AlphanumericTable
 	ld b, 0            ; b will hold the index counter
 
-.searchLoop
+.search_loop
 	ld a, [hli]        ; Load character from table
 	cp c               ; Compare with target character
 	jr z, .found       ; If match, we found it
@@ -266,7 +266,7 @@ LookupAlphanumeric::
 	inc b              ; Increment index counter
 	ld a, b
 	cp AlphanumericTableLength  ; Check if we've searched all 45 chars
-	jr c, .searchLoop  ; Continue if b < 45
+	jr c, .search_loop  ; Continue if b < 45
 
 	; Not found - clear carry and return
 	or a               ; Clear carry flag

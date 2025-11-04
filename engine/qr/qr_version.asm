@@ -54,11 +54,13 @@ LoadCurrentVersion::
 GetVersionByte::
 	push bc
 	push de
-	ld c, a                          ; Save offset in c
+	; Save offset in c
+	ld c, a
 
 	; Switch to descriptor bank
 	ldh a, [hLoadedROMBank]
-	ld d, a                          ; Save current bank in d
+	; Save current bank in d
+	ld d, a
 	ld a, [wCurrentQRVersionBank]
 	ldh [hLoadedROMBank], a
 	ld [rROMB], a
@@ -75,14 +77,16 @@ GetVersionByte::
 
 	; Read byte
 	ld a, [hl]
-	ld b, a                          ; Save result in b
+	; Save result in b
+	ld b, a
 
 	; Restore original bank
 	ld a, d
 	ldh [hLoadedROMBank], a
 	ld [rROMB], a
 
-	ld a, b                          ; Return result
+	; Return result
+	ld a, b
 	pop de
 	pop bc
 	ret
@@ -96,11 +100,13 @@ GetVersionByte::
 ; Destroys: hl, a
 GetVersionWord::
 	push de
-	ld e, a                          ; Save offset in e
+	; Save offset in e
+	ld e, a
 
 	; Switch to descriptor bank
 	ldh a, [hLoadedROMBank]
-	push af                          ; Save current bank on stack
+	; Save current bank on stack
+	push af
 
 	ld a, [wCurrentQRVersionBank]
 	ldh [hLoadedROMBank], a
@@ -140,11 +146,13 @@ GetVersionWord::
 ; Destroys: a, bc
 GetVersionPointer::
 	push de
-	ld e, a                          ; Save offset in e
+	; Save offset in e
+	ld e, a
 
 	; Switch to descriptor bank
 	ldh a, [hLoadedROMBank]
-	ld d, a                          ; Save current bank in d
+	; Save current bank in d
+	ld d, a
 
 	ld a, [wCurrentQRVersionBank]
 	ldh [hLoadedROMBank], a

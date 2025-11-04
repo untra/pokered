@@ -5,6 +5,25 @@
 ; Phase 2: Stubs for future CGB WRAM banking (not yet implemented).
 
 ; ============================================================
+; Debug Instrumentation
+; ============================================================
+; Conditional compilation support for debugging breadcrumbs.
+; Define QR_DEBUG in build to enable instrumentation.
+
+; Write a breadcrumb value to a debug address
+; Usage: qr_breadcrumb $AA, $c500
+; Destroys: nothing (saves/restores af)
+MACRO qr_breadcrumb
+IF DEF(QR_DEBUG)
+	push af
+	ld a, \1
+	ld [\2], a
+	pop af
+ENDC
+ENDM
+
+
+; ============================================================
 ; ROM Bank Switching
 ; ============================================================
 ; Current QR code uses existing farcall/homecall macros from

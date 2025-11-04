@@ -9,7 +9,7 @@ This is the most complex component, involving:
 - Format information encoding
 
 QR Code V3 Specifications (default runtime target):
-- Size: 29×29 modules
+- Size: 29x29 modules
 - Alignment pattern: 1 at position (20, 20)
 - Error correction: Level L
 - Format: 15 bits (ECC level + mask pattern + error correction)
@@ -110,7 +110,7 @@ class QRMatrixGenerator:
             codewords: data + ECC bytes for the configured version
 
         Returns:
-            Matrix of size self.size×self.size (0=light, 1=dark)
+            Matrix of size self.sizexself.size (0=light, 1=dark)
         """
         if len(codewords) != self.total_codewords:
             raise ValueError(
@@ -144,9 +144,9 @@ class QRMatrixGenerator:
 
     def _place_finder_patterns(self):
         """
-        Place three 7×7 finder patterns in corners
+        Place three 7x7 finder patterns in corners
 
-        Finder pattern (7×7):
+        Finder pattern (7x7):
         ███████
         █     █
         █ ███ █
@@ -163,20 +163,20 @@ class QRMatrixGenerator:
         self._place_finder(0, self.size - 7)
 
     def _place_finder(self, left: int, top: int):
-        """Place single 7×7 finder pattern"""
-        # Outer 7×7 border (dark)
+        """Place single 7x7 finder pattern"""
+        # Outer 7x7 border (dark)
         for i in range(7):
             self.matrix[top][left + i] = self.MODULE_DARK  # Top row
             self.matrix[top + 6][left + i] = self.MODULE_DARK  # Bottom row
             self.matrix[top + i][left] = self.MODULE_DARK  # Left col
             self.matrix[top + i][left + 6] = self.MODULE_DARK  # Right col
 
-        # Inner 5×5 (light)
+        # Inner 5x5 (light)
         for row in range(1, 6):
             for col in range(1, 6):
                 self.matrix[top + row][left + col] = self.MODULE_LIGHT
 
-        # Center 3×3 (dark)
+        # Center 3x3 (dark)
         for row in range(2, 5):
             for col in range(2, 5):
                 self.matrix[top + row][left + col] = self.MODULE_DARK
@@ -241,7 +241,7 @@ class QRMatrixGenerator:
         return positions
 
     def _alignment_overlaps_finder(self, center_x: int, center_y: int) -> bool:
-        """Return True if a 5×5 alignment at (x, y) overlaps any finder."""
+        """Return True if a 5x5 alignment at (x, y) overlaps any finder."""
         pattern_min_x = center_x - 2
         pattern_max_x = center_x + 2
         pattern_min_y = center_y - 2
@@ -269,7 +269,7 @@ class QRMatrixGenerator:
 
     def _place_single_alignment(self, center_x: int, center_y: int):
         """
-        Place a 5×5 alignment pattern centered at (center_x, center_y).
+        Place a 5x5 alignment pattern centered at (center_x, center_y).
 
         Alignment pattern:
         █████
@@ -284,7 +284,7 @@ class QRMatrixGenerator:
             self.matrix[center_y + offset][center_x - 2] = self.MODULE_DARK  # Left
             self.matrix[center_y + offset][center_x + 2] = self.MODULE_DARK  # Right
 
-        # Inner 3×3 (light except center)
+        # Inner 3x3 (light except center)
         for row in range(-1, 2):
             for col in range(-1, 2):
                 if row == 0 and col == 0:
@@ -342,7 +342,7 @@ class QRMatrixGenerator:
 
     def _is_reserved(self, row: int, col: int) -> bool:
         """Check if module is reserved (finder, timing, alignment, format)"""
-        # Finders (7×7 + 1 separator)
+        # Finders (7x7 + 1 separator)
         # Top-left
         if row < 9 and col < 9:
             return True
@@ -357,7 +357,7 @@ class QRMatrixGenerator:
         if row == 6 or col == 6:
             return True
 
-        # Alignment patterns (5×5 around descriptor-defined centers)
+        # Alignment patterns (5x5 around descriptor-defined centers)
         for center_x, center_y in self._alignment_positions():
             if abs(row - center_y) <= 2 and abs(col - center_x) <= 2:
                 return True
@@ -453,7 +453,7 @@ class QRMatrixGenerator:
         # Rule 1: Consecutive modules in row/column
         penalty += self._penalty_consecutive(matrix)
 
-        # Rule 2: 2×2 blocks of same color
+        # Rule 2: 2x2 blocks of same color
         penalty += self._penalty_blocks(matrix)
 
         # Rule 3: Specific patterns (simplified)
@@ -497,7 +497,7 @@ class QRMatrixGenerator:
         return penalty
 
     def _penalty_blocks(self, matrix: List[List[int]]) -> int:
-        """Penalty for 2×2 blocks of same color"""
+        """Penalty for 2x2 blocks of same color"""
         penalty = 0
 
         for row in range(self.size - 1):
@@ -570,7 +570,7 @@ class QRMatrixGenerator:
         """
         Write format bits to both locations (around top-left and split top-right/bottom-left).
 
-        Bit positions for 29×29 (V3):
+        Bit positions for 29x29 (V3):
 
         First copy (around top-left finder):
         - Bits 0-5: (8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5)
@@ -634,7 +634,7 @@ def test_finder_pattern_placement():
     gen._place_finder_patterns()
 
     # Check top-left finder (0,0)
-    # Should be 7×7 with specific pattern
+    # Should be 7x7 with specific pattern
     assert gen.matrix[0][0] == gen.MODULE_DARK  # Top-left corner
     assert gen.matrix[0][6] == gen.MODULE_DARK  # Top-right of finder
     assert gen.matrix[6][0] == gen.MODULE_DARK  # Bottom-left of finder
@@ -682,7 +682,7 @@ def test_alignment_pattern():
     # Center should be dark
     assert gen.matrix[center_y][center_x] == gen.MODULE_DARK
 
-    # Corners of 5×5 should be dark
+    # Corners of 5x5 should be dark
     assert gen.matrix[center_y - 2][center_x - 2] == gen.MODULE_DARK
     assert gen.matrix[center_y - 2][center_x + 2] == gen.MODULE_DARK
     assert gen.matrix[center_y + 2][center_x - 2] == gen.MODULE_DARK
@@ -955,7 +955,7 @@ def test_format_info_integration():
 
     print(f"\n✓ Format information integrated correctly in complete QR code")
     print(f"  Generated for: {url}")
-    print(f"  Matrix size: {len(matrix)}×{len(matrix[0])}")
+    print(f"  Matrix size: {len(matrix)}x{len(matrix[0])}")
 
 
 if __name__ == "__main__":
@@ -975,7 +975,7 @@ if __name__ == "__main__":
     matrix = gen.generate(codewords)
 
     print(f"Generated QR Code for: {url}")
-    print(f"Matrix size: {len(matrix)}×{len(matrix[0])}")
+    print(f"Matrix size: {len(matrix)}x{len(matrix[0])}")
     print()
     print("QR Code:")
     for row in matrix:

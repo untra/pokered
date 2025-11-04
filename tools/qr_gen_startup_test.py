@@ -60,7 +60,7 @@ def generate_qr_matrix(url, version_meta):
     # Get the matrix
     matrix = qr.get_matrix()
 
-    print(f"\nQR Matrix: {len(matrix)}×{len(matrix[0])}")
+    print(f"\nQR Matrix: {len(matrix)}x{len(matrix[0])}")
 
     # Convert to packed bits (row-major, 1 bit per module)
     packed_bits = []
@@ -132,7 +132,7 @@ def generate_asm_files(url, data_bytes, ecc_bytes, qr_packed, version_meta):
         f.write("; DO NOT EDIT MANUALLY\n")
         f.write(
             f";\n; QR Code V{version_meta.version_id}-L "
-            f"({version_meta.module_count}×{version_meta.module_count} modules)\n"
+            f"({version_meta.module_count}x{version_meta.module_count} modules)\n"
         )
         f.write(
             f"; Packed to {len(qr_packed)} bytes "

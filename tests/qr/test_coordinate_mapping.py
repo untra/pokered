@@ -11,24 +11,24 @@ Coordinate System Overview:
 ===========================
 
 1. Tile Coordinates (input to QRLookupModule):
-   - tile_row, tile_col: 0-3 (4×4 grid of tiles)
-   - pixel_row, pixel_col: 0-7 (8×8 pixels per tile)
+   - tile_row, tile_col: 0-3 (4x4 grid of tiles)
+   - pixel_row, pixel_col: 0-7 (8x8 pixels per tile)
 
 2. Canvas Coordinates (intermediate):
    - canvas_row = tile_row * 8 + pixel_row
    - canvas_col = tile_col * 8 + pixel_col
-   - Range: 0-31 (32×32 canvas)
+   - Range: 0-31 (32x32 canvas)
 
 3. Module Coordinates (QR matrix):
    - module_row = canvas_row - QUIET_ZONE (if in bounds)
    - module_col = canvas_col - QUIET_ZONE (if in bounds)
-   - Range: 0-28 for V3 (29×29 modules)
+   - Range: 0-28 for V3 (29x29 modules)
    - Out-of-bounds → quiet zone (return LIGHT)
 
 Expected Behavior:
 ==================
 
-Canvas Layout (32×32):
+Canvas Layout (32x32):
     Col: 0  1  2  3 ... 29 30 31
 Row 0:  [Q][Q][Q][Q]...[Q][Q][Q]  (Quiet zone)
 Row 1:  [Q][M][M][M]...[M][M][Q]  (M = modules)
@@ -141,7 +141,7 @@ class TestCoordinateMapping:
     """Test coordinate transformation logic"""
 
     def test_tile_to_canvas_corners(self):
-        """Test tile->canvas mapping for 4×4 tile grid corners"""
+        """Test tile->canvas mapping for 4x4 tile grid corners"""
         test_cases = [
             # (tile_row, tile_col, pixel_row, pixel_col, canvas_row, canvas_col)
             (0, 0, 0, 0, 0, 0),      # Top-left tile, top-left pixel
@@ -309,7 +309,7 @@ class TestModuleLookupWithActualMatrix:
         This test verifies that coordinate mapping works correctly by checking
         that we can successfully look up modules in the generated matrix.
 
-        Top-left finder pattern is 7×7 at module coordinates (0-6, 0-6).
+        Top-left finder pattern is 7x7 at module coordinates (0-6, 0-6).
         """
         # Map tile coordinates to module coordinates and verify mapping works
         for module_row in range(7):

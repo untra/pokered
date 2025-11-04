@@ -19,10 +19,13 @@ SECTION "QR ECC Test", ROMX
 ; Main test entry point
 TestECCEntry::
 	; Initialize test results
+	; 0 tests passed
 	xor a
-	ld [wQRTestResults], a      ; 0 tests passed
-	ld [wQRTestResults + 1], a  ; 0 tests failed
-	ld [wQRTestResults + 2], a  ; Current test = 0
+	ld [wQRTestResults], a
+	; 0 tests failed
+	ld [wQRTestResults + 1], a
+	; Current test = 0
+	ld [wQRTestResults + 2], a
 
 	; Test 1: Bulbasaur
 	ld a, 0
@@ -164,7 +167,8 @@ TestECCWithData::
 	jr nz, .compare_loop
 
 	; All bytes matched - test passed
-	xor a  ; Set zero flag
+	; Set zero flag
+	xor a
 	ret
 
 .mismatch:
@@ -176,7 +180,8 @@ TestECCWithData::
 	ld a, [hl]                  ; A = expected value
 	ld [wQRTestExpectedByte], a
 
-	or 1  ; Clear zero flag to indicate failure
+	; Clear zero flag to indicate failure
+	or 1
 	ret
 
 

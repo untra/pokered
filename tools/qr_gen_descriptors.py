@@ -57,7 +57,7 @@ SECTION "QR Version Descriptors", ROMX
 ;   18 - tilemap_origin_row        (tilemap override row or $FF)
 ;   19 - tilemap_origin_col        (tilemap override column or $FF)
 ;   20 - block_count               (number of RS blocks)
-;   21 - RS block pairs            (4 × {data_bytes, ecc_bytes})
+;   21 - RS block pairs            (4 x {data_bytes, ecc_bytes})
 ;   29 - alignment_table_pointer   (word pointer; first byte = count)
 ;   31 - descriptor_flags          (runtime/tooling capability bits)
 ;   32 - ram_footprint_pointer     (word pointer to per-version WRAM sizes)
@@ -261,7 +261,7 @@ QRVersionTable::
 
         block_str = ", ".join(str(b) for b in block_bytes)
         if vid == 3:
-            f.write(f"\tdb {block_str}   ; RS blocks (data, ecc pairs ×4)\n")
+            f.write(f"\tdb {block_str}   ; RS blocks (data, ecc pairs x4)\n")
         else:
             f.write(f"\tdb {block_str}\n")
 
@@ -314,7 +314,7 @@ def generate_descriptor_file(output_path: Path) -> None:
     print(f"✓ Generated {output_path}")
     print(f"  Versions: {', '.join(f'V{v.version_id}' for v in versions)}")
     print(f"  Descriptor size: 34 bytes")
-    print(f"  Total descriptors: {len(versions)} × 34 = {len(versions) * 34} bytes")
+    print(f"  Total descriptors: {len(versions)} x 34 = {len(versions) * 34} bytes")
 
 
 def main() -> None:

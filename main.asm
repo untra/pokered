@@ -360,18 +360,30 @@ SECTION "QR Code Bank", ROMX
 
 ; QR Version Descriptors (must be in same bank as accessor code for Option B)
 INCLUDE "data/qr/qr_version_data.asm"
+INCLUDE "data/qr/qr_penalty_thresholds.asm"
+INCLUDE "data/qr/qr_format_info.asm"
 
 ; QR Engine Modules (each declares its own SECTION internally)
 ; These will be linked into separate ROMX sections but accessible via farcall
 INCLUDE "engine/qr/qr_version.asm"
 INCLUDE "engine/qr/qr_url.asm"
 INCLUDE "engine/qr/qr_encode.asm"
-INCLUDE "engine/qr/qr_matrix.asm"
+INCLUDE "engine/qr/qr_ecc.asm"
+
+; QR Matrix Generation (split into subsystems for maintainability)
+INCLUDE "engine/qr/qr_math.asm"           ; Math helpers (used by multiple modules)
+INCLUDE "engine/qr/qr_matrix_helpers.asm" ; Low-level helpers (GetModuleAddress, etc.)
+INCLUDE "engine/qr/qr_matrix_data.asm"    ; Data placement (zigzag pattern)
+INCLUDE "engine/qr/qr_matrix_mask.asm"    ; Mask selection and penalty calculation
+INCLUDE "engine/qr/qr_matrix_format.asm"  ; Format information encoding
+INCLUDE "engine/qr/qr_matrix.asm"         ; Main orchestration and pattern placement
+
 INCLUDE "engine/qr/qr_display.asm"
+INCLUDE "engine/qr/qr_intro.asm"
 INCLUDE "engine/qr/qr_main.asm"
 
 ; Test fixtures (data only, no code duplication)
 INCLUDE "data/qr/test_fixtures.asm"
 
-; Note: qr_ecc.asm, qr_ecc_test.asm, and qr_startup_test.asm are only for test ROMs
-; They duplicate symbols and should not be included in main.asm
+; Note: qr_ecc_test.asm and qr_startup_test.asm are only for test ROMs
+; qr_startup_test.asm duplicates symbols from qr_display.asm with instrumentation

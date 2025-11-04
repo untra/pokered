@@ -73,7 +73,7 @@ def analyze_screenshot(image_path: Path) -> Dict:
     except Exception as e:
         return {"error": "failed_to_load", "reason": str(e)}
 
-    # Game Boy screen is 160×144 pixels
+    # Game Boy screen is 160x144 pixels
     if img.size != (160, 144):
         return {
             "error": "wrong_dimensions",
@@ -117,8 +117,8 @@ def detect_stripe_patterns(img: Image.Image) -> Dict:
     width, height = img.size
     pixels = img.load()
 
-    # Extract center QR region (approximately 32×32 pixels at center)
-    # Center: (80, 72), QR size: 32×32
+    # Extract center QR region (approximately 32x32 pixels at center)
+    # Center: (80, 72), QR size: 32x32
     qr_x = 80 - 16
     qr_y = 72 - 16
     qr_size = 32
@@ -267,7 +267,7 @@ def check_background_whiteness(img: Image.Image) -> Dict:
     width, height = img.size
     pixels = img.load()
 
-    # Define QR region (center 32×32)
+    # Define QR region (center 32x32)
     qr_x = 80 - 16
     qr_y = 72 - 16
     qr_size = 32
@@ -324,7 +324,7 @@ def check_qr_centering(img: Image.Image) -> Dict:
     """
     Check if QR code appears centered on screen.
 
-    Expected center: (80, 72) on 160×144 screen.
+    Expected center: (80, 72) on 160x144 screen.
     """
     width, height = img.size
     pixels = img.load()
@@ -380,7 +380,7 @@ def check_qr_centering(img: Image.Image) -> Dict:
 
 def detect_finder_patterns(img: Image.Image) -> Dict:
     """
-    Detect QR finder patterns (three 7×7 squares in corners).
+    Detect QR finder patterns (three 7x7 squares in corners).
 
     This is a rough check - just looks for dark square regions.
     """
@@ -454,7 +454,7 @@ def check_tiling_repetition(img: Image.Image) -> Dict:
     Detect if QR pattern is repeating/tiling across the screen.
 
     For Version 3 QR codes, there should be exactly ONE QR code centered
-    at (80, 72), approximately 32×32 pixels in size. All areas outside
+    at (80, 72), approximately 32x32 pixels in size. All areas outside
     this region should be white background.
 
     This check detects the common bug where:
@@ -465,7 +465,7 @@ def check_tiling_repetition(img: Image.Image) -> Dict:
     width, height = img.size
     pixels = img.load()
 
-    # Expected QR region (center 32×32)
+    # Expected QR region (center 32x32)
     expected_qr_x = 80 - 16
     expected_qr_y = 72 - 16
     expected_qr_size = 32
@@ -525,10 +525,10 @@ def check_tiling_repetition(img: Image.Image) -> Dict:
     # If we find finder-like patterns in unexpected locations, it's tiling
     finder_candidates = []
 
-    # Scan screen in 8×8 grid looking for dark square regions
+    # Scan screen in 8x8 grid looking for dark square regions
     for scan_y in range(0, height - 8, 8):
         for scan_x in range(0, width - 8, 8):
-            # Check if this 8×8 region has a dark center (finder pattern indicator)
+            # Check if this 8x8 region has a dark center (finder pattern indicator)
             dark_count = 0
             for dy in range(2, 6):
                 for dx in range(2, 6):
@@ -540,7 +540,7 @@ def check_tiling_repetition(img: Image.Image) -> Dict:
                             dark_count += 1
 
             # If center is mostly dark, it might be a finder pattern
-            if dark_count >= 12:  # 75% of 4×4 center
+            if dark_count >= 12:  # 75% of 4x4 center
                 finder_candidates.append((scan_x, scan_y))
 
     # Count candidates outside the expected QR region
@@ -655,7 +655,7 @@ def print_report(results: Dict):
     print(f"{'='*70}{Colors.ENDC}\n")
 
     print(f"Image: {results['image_path']}")
-    print(f"Dimensions: {results['dimensions'][0]}×{results['dimensions'][1]}")
+    print(f"Dimensions: {results['dimensions'][0]}x{results['dimensions'][1]}")
 
     score = results.get('score', 0)
     if score >= 95:
@@ -751,7 +751,7 @@ def main():
     parser.add_argument(
         "screenshot",
         type=Path,
-        help="Path to screenshot image (160×144 pixels)"
+        help="Path to screenshot image (160x144 pixels)"
     )
     parser.add_argument(
         "--save-annotated",

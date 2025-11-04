@@ -70,7 +70,7 @@ GenerateECC::
 .outer_loop:
 	; Save outer loop index to memory (will be clobbered by inner loop)
 	ld a, e
-	ld [wQRBitPosition], a   ; Save i
+	ld [wQRECCLoopCounter], a
 
 	; Calculate address of msg_out[i]
 	ld hl, wQRMatrix
@@ -78,9 +78,10 @@ GenerateECC::
 	add hl, de              ; HL = &msg_out[i]
 
 	; Load coefficient
-	ld a, [hl]              ; A = coef = msg_out[i]
+	ld a, [hl]
 	or a
-	jr z, .next_outer       ; Skip if zero
+	; Skip if zero
+	jr z, .next_outer
 
 	; B = coef (for GF multiplication)
 	ld b, a
@@ -92,7 +93,7 @@ GenerateECC::
 	; Calculate msg_out[i+j] address
 	; Load i from memory (not from E which will be clobbered)
 	ld hl, wQRMatrix
-	ld a, [wQRBitPosition]  ; A = i (loaded from memory)
+	ld a, [wQRECCLoopCounter]  ; A = i (loaded from memory)
 	add c                   ; A = i + j
 	ld d, 0
 	ld e, a
@@ -127,7 +128,7 @@ GenerateECC::
 
 .next_outer:
 	; Restore E from memory
-	ld a, [wQRBitPosition]
+	ld a, [wQRECCLoopCounter]
 	ld e, a
 
 	; Next outer iteration
@@ -194,7 +195,7 @@ MemCopy::
 GF256Multiply::
 	; Save b (coef) - caller expects it preserved
 	; MUST push BEFORE any returns!
-	push bc                  ; Save BC (B=coef, C may contain loop index)
+	push bc
 
 	; Check if a is zero
 	or a

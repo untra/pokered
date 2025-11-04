@@ -30,6 +30,22 @@ DEF QR_PAD_BYTE_2 EQU $11
 
 
 ; ============================================================
+; MATRIX GENERATION CONSTANTS
+; ============================================================
+
+; Zigzag data placement direction
+DEF ZIGZAG_UP EQU -1    ; Moving upward (row decrements)
+DEF ZIGZAG_DOWN EQU 1   ; Moving downward (row increments)
+
+; Balance calculation targets (for penalty calculation)
+DEF QR_V3_BALANCE_TARGET EQU 420  ; 50% of 841 modules (29x29)
+
+; Dark module offset calculation
+DEF QR_DARK_MODULE_BASE EQU 9     ; Base column offset
+DEF QR_DARK_MODULE_ROW EQU 8      ; Row where dark module is placed
+
+
+; ============================================================
 ; ALPHANUMERIC CHARACTER TABLE
 ; ============================================================
 

@@ -199,9 +199,15 @@ ENDC
 
 ; Common scratch registers (used by all versions)
 wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
+wQRECCLoopCounter:: ds 1       ; ECC outer loop counter (GenerateECC only)
 wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary)
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
+
+; Pattern placement temp storage (avoids stack corruption bugs)
+wQRTempRow:: ds 1              ; Temp storage for row during pattern placement
+wQRTempCol:: ds 1              ; Temp storage for col during pattern placement
+wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
 
 ; Far pointer to current QR version descriptor (available in ALL builds)
 wCurrentQRVersionPtr:: ds 2    ; Address of descriptor (16-bit)

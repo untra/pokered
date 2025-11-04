@@ -64,6 +64,7 @@ sys.path.insert(0, str(project_root))
 
 from tools.qr_version_metadata import QR_VERSION_METADATA, DEFAULT_VERSION_ID, get_version
 from tools.qr_dev_loop import load_symbol_addresses
+from tools.qr_rom_validator import validate_rom_header, print_rom_validation_report
 
 # Import screenshot analyzer functions
 try:
@@ -151,7 +152,7 @@ def decode_gb_tile(tile_data: list[int]) -> list[list[int]]:
     Decode a Game Boy 2bpp tile to 8x8 pixel color indices.
 
     Args:
-        tile_data: 16 bytes (8 rows × 2 bytes per row)
+        tile_data: 16 bytes (8 rows x 2 bytes per row)
 
     Returns:
         8x8 grid of color indices (0-3)
@@ -342,6 +343,131 @@ def write_snapshot_files(snapshot: dict, output_base: Optional[Path]) -> dict:
         return {}
 
     return {"txt": txt_path, "json": json_path}
+
+
+def diagnose_boot_failure(rom_path: Path) -> dict:
+    """
+    Diagnose why a ROM isn't booting properly.
+
+    Returns diagnostic information including:
+    - ROM header validation
+    - Boot marker progression
+    - Exact point where execution stops
+
+    Returns:
+        Dictionary with diagnostic results
+    """
+    if not PYBOY_AVAILABLE:
+        return {"status": "skipped", "reason": "pyboy_not_available"}
+
+    print_step(f"Diagnosing boot for {rom_path.name}")
+
+    # Step 1: Validate ROM header
+    print("  Validating ROM header...")
+    validation = validate_rom_header(rom_path)
+
+    if not validation['valid']:
+        print_error("ROM validation failed!")
+        print_rom_validation_report(validation)
+        return {
+            "status": "invalid_rom",
+            "validation": validation
+        }
+
+    print_success("ROM header is valid")
+
+    # Step 2: Boot ROM and check markers progressively
+    print("  Booting ROM and checking markers...")
+
+    try:
+        pyboy = PyBoy(str(rom_path), window="null", sound=False)
+    except Exception as exc:
+        print_error(f"Failed to initialize PyBoy: {exc}")
+        return {
+            "status": "pyboy_init_failed",
+            "error": str(exc),
+            "validation": validation
+        }
+
+    # Define boot markers to check
+    markers = [
+        (0xC700, 0xAA, "Initial boot (Start routine)"),
+        (0xC100, 0x01, "Bank switch target"),
+        (0xC701, 0xBB, "Before DisplayStartupQRTest call"),
+        (0xC600, 0xDD, "Inside DisplayStartupQRTest entry"),
+        (0xC610, 0xAA, "GenerateECC completed"),
+        (0xC612, 0xDD, "Before GenerateQRMatrix"),
+        (0xC613, 0xFF, "After GenerateQRMatrix"),
+        (0xC614, 0xCC, "Matrix generation success"),
+        (0xC702, 0xCC, "After DisplayStartupQRTest returned"),
+    ]
+
+    marker_results = {}
+    last_reached = None
+
+    try:
+        # Check markers at progressive intervals
+        for check_frame in [30, 60, 120, 180, 300]:
+            # Tick to this frame count
+            current_frame = len([m for m in marker_results.values() if m.get('checked')])
+            frames_to_tick = check_frame - (current_frame * 30 if current_frame > 0 else 0)
+
+            if frames_to_tick > 0:
+                for _ in range(frames_to_tick):
+                    pyboy.tick()
+
+            # Check all markers
+            all_reached = True
+            for addr, expected, description in markers:
+                if addr not in marker_results:
+                    actual = pyboy.memory[addr]
+                    reached = (actual == expected)
+                    marker_results[addr] = {
+                        'expected': expected,
+                        'actual': actual,
+                        'reached': reached,
+                        'description': description,
+                        'frame': check_frame,
+                        'checked': True
+                    }
+
+                    if reached:
+                        last_reached = description
+                        print(f"    ✓ {description} (frame {check_frame})")
+                    else:
+                        all_reached = False
+                        if last_reached:
+                            print(f"    ✗ {description} - execution stopped")
+                            print(f"      Last successful: {last_reached}")
+                            print(f"      Marker value: 0x{actual:02X} (expected 0x{expected:02X})")
+                        break
+
+            # If we found where execution stopped, no need to check further
+            if not all_reached:
+                break
+
+    finally:
+        pyboy.stop()
+
+    # Determine status
+    all_markers_reached = all(m['reached'] for m in marker_results.values())
+
+    if all_markers_reached:
+        status = "all_markers_reached"
+        print_success("All boot markers reached!")
+    elif last_reached:
+        status = "stopped_at_marker"
+        print_warning(f"Execution stopped after: {last_reached}")
+    else:
+        status = "no_markers_reached"
+        print_error("No boot markers reached - ROM may not be executing")
+
+    return {
+        "status": status,
+        "validation": validation,
+        "markers": marker_results,
+        "last_reached": last_reached
+    }
 
 
 def debug_rom_with_pyboy(
@@ -941,6 +1067,23 @@ def main():
                         "python_tests": python_test_result
                     })
                     continue
+
+            # Step 2.5: Validate ROM and diagnose boot issues
+            rom_path = project_root / f"qr_test_v{version_id}.gbc"
+            diagnostic = diagnose_boot_failure(rom_path)
+
+            if diagnostic["status"] == "invalid_rom":
+                print_error("ROM validation failed - cannot continue")
+                results.append({
+                    "version": version_id,
+                    "status": "error",
+                    "reason": "invalid_rom",
+                    "diagnostic": diagnostic
+                })
+                continue
+            elif diagnostic["status"] == "no_markers_reached":
+                print_warning("ROM not executing - check build configuration")
+                # Continue anyway to get full diagnostic
 
             # Step 3: Test with PyBoy
             result = debug_rom_with_pyboy(

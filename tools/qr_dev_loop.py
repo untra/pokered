@@ -240,8 +240,25 @@ def dump_ram_snapshot(
         return False
 
     try:
-        for _ in range(max(frames, 0)):
-            pyboy.tick()
+        # Tick with periodic Ctrl+C checks (every 30 frames = 0.5 seconds)
+        frames_remaining = max(frames, 0)
+        frame_count = 0
+
+        try:
+            while frame_count < frames_remaining:
+                # Tick in small batches to allow KeyboardInterrupt
+                batch_size = min(30, frames_remaining - frame_count)
+                for _ in range(batch_size):
+                    pyboy.tick()
+                    frame_count += 1
+
+                # Print progress every 120 frames (2 seconds)
+                if frame_count % 120 == 0 and frame_count > 0:
+                    print(f"  ... progressed to frame {frame_count}/{frames_remaining}")
+
+        except KeyboardInterrupt:
+            print_warning(f"\nInterrupted at frame {frame_count}/{frames_remaining}")
+            print("Capturing partial snapshot...")
 
         sections: dict[str, list[int]] = {}
         for label, length in required_symbols.items():
@@ -253,7 +270,9 @@ def dump_ram_snapshot(
         snapshot = {
             "rom": str(rom_path),
             "symbols": str(sym_path),
-            "frames": frames,
+            "frames": frame_count,
+            "frames_requested": frames,
+            "interrupted": frame_count < frames_remaining,
             "sections": {
                 label: [f"{byte:02X}" for byte in data]
                 for label, data in sections.items()

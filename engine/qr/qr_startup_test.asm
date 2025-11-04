@@ -6,9 +6,9 @@
 ; 1. Copy precomputed test URL to wQRURLBuffer
 ; 2. Copy precomputed encoded data to wQRCodewords
 ; 3. Call GenerateECC to generate error correction bytes
-; 4. Copy precomputed QR matrix to buffer
-; 5. Call stub tile converter
-; 6. Call stub display routine
+; 4. Generate QR matrix dynamically from data+ECC
+; 5. Convert matrix to tiles and stream into VRAM
+; 6. Display QR tilemap on screen
 ; 7. Wait 3 seconds
 ; 8. Return to normal boot sequence
 
@@ -16,15 +16,37 @@ SECTION "QR Startup Test", ROMX
 
 ; Main entry point - called during game initialization
 DisplayStartupQRTest::
-	; INSTRUMENTATION: Mark entry to this function
+	; INSTRUMENTATION: Mark entry to this function (use dedicated addresses to avoid conflicts)
 	ld a, $DD
-	ld [wQRTestResults], a
+	ld [$c600], a  ; Entry marker
+	xor a
+	ld [$c601], a
+	ld [$c602], a
+	ld [$c603], a
+	ld [$c604], a
+	ld [$c605], a
 
 	; Save any critical state if needed
 	push af
 	push bc
 	push de
 	push hl
+
+	; Ensure descriptor pointers are ready for downstream routines
+	call LoadCurrentVersion
+	ld a, [wCurrentQRVersionPtr]
+	ld [$c438], a
+	ld a, [wCurrentQRVersionPtr + 1]
+	ld [$c439], a
+	ld a, [wCurrentQRVersionBank]
+	ld [$c43A], a
+	call GetModuleCount
+	ld [$c43B], a
+	call GetTotalCodewords
+	ld a, c
+	ld [$c43C], a
+	ld a, b
+	ld [$c43D], a
 
 	; Copy test URL to buffer (for reference/debugging)
 	ld hl, TestURLString
@@ -39,46 +61,47 @@ DisplayStartupQRTest::
 	call QRMemcpy
 
 	; *** THE ACTUAL TEST! ***
-	; INSTRUMENTATION: Skip ECC validation for now - focus on matrix display
-	; call GenerateECC
-	; jr nc, .display_failure
-	; (ECC validation temporarily disabled)
+	call GenerateECC
+
+	; INSTRUMENTATION: Mark that GenerateECC returned
+	push af
+	ld a, $AA
+	ld [$c610], a  ; GenerateECC returned
+	pop af
+
+	jp nc, .display_failure
 
 	; INSTRUMENTATION: Mark that we passed ECC checks
 	ld a, $EE
-	ld [wQRTestResults], a
+	ld [$c611], a  ; ECC passed
 
-	; Copy precomputed QR matrix to working buffer
-	; CRITICAL: Ensure we're in ROM bank 01 where TestQRMatrix lives!
-	ld a, 1
-	ld [$2000], a             ; Switch to bank 01 (rROMB)
+	; INSTRUMENTATION: Mark BEFORE calling GenerateQRMatrix
+	ld a, $DD
+	ld [$c612], a  ; Before GenerateQRMatrix call
 
-	; INSTRUMENTATION: Test if writes are working at all
-	ld a, $AA
-	ld [$c414], a                   ; Should be $AA
+	; Build the QR matrix dynamically (no precomputed fixture copy)
+	call GenerateQRMatrix
 
-	; Now try TestQRMatrix with absolute addressing
-	ld a, [TestQRMatrix + 0]
-	ld [wQRTestMismatchPos], a      ; Byte 0
-	ld a, [TestQRMatrix + 1]
-	ld [$c40F], a                   ; Byte 1
-	ld a, [TestQRMatrix + 2]
-	ld [$c410], a  ; Byte 2
-	ld a, [TestQRMatrix + 3]
-	ld [$c411], a  ; Byte 3
+	; INSTRUMENTATION: Mark AFTER calling GenerateQRMatrix (even if it failed)
+	push af
+	ld a, $FF
+	ld [$c613], a  ; After GenerateQRMatrix call
+	pop af
 
-	; Now do the actual copy
-	ld hl, TestQRMatrix
-	ld de, wQRMatrix
-	; INSTRUMENTATION: Store the address we're copying TO
-	ld a, d
-	ld [$c400], a  ; High byte of destination (using high address to avoid overlap)
-	ld a, e
-	ld [$c401], a  ; Low byte of destination
-	ld bc, 106  ; Packed matrix size
-	call QRMemcpy
-	; INSTRUMENTATION: Check first bytes of wQRMatrix after initial copy
+	jp nc, .display_failure
+
+	; INSTRUMENTATION: Mark dynamic matrix generation reached
+	ld a, $CC
+	ld [$c614], a  ; Matrix generation success
+
+	; INSTRUMENTATION: Record matrix buffer location
 	ld hl, wQRMatrix
+	ld a, h
+	ld [$c400], a
+	ld a, l
+	ld [$c401], a
+
+	; INSTRUMENTATION: Check first bytes of wQRMatrix after generation
 	ld a, [hl]
 	ld [wQRTestActualByte], a     ; Byte 0 - should be $FE
 	inc hl
@@ -203,30 +226,6 @@ DisplayStartupQRTest::
 	; Display QR code on screen (tilemap writes are OK during VBlank)
 	call DisplayQRCode
 
-	; Restore matrix buffer so test harness can validate contents
-	; CRITICAL: Ensure we're in ROM bank 01 for restore!
-	ld a, 1
-	ld [$2000], a             ; Switch to bank 01 (rROMB)
-
-	; INSTRUMENTATION: Check source ROM data before restore
-	ld hl, TestQRMatrix
-	ld a, [hli]
-	ld [$c404], a  ; Should be $FE from ROM
-	ld a, [hl]
-	ld [$c405], a  ; Should be $86 from ROM
-
-	ld hl, TestQRMatrix
-	ld de, wQRMatrix
-	ld bc, 106
-	call QRMemcpy
-
-	; INSTRUMENTATION: Verify restore worked - check first 2 bytes again
-	ld hl, wQRMatrix
-	ld a, [hli]
-	ld [$c402], a  ; Should be $FE after restore
-	ld a, [hl]
-	ld [$c403], a  ; Should be $86 after restore
-
 	jr .wait_and_clear
 
 .display_failure:
@@ -300,7 +299,7 @@ QRClearScreenToWhite::
 	ldh [rLCDC], a
 .lcd_already_off:
 
-	; Clear all tiles in $8000-$8FFF (256 tiles × 16 bytes = 4096 bytes)
+	; Clear all tiles in $8000-$8FFF (256 tiles x 16 bytes = 4096 bytes)
 	ld hl, $8000  ; VRAM tile data start
 	ld bc, 256 * 16  ; 256 tiles
 	xor a
@@ -364,7 +363,7 @@ DisplayStartupFailurePattern::
 	; Wait for VBlank before writing to BG map
 	call QRWaitForVBlank
 
-	; Fill an 8×8 block near the center with a diagnostic pattern
+	; Fill an 8x8 block near the center with a diagnostic pattern
 	ld hl, vBGMap0 + (8 * 32) + 10
 	ld b, 8
 .row_loop:
@@ -452,7 +451,7 @@ ConvertToTiles::
 	ret
 
 
-; Display 4×4 tile grid centred on screen (tiles already in vChars2)
+; Display 4x4 tile grid centred on screen (tiles already in vChars2)
 DisplayQRCode::
 	call QRWaitForVBlank
 

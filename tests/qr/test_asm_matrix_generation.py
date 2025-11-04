@@ -131,7 +131,7 @@ def matrix_to_bytes(matrix):
         for module in row:
             bits.append(module)
 
-    # Pad to byte boundary (29×29 = 841 bits → 106 bytes = 848 bits)
+    # Pad to byte boundary (29x29 = 841 bits → 106 bytes = 848 bits)
     while len(bits) % 8 != 0:
         bits.append(0)
 
@@ -246,7 +246,7 @@ def test_asm_complete_matrix_generation_bulbasaur(harness, symbols):
                 if byte_idx * 8 + bit < 29 * 29:
                     asm_matrix.append((byte_val >> (7 - bit)) & 1)
 
-        # Reshape to 29×29
+        # Reshape to 29x29
         asm_matrix_2d = []
         for row in range(29):
             asm_matrix_2d.append(asm_matrix[row*29:(row+1)*29])

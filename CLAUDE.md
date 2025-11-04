@@ -95,7 +95,7 @@ The main assembly entry points are in `home.asm`, with game logic distributed ac
 
 ### QR Code Implementation (Custom Addition)
 
-The QR code system is a **descriptor-driven, multi-version architecture** designed to support QR Code Versions 3, 5, and 11 with minimal code duplication. Currently, only **Version 3 (29×29 modules)** is implemented for DMG.
+The QR code system is a **descriptor-driven, multi-version architecture** designed to support QR Code Versions 3, 5, and 11 with minimal code duplication. Currently, only **Version 3 (29x29 modules)** is implemented for DMG.
 
 **Key Components:**
 
@@ -147,7 +147,7 @@ Game Boy graphics use **2bpp tile format** (2 bits per pixel, 4 colors):
 - Compression: `tools/pkmncompress` for Pokémon sprites
 - VRAM: Tiles stored in $8000-$97FF, tilemaps in $9800-$9FFF
 
-QR code rendering converts the 29×29 bit matrix into 4×4 Game Boy tiles (16 tiles total, each 8×8 pixels) using a custom streaming converter that writes directly to VRAM.
+QR code rendering converts the 29x29 bit matrix into 4x4 Game Boy tiles (16 tiles total, each 8x8 pixels) using a custom streaming converter that writes directly to VRAM.
 
 ## Development Workflow
 

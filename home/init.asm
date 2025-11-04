@@ -105,14 +105,9 @@ Init::
 	ld a, LCDC_DEFAULT
 	ldh [rLCDC], a
 
-	; QR Code Startup Test - Phase 4.5
-	; Displays test QR code and validates ECC implementation
-	; NOTE: Commented out for main ROM build - only available in test ROMs
-	; Uncomment for debug builds or use test ROM: qr_test_v3.gbc
-	; ld a, BANK(DisplayStartupQRTest)
-	; call BankswitchHome
-	; call DisplayStartupQRTest
-	; call BankswitchBack
+	; QR Code Intro Display
+	; Displays scannable V3 QR code for "HTTP://GBQR.US/" after intro movie
+	farcall DisplayIntroQR
 
 	jp PrepareTitleScreen
 

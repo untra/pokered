@@ -11,10 +11,10 @@ The critical calculation is:
     bit_index = module_row * module_count + module_col
 
 For the maximum valid coordinates:
-- V3 (29×29): max = 28 * 29 + 28 = 840 (fits in 16 bits) ✓
-- V5 (37×37): max = 36 * 37 + 36 = 1368 (fits in 16 bits) ✓
-- V11 (61×61): max = 60 * 61 + 60 = 3720 (fits in 16 bits) ✓
-- V40 (177×177): max = 176 * 177 + 176 = 31328 (fits in 16 bits) ✓
+- V3 (29x29): max = 28 * 29 + 28 = 840 (fits in 16 bits) ✓
+- V5 (37x37): max = 36 * 37 + 36 = 1368 (fits in 16 bits) ✓
+- V11 (61x61): max = 60 * 61 + 60 = 3720 (fits in 16 bits) ✓
+- V40 (177x177): max = 176 * 177 + 176 = 31328 (fits in 16 bits) ✓
 
 All versions are safe, but this test documents the constraint.
 """
@@ -54,7 +54,7 @@ class TestCoordinateOverflow:
         # Verify it fits in 16 bits (< 65536)
         assert max_bit_index < 65536, (
             f"V{version_id}: bit_index {max_bit_index} exceeds 16-bit limit! "
-            f"Size: {module_count}×{module_count}"
+            f"Size: {module_count}x{module_count}"
         )
 
         # Also verify intermediate calculation (row * module_count)
@@ -210,7 +210,7 @@ class TestCoordinateOverflow:
         """
         Test canvas coordinate to module coordinate conversion
 
-        For a 32×32 canvas with 1-pixel quiet zone:
+        For a 32x32 canvas with 1-pixel quiet zone:
         - Canvas pixel 0 → quiet zone (out of bounds)
         - Canvas pixel 1 → module 0
         - Canvas pixel 29 → module 28

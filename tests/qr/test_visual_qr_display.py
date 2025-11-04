@@ -168,10 +168,10 @@ class TestVisualQRDisplay:
         assert finder_detected, "No finder pattern detected in tile 0"
 
     def test_finder_pattern_structure_strict(self, emulator):
-        """Validate exact 7×7 finder pattern structure in all three corners."""
+        """Validate exact 7x7 finder pattern structure in all three corners."""
         print("\n=== Strict Finder Pattern Validation ===")
 
-        # Expected finder pattern structure (7×7):
+        # Expected finder pattern structure (7x7):
         # ███████  (row 0: all dark)
         # █·····█  (row 1: dark border, light interior)
         # █·███·█  (row 2-4: dark border, light ring, dark center)
@@ -219,13 +219,13 @@ class TestVisualQRDisplay:
         if not bottom_left_ok:
             pytest.fail("Bottom-left finder pattern structure is incorrect!")
 
-        print("✓ All three finder patterns have correct 7×7 structure")
+        print("✓ All three finder patterns have correct 7x7 structure")
 
     def _decode_all_tiles_to_pixels(self, emulator):
         """
-        Decode all 16 tiles from VRAM into a 32×32 pixel matrix.
+        Decode all 16 tiles from VRAM into a 32x32 pixel matrix.
 
-        Returns a 32×32 array where each element is 0 (light) or 1 (dark).
+        Returns a 32x32 array where each element is 0 (light) or 1 (dark).
         """
         pixel_matrix = [[0 for _ in range(32)] for _ in range(32)]
 
@@ -253,7 +253,7 @@ class TestVisualQRDisplay:
                     # Map to binary: 0=light, 1=dark
                     is_dark = 1 if pixel_value == 3 else 0
 
-                    # Calculate position in 32×32 matrix
+                    # Calculate position in 32x32 matrix
                     canvas_row = tile_row * 8 + pixel_row
                     canvas_col = tile_col * 8 + pixel_col
                     pixel_matrix[canvas_row][canvas_col] = is_dark
@@ -262,7 +262,7 @@ class TestVisualQRDisplay:
 
     def _check_finder_at_position(self, pixel_matrix, start_row, start_col, expected_pattern, name):
         """
-        Check if the 7×7 finder pattern matches at the given position.
+        Check if the 7x7 finder pattern matches at the given position.
 
         Returns True if pattern matches, False otherwise.
         """
@@ -292,7 +292,7 @@ class TestVisualQRDisplay:
                 print(f"    ... and {len(mismatches) - 5} more")
             return False
         else:
-            print(f"  ✓ {name} finder: 7×7 structure correct")
+            print(f"  ✓ {name} finder: 7x7 structure correct")
             return True
 
     def test_palette_is_binary(self, emulator):
@@ -417,8 +417,8 @@ class TestVisualQRDisplay:
         Reference implementation: convert matrix to 16 2bpp tiles.
 
         This mimics QRBuildTileFromMatrix logic:
-        - For each tile (4×4 grid)
-        - For each pixel (8×8 per tile)
+        - For each tile (4x4 grid)
+        - For each pixel (8x8 per tile)
         - Map tile+pixel → canvas → module → lookup bit in matrix
         - Build 2bpp bytes
         """
@@ -491,12 +491,12 @@ class TestVisualQRDisplay:
         qr.add_data(test_url)
         qr.make(fit=False)
 
-        # Get reference matrix (29×29)
+        # Get reference matrix (29x29)
         ref_matrix = qr.get_matrix()
         ref_size = len(ref_matrix)
-        print(f"Reference QR matrix: {ref_size}×{ref_size}")
+        print(f"Reference QR matrix: {ref_size}x{ref_size}")
 
-        # Convert reference to 32×32 canvas with 1-pixel quiet zone
+        # Convert reference to 32x32 canvas with 1-pixel quiet zone
         ref_canvas = [[0 for _ in range(32)] for _ in range(32)]
         for row in range(ref_size):
             for col in range(ref_size):
@@ -798,7 +798,7 @@ class TestVisualQRDisplay:
 
     def _has_finder_pattern_at(self, pixel_matrix, start_row, start_col):
         """Check if there's a finder-like pattern at position (simple check)."""
-        # Just check if there are both dark and light pixels in 7×7 region
+        # Just check if there are both dark and light pixels in 7x7 region
         dark_count = 0
         light_count = 0
 
@@ -881,7 +881,7 @@ class TestVisualQRDisplay:
     def _check_data_entropy(self, pixel_matrix):
         """Check that data region has reasonable variation (not all same)."""
         # Sample the data region (excluding finder patterns and timing)
-        # Just check a 10×10 region in the middle-ish area
+        # Just check a 10x10 region in the middle-ish area
         dark_count = 0
         light_count = 0
 
