@@ -26,6 +26,8 @@ import argparse
 import subprocess
 import sys
 import json
+import multiprocessing
+import queue
 from pathlib import Path
 from typing import Optional
 
@@ -46,6 +48,15 @@ class Colors:
     FAIL = '\033[91m'
     ENDC = '\033[0m'
     BOLD = '\033[1m'
+
+
+RAM_SNAPSHOT_SYMBOLS: dict[str, int] = {
+    "wQRURLBuffer": 47,
+    "wQRCodewords": 70,
+    "wQRMatrix": 106,
+    "wQRTileBuffer": 16,
+    "wCurrentQRVersionPtr": 2,
+}
 
 
 def print_step(msg: str):
@@ -201,15 +212,80 @@ def load_symbol_addresses(sym_path: Path, labels: dict[str, int]) -> Optional[di
     return addresses
 
 
+def _collect_ram_snapshot(result_queue: "multiprocessing.Queue", rom_path: str, sym_path: str, frames: int) -> None:
+    """Worker that runs PyBoy and posts the collected RAM snapshot data to the queue."""
+    from pathlib import Path
+
+    try:
+        try:
+            from pyboy import PyBoy
+        except ImportError as exc:
+            raise RuntimeError("PyBoy not installed") from exc
+
+        rom = Path(rom_path)
+        sym = Path(sym_path)
+
+        addresses = load_symbol_addresses(sym, RAM_SNAPSHOT_SYMBOLS)
+        if addresses is None:
+            raise RuntimeError("Required QR symbols missing from symbol map")
+
+        try:
+            pyboy = PyBoy(str(rom), window="null", sound=False)
+        except Exception as exc:
+            raise RuntimeError(f"Failed to start PyBoy: {exc}") from exc
+
+        frames_requested = max(frames, 0)
+        frame_count = 0
+        interrupted = False
+
+        try:
+            try:
+                while frame_count < frames_requested:
+                    batch_size = min(30, frames_requested - frame_count)
+                    for _ in range(batch_size):
+                        pyboy.tick()
+                        frame_count += 1
+
+                    if frame_count % 120 == 0 and frame_count > 0:
+                        print(f"  ... progressed to frame {frame_count}/{frames_requested}", flush=True)
+            except KeyboardInterrupt:
+                interrupted = True
+                print(f"\nInterrupted at frame {frame_count}/{frames_requested}", flush=True)
+
+            sections: dict[str, list[int]] = {}
+            for label, length in RAM_SNAPSHOT_SYMBOLS.items():
+                base_addr = addresses[label]
+                sections[label] = [pyboy.memory[base_addr + offset] for offset in range(length)]
+
+            snapshot = {
+                "rom": str(rom),
+                "symbols": str(sym),
+                "frames": frame_count,
+                "frames_requested": frames_requested,
+                "interrupted": interrupted or frame_count < frames_requested,
+                "sections": {
+                    label: [f"{byte:02X}" for byte in data]
+                    for label, data in sections.items()
+                },
+            }
+            result_queue.put({"success": True, "data": snapshot})
+        finally:
+            pyboy.stop()
+    except Exception as exc:
+        # Post error to queue so parent can handle it
+        result_queue.put({"success": False, "error": str(exc), "error_type": type(exc).__name__})
+
+
 def dump_ram_snapshot(
     rom_path: Path,
     sym_path: Path,
     frames: int,
     output_base: Path,
+    timeout: Optional[float],
 ) -> bool:
-    """Run ROM in PyBoy and dump QR-related RAM buffers."""
+    """Run ROM in PyBoy under a watchdog and dump QR-related RAM buffers."""
     try:
-        from pyboy import PyBoy
+        from pyboy import PyBoy as _PyBoy  # noqa: F401
     except ImportError:
         print_warning("PyBoy not installed - cannot dump RAM state")
         print("Install with: pip install pyboy")
@@ -219,69 +295,63 @@ def dump_ram_snapshot(
         print_error(f"ROM not found: {rom_path}")
         return False
 
+    if not sym_path.exists():
+        print_error(f"Symbol file not found: {sym_path}")
+        return False
+
     print_step(f"Dumping RAM snapshot (frames={frames})")
 
-    required_symbols = {
-        "wQRURLBuffer": 47,
-        "wQRCodewords": 70,
-        "wQRMatrix": 106,
-        "wQRTileBuffer": 16,
-        "wCurrentQRVersionPtr": 2,
-    }
+    watchdog_seconds = timeout
+    if watchdog_seconds is None:
+        # Roughly assume 60 FPS and add buffer time.
+        watchdog_seconds = max(30.0, frames / 30.0 if frames > 0 else 30.0)
 
-    addresses = load_symbol_addresses(sym_path, required_symbols)
-    if addresses is None:
-        return False
+    # Use spawn context for clean process isolation
+    ctx = multiprocessing.get_context("spawn")
+    result_queue: multiprocessing.Queue = ctx.Queue()
+    proc = ctx.Process(
+        target=_collect_ram_snapshot,
+        args=(result_queue, str(rom_path), str(sym_path), frames)
+    )
 
-    try:
-        pyboy = PyBoy(str(rom_path), window="null", sound=False)
-    except Exception as exc:
-        print_error(f"Failed to start PyBoy: {exc}")
-        return False
+    proc.start()
 
     try:
-        # Tick with periodic Ctrl+C checks (every 30 frames = 0.5 seconds)
-        frames_remaining = max(frames, 0)
-        frame_count = 0
-
         try:
-            while frame_count < frames_remaining:
-                # Tick in small batches to allow KeyboardInterrupt
-                batch_size = min(30, frames_remaining - frame_count)
-                for _ in range(batch_size):
-                    pyboy.tick()
-                    frame_count += 1
-
-                # Print progress every 120 frames (2 seconds)
-                if frame_count % 120 == 0 and frame_count > 0:
-                    print(f"  ... progressed to frame {frame_count}/{frames_remaining}")
-
+            result = result_queue.get(timeout=watchdog_seconds)
+        except queue.Empty:
+            # Watchdog timeout - ROM likely crashed or PyBoy hung
+            print_error(
+                f"RAM snapshot timed out after {watchdog_seconds:.0f}s; PyBoy likely hung or the ROM crashed"
+            )
+            print_warning("PyBoy process was terminated; no RAM snapshot saved")
+            return False
         except KeyboardInterrupt:
-            print_warning(f"\nInterrupted at frame {frame_count}/{frames_remaining}")
-            print("Capturing partial snapshot...")
+            # User pressed Ctrl+C - terminate immediately
+            print_warning("\nRAM dump interrupted - stopping PyBoy worker")
+            raise
+        finally:
+            # Always clean up the child process
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=5)
+                if proc.is_alive():
+                    # Process refused to die, force kill
+                    proc.kill()
+                    proc.join()
 
-        sections: dict[str, list[int]] = {}
-        for label, length in required_symbols.items():
-            base_addr = addresses[label]
-            data = [pyboy.memory[base_addr + offset] for offset in range(length)]
-            sections[label] = data
+        # Handle worker errors
+        if not result["success"]:
+            error_type = result.get("error_type", "Exception")
+            error_msg = result.get("error", "Unknown error")
+            print_error(f"RAM dump failed: {error_type}: {error_msg}")
+            return False
 
-        # Include some derived fields for convenience
-        snapshot = {
-            "rom": str(rom_path),
-            "symbols": str(sym_path),
-            "frames": frame_count,
-            "frames_requested": frames,
-            "interrupted": frame_count < frames_remaining,
-            "sections": {
-                label: [f"{byte:02X}" for byte in data]
-                for label, data in sections.items()
-            },
-        }
-    finally:
-        pyboy.stop()
+        snapshot = result["data"]
+    except KeyboardInterrupt:
+        # Re-raise after cleanup
+        raise
 
-    output_base = output_base
     if output_base.suffix:
         txt_path = output_base
         json_path = output_base.with_suffix(".json")
@@ -294,12 +364,12 @@ def dump_ram_snapshot(
 
     try:
         with txt_path.open("w") as txt_file:
-            for label in required_symbols:
+            for label in RAM_SNAPSHOT_SYMBOLS:
                 hex_line = " ".join(snapshot["sections"][label])
                 txt_file.write(f"{label}: {hex_line}\n")
-            txt_file.write(f"frames: {frames}\n")
-            txt_file.write(f"rom: {rom_path}\n")
-            txt_file.write(f"symbols: {sym_path}\n")
+            txt_file.write(f"frames: {snapshot['frames_requested']}\n")
+            txt_file.write(f"rom: {snapshot['rom']}\n")
+            txt_file.write(f"symbols: {snapshot['symbols']}\n")
 
         with json_path.open("w") as json_file:
             json.dump(snapshot, json_file, indent=2)
@@ -307,7 +377,12 @@ def dump_ram_snapshot(
         print_error(f"Failed to write RAM snapshot: {exc}")
         return False
 
-    print_success(f"RAM snapshot saved to {txt_path} and {json_path}")
+    if snapshot["interrupted"]:
+        print_warning(
+            f"RAM snapshot saved to {txt_path} and {json_path} (partial capture at frame {snapshot['frames']})"
+        )
+    else:
+        print_success(f"RAM snapshot saved to {txt_path} and {json_path}")
     return True
 
 
@@ -455,6 +530,11 @@ def main():
         help="Frames to run before capturing RAM snapshot (default: 900)"
     )
     parser.add_argument(
+        "--dump-timeout",
+        type=float,
+        help="Seconds before aborting the RAM dump (default: derived from frames)"
+    )
+    parser.add_argument(
         "--dump-output",
         type=str,
         default="dump",
@@ -524,7 +604,7 @@ def main():
             sym_path = project_root / f"qr_test_v{version_id}.sym"
 
         output_base = resolve_path(args.dump_output)
-        if not dump_ram_snapshot(rom_path, sym_path, args.dump_frames, output_base):
+        if not dump_ram_snapshot(rom_path, sym_path, args.dump_frames, output_base, args.dump_timeout):
             all_success = False
 
     # Print summary

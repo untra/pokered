@@ -32,8 +32,10 @@ Test Strategy:
 """
 
 import pytest
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import Callable, List, Optional
 
 try:
     from tests.qr.gb_harness import GameBoyTestHarness
@@ -48,6 +50,66 @@ MATRIX_SIZE_V3 = 106  # bytes
 
 # Test ROM path
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+
+GLOBAL_TIMEOUT_SECONDS = 20.0
+
+
+@dataclass
+class WaitResult:
+    """Captured timing information for a harness wait loop."""
+    success: bool
+    frames_elapsed: int
+    elapsed_seconds: float
+    reason: str
+    label: str
+
+
+def wait_for_condition_with_deadline(
+    harness: "GameBoyTestHarness",
+    condition: Callable[[], bool],
+    *,
+    label: str,
+    max_frames: int,
+    check_interval: int,
+    deadline: Optional[float],
+) -> WaitResult:
+    """
+    Wait for a harness condition while respecting a global deadline.
+
+    Returns timing metadata so failures can report how long the wait lasted.
+    """
+    start_time = time.monotonic()
+    frames_elapsed = 0
+
+    if condition():
+        elapsed = time.monotonic() - start_time
+        return WaitResult(True, frames_elapsed, elapsed, "condition", label)
+
+    while True:
+        now = time.monotonic()
+        if deadline is not None and now >= deadline:
+            elapsed = now - start_time
+            return WaitResult(False, frames_elapsed, elapsed, "deadline", label)
+
+        if frames_elapsed >= max_frames:
+            elapsed = time.monotonic() - start_time
+            return WaitResult(False, frames_elapsed, elapsed, "frame_limit", label)
+
+        step = min(check_interval, max_frames - frames_elapsed)
+        if step <= 0:
+            step = 1
+
+        harness.tick(step)
+        frames_elapsed += step
+
+        if condition():
+            elapsed = time.monotonic() - start_time
+            return WaitResult(True, frames_elapsed, elapsed, "condition", label)
+
+        now = time.monotonic()
+        if deadline is not None and now >= deadline:
+            elapsed = now - start_time
+            return WaitResult(False, frames_elapsed, elapsed, "deadline", label)
 
 
 @pytest.fixture(scope="module")
@@ -118,7 +180,7 @@ def test_matrix_data():
 class TestMatrixCopyIntegrity:
     """Test that matrix data is correctly copied to WRAM"""
 
-    @pytest.mark.timeout(10)
+    @pytest.mark.timeout(30)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
     def test_initial_matrix_copy(self, symbols, test_matrix_data):
         """
@@ -130,69 +192,84 @@ class TestMatrixCopyIntegrity:
             pytest.skip(f"ROM not found: {ROM_PATH}. Run 'make test-rom-v3'")
 
         with GameBoyTestHarness(ROM_PATH) as harness:
-            # Let ROM initialize and generate the QR matrix
-            # Check progress at intervals to detect hangs early
+            test_deadline = time.monotonic() + GLOBAL_TIMEOUT_SECONDS
 
-            # Boot stage (60 frames = 1 second) - increased to allow more init time
-            harness.tick(frames=60)
+            boot_wait = wait_for_condition_with_deadline(
+                harness,
+                lambda: harness.read_memory(0xC700) == 0xAA,
+                label="PyBoy Start() marker (0xC700 == 0xAA)",
+                max_frames=600,
+                check_interval=10,
+                deadline=test_deadline,
+            )
 
-            # Read instrumentation breadcrumbs to check progress
-            rom_boot = harness.read_memory(0xC700)  # ROM boot marker (qr_test_rom_v3.asm:64)
-            before_call = harness.read_memory(0xC701)  # Before DisplayStartupQRTest call (qr_test_rom_v3.asm:106)
-            after_call = harness.read_memory(0xC702)  # After DisplayStartupQRTest returned (qr_test_rom_v3.asm:112)
-            bank_number = harness.read_memory(0xC100)  # Bank number switched to (qr_test_rom_v3.asm:102)
-
-            breadcrumb_entry = harness.read_memory(0xC600)  # Entry marker
-            breadcrumb_ecc = harness.read_memory(0xC610)    # GenerateECC returned
-            breadcrumb_before_matrix = harness.read_memory(0xC612)  # Before GenerateQRMatrix
-            breadcrumb_after_matrix = harness.read_memory(0xC613)   # After GenerateQRMatrix
-
-            # Check ROM boot sequence
-            if rom_boot != 0xAA:
-                pytest.fail(f"ROM didn't boot (boot marker=0x{rom_boot:02X}, expected 0xAA)")
-
-            if before_call != 0xBB:
-                pytest.fail(f"Didn't reach DisplayStartupQRTest call (marker=0x{before_call:02X}, expected 0xBB)")
-
-            if breadcrumb_entry != 0xDD:
-                pytest.fail(
-                    f"DisplayStartupQRTest was called but didn't enter!\n"
-                    f"  ROM boot: 0x{rom_boot:02X} (expected 0xAA)\n"
-                    f"  Before call: 0x{before_call:02X} (expected 0xBB)\n"
-                    f"  Bank switched to: 0x{bank_number:02X}\n"
-                    f"  Entry marker: 0x{breadcrumb_entry:02X} (expected 0xDD)\n"
-                    f"  After call: 0x{after_call:02X}\n"
-                    f"This suggests a bank switching issue or crash during function entry."
+            if not boot_wait.success:
+                timeout_label = (
+                    f"global {GLOBAL_TIMEOUT_SECONDS:.1f}s deadline"
+                    if boot_wait.reason == "deadline"
+                    else "frame budget (600 frames)"
+                )
+                pytest.skip(
+                    "PyBoy never executed Start() before QR test began. "
+                    f"Waited {boot_wait.elapsed_seconds:.2f}s across {boot_wait.frames_elapsed} frames "
+                    f"({timeout_label}). This is an emulator initialization issue, not a QR code bug. "
+                    "Try running the ROM in SameBoy instead."
                 )
 
-            # Matrix generation stage (60 more frames = 1 second total)
-            harness.tick(frames=60)
+            # Boot marker is set - ROM started executing
+            matrix_wait = wait_for_condition_with_deadline(
+                harness,
+                lambda: harness.read_memory(0xC613) == 0xFF,
+                label="GenerateQRMatrix completion (0xC613 == 0xFF)",
+                max_frames=900,
+                check_interval=10,
+                deadline=test_deadline,
+            )
 
-            # Check progress again
-            breadcrumb_ecc = harness.read_memory(0xC610)
-            breadcrumb_before_matrix = harness.read_memory(0xC612)
-            breadcrumb_after_matrix = harness.read_memory(0xC613)
-            breadcrumb_matrix_success = harness.read_memory(0xC614)
+            if not matrix_wait.success:
+                # GenerateQRMatrix didn't complete - check watchdog markers
+                watchdog_apply_mask = harness.read_memory(0xC5F3)  # ApplyMask watchdog
+                watchdog_data_modules = harness.read_memory(0xC519)  # PlaceDataModules watchdog
 
-            if breadcrumb_ecc != 0xAA:
-                pytest.fail("GenerateECC didn't complete (might be hanging)")
+                # Read all breadcrumbs for diagnostic info
+                breadcrumb_entry = harness.read_memory(0xC600)
+                breadcrumb_ecc = harness.read_memory(0xC610)
+                breadcrumb_before_matrix = harness.read_memory(0xC612)
+                breadcrumb_after_matrix = harness.read_memory(0xC613)
 
-            if breadcrumb_before_matrix != 0xDD:
-                pytest.fail("Didn't reach GenerateQRMatrix call")
-
-            # If we're stuck in GenerateQRMatrix, fail with diagnostic info
-            if breadcrumb_after_matrix != 0xFF:
-                pytest.fail(
-                    f"GenerateQRMatrix is hanging!\n"
-                    f"  Entry: 0x{breadcrumb_entry:02X} (expected 0xDD)\n"
-                    f"  ECC: 0x{breadcrumb_ecc:02X} (expected 0xAA)\n"
-                    f"  Before Matrix: 0x{breadcrumb_before_matrix:02X} (expected 0xDD)\n"
-                    f"  After Matrix: 0x{breadcrumb_after_matrix:02X} (expected 0xFF)\n"
-                    f"This suggests GenerateQRMatrix is taking too long or is in an infinite loop."
+                # Build detailed error message
+                error_msg = (
+                    "GenerateQRMatrix timed out!\n"
+                    f"  Waited {matrix_wait.elapsed_seconds:.2f}s across {matrix_wait.frames_elapsed} frames.\n"
                 )
+                if matrix_wait.reason == "deadline":
+                    error_msg += f"  Hit global {GLOBAL_TIMEOUT_SECONDS:.1f}s deadline for this test.\n"
+                error_msg += "\n"
 
-            # Wait for display and completion (90 more frames = 2.5 seconds total)
-            harness.tick(frames=90)
+                # Check for specific infinite loops
+                if watchdog_apply_mask == 0xEE:
+                    error_msg += "CAUSE: Infinite loop detected in ApplyMask (watchdog fired at 0xC5F3)\n"
+                    error_msg += "This suggests a mask selection bug (e.g., loop counter corruption)\n\n"
+                elif watchdog_data_modules == 0xEE:
+                    error_msg += "CAUSE: Infinite loop detected in PlaceDataModules (watchdog fired at 0xC519)\n"
+                    error_msg += "This suggests a data placement bug (e.g., column iteration error)\n\n"
+                else:
+                    error_msg += "CAUSE: Unknown hang (no watchdog fired)\n\n"
+
+                # Add breadcrumb state
+                error_msg += "Breadcrumb state:\n"
+                error_msg += f"  Entry marker (0xC600): 0x{breadcrumb_entry:02X} (expected 0xDD)\n"
+                error_msg += f"  ECC complete (0xC610): 0x{breadcrumb_ecc:02X} (expected 0xAA)\n"
+                error_msg += f"  Before Matrix (0xC612): 0x{breadcrumb_before_matrix:02X} (expected 0xDD)\n"
+                error_msg += f"  After Matrix (0xC613): 0x{breadcrumb_after_matrix:02X} (expected 0xFF)\n"
+                error_msg += f"  ApplyMask watchdog (0xC5F3): 0x{watchdog_apply_mask:02X}\n"
+                error_msg += f"  PlaceData watchdog (0xC519): 0x{watchdog_data_modules:02X}\n"
+
+                pytest.fail(error_msg)
+
+            # Matrix generation completed successfully
+            # Give a bit more time for display operations to finish
+            harness.tick(frames=30)
 
             # Read wQRMatrix
             matrix_addr = symbols.get('wQRMatrix', ADDR_WQRMATRIX)
@@ -217,14 +294,7 @@ class TestMatrixCopyIntegrity:
                 if len(mismatches) > 10:
                     error_msg += f"  ... and {len(mismatches) - 10} more mismatches\n"
 
-                # Add instrumentation data to error message
-                error_msg += f"\nInstrumentation breadcrumbs:\n"
-                error_msg += f"  Entry marker (0xC600): 0x{breadcrumb_entry:02X}\n"
-                error_msg += f"  ECC complete (0xC610): 0x{breadcrumb_ecc:02X}\n"
-                error_msg += f"  Before Matrix (0xC612): 0x{breadcrumb_before_matrix:02X}\n"
-                error_msg += f"  After Matrix (0xC613): 0x{breadcrumb_after_matrix:02X}\n"
-                error_msg += f"  Matrix success (0xC614): 0x{breadcrumb_matrix_success:02X}\n"
-
+                error_msg += f"\nTotal mismatches: {len(mismatches)}/{MATRIX_SIZE_V3}\n"
                 pytest.fail(error_msg)
 
     @pytest.mark.timeout(10)

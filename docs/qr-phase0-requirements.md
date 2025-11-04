@@ -4,9 +4,9 @@
 
 | Version | Modules (side) | Total codewords | Data codewords | ECC codewords | RS block layout | Alignment centers |
 |---------|----------------|-----------------|----------------|---------------|-----------------|-------------------|
-| V3-L    | 29             | 70              | 55             | 15            | 1 block × (55 data + 15 ECC) | [6, 22] |
-| V5-L    | 37             | 134             | 108            | 26            | 1 block × (108 data + 26 ECC) | [6, 30] |
-| V11-L   | 61             | 404             | 324            | 80            | 4 blocks × (81 data + 20 ECC) | [6, 30, 54] |
+| V3-L    | 29             | 70              | 55             | 15            | 1 block x (55 data + 15 ECC) | [6, 22] |
+| V5-L    | 37             | 134             | 108            | 26            | 1 block x (108 data + 26 ECC) | [6, 30] |
+| V11-L   | 61             | 404             | 324            | 80            | 4 blocks x (81 data + 20 ECC) | [6, 30, 54] |
 
 Notes:
 - Quiet zone is 4 modules on each edge (standard QR requirement).
@@ -19,21 +19,21 @@ Two display targets are relevant: the QR-spec quiet zone (1 px/module) and the
 
 ### 2.1 Spec-aligned canvas (modules + 4-module quiet zone)
 
-| Version | Pixel span | Tile grid (8×8) | Tile bytes | Packed matrix bytes |
+| Version | Pixel span | Tile grid (8x8) | Tile bytes | Packed matrix bytes |
 |---------|------------|-----------------|------------|---------------------|
-| V3-L    | 37 px      | 5×5 (25 tiles)  | 400 B      | 106 B               |
-| V5-L    | 45 px      | 6×6 (36 tiles)  | 576 B      | 172 B               |
-| V11-L   | 69 px      | 9×9 (81 tiles)  | 1,296 B    | 466 B               |
+| V3-L    | 37 px      | 5x5 (25 tiles)  | 400 B      | 106 B               |
+| V5-L    | 45 px      | 6x6 (36 tiles)  | 576 B      | 172 B               |
+| V11-L   | 69 px      | 9x9 (81 tiles)  | 1,296 B    | 466 B               |
 
 ### 2.2 Tooling target canvas (per requirements)
 
 | Version | Target pixels | Tile grid | Tile bytes | Packed matrix bytes |
 |---------|---------------|-----------|------------|---------------------|
-| V3-L    | 32 px         | 4×4       | 256 B      | 106 B               |
-| V5-L    | 40 px         | 5×5       | 400 B      | 172 B               |
-| V11-L   | 128 px        | 16×16     | 4,096 B    | 466 B               |
+| V3-L    | 32 px         | 4x4       | 256 B      | 106 B               |
+| V5-L    | 40 px         | 5x5       | 400 B      | 172 B               |
+| V11-L   | 128 px        | 16x16     | 4,096 B    | 466 B               |
 
-Additional working storage: URL buffer (≤ 81 chars for V5, ≤ 162 for V11), encoder scratch space (bit writers, pair counters), ECC buffers (per-block accumulators), and interleaving workspace. Expect ≥ 32 B extra for encoder state and ≥ 2×max block size (≈ 202 B) when interleaving V11 blocks unless streaming directly from ROM.
+Additional working storage: URL buffer (≤ 81 chars for V5, ≤ 162 for V11), encoder scratch space (bit writers, pair counters), ECC buffers (per-block accumulators), and interleaving workspace. Expect ≥ 32 B extra for encoder state and ≥ 2xmax block size (≈ 202 B) when interleaving V11 blocks unless streaming directly from ROM.
 
 ## 3. Game Boy Memory Constraints
 

@@ -15,6 +15,7 @@ DEF LCDCF_ON EQU %10000000
 DEF LCDCF_BG8000 EQU %00010000
 DEF LCDCF_BG9800 EQU %00000000  ; FIXED: Use tilemap at 9800-9BFF (bit 3=0)
 DEF LCDCF_BGON EQU %00000001
+DEF rROMB EQU $2000
 DEF _VRAM EQU $8000
 DEF _SCRN0 EQU $9800
 DEF vBGMap0 EQU $9800
@@ -59,6 +60,10 @@ SECTION "Joypad Interrupt", ROM0[$0060]
 SECTION "Main", ROM0[$0150]
 
 Start:
+	; INSTRUMENTATION: Mark that ROM booted
+	ld a, $AA
+	ld [$c700], a
+
 	; Disable interrupts during init
 	di
 
@@ -96,14 +101,23 @@ Start:
 	; INSTRUMENTATION: Store the bank number we're switching to
 	ld [$c100], a  ; Store bank number at a known address
 	call BankswitchTo
-	; INSTRUMENTATION: Store $2000 (ROM bank register) to verify switch
-	ld a, [$2000]
-	ld [$c101], a
+
+	; INSTRUMENTATION: Mark before calling DisplayStartupQRTest
+	ld a, $BB
+	ld [$c701], a
+
 	call DisplayStartupQRTest
 
+	; INSTRUMENTATION: Mark after DisplayStartupQRTest returned
+	ld a, $CC
+	ld [$c702], a
+
 	; QR code displayed - infinite loop for observation
+	; Note: Adding nops to slow loop and allow emulator to process frames
 .loop:
-	halt
+	nop
+	nop
+	nop
 	nop
 	jr .loop
 
@@ -206,7 +220,8 @@ WriteString:
 BankswitchTo:
 	; Switch to ROM bank in A
 	; For MBC1: write to $2000-$3FFF
-	ld [$2000], a
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
 	ret
 
 ; ============================================================================
@@ -234,11 +249,27 @@ FailStatusText:
 
 INCLUDE "data/qr/test_fixtures_v3.asm"
 INCLUDE "data/qr/test_matrix_fixtures.asm"
+INCLUDE "data/qr/qr_version_data.asm"
+INCLUDE "data/qr/qr_penalty_thresholds.asm"
+INCLUDE "data/qr/qr_format_info.asm"
 
 ; ============================================================================
 ; QR Code Implementation and Tests
 ; ============================================================================
 ; Note: These files define their own SECTION directives internally
+
+; QR Macros (must be included before any QR code that uses them)
+INCLUDE "macros/qr.asm"
+
+INCLUDE "engine/qr/qr_version.asm"
+
+; QR Matrix Generation (split into subsystems)
+INCLUDE "engine/qr/qr_math.asm"
+INCLUDE "engine/qr/qr_matrix_helpers.asm"
+INCLUDE "engine/qr/qr_matrix_data.asm"
+INCLUDE "engine/qr/qr_matrix_mask.asm"
+INCLUDE "engine/qr/qr_matrix_format.asm"
+INCLUDE "engine/qr/qr_matrix.asm"
 
 INCLUDE "engine/qr/qr_ecc.asm"
 INCLUDE "engine/qr/qr_ecc_test.asm"
@@ -254,9 +285,14 @@ SECTION "QR Code WRAM", WRAM0
 ; QR Code buffers for V3
 wQRURLBuffer:: ds 47           ; Input URL string (max 47 chars for QR V3)
 wQRCodewords:: ds 70           ; Data (44 bytes) + ECC (26 bytes)
-wQRMatrix:: ds 106             ; QR code matrix (29×29 modules = 106 bytes packed)
-wQRTileBuffer:: ds 16          ; Streaming staging buffer (1 tile × 16 bytes)
+wQRMatrix:: ds 106             ; QR code matrix (29x29 modules = 106 bytes packed)
+wQRRowBuffer:: ds 32           ; Row buffer for mask scoring
+wQRTileBuffer:: ds 16          ; Streaming staging buffer (1 tile x 16 bytes)
+wQRTempRow:: ds 1              ; Temp storage for row during pattern placement
+wQRTempCol:: ds 1              ; Temp storage for col during pattern placement
+wQRTempBank:: ds 1             ; Scratch storage for ROM bank during matrix lookups
 wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
+wQRECCLoopCounter:: ds 1       ; ECC outer loop counter (GenerateECC only)
 wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary)
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
@@ -265,3 +301,7 @@ wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor (Phase 5)
 wBankswitchHomeTemp:: ds 1     ; Temporary storage for target bank number
 wBankswitchHomeSavedROMBank:: ds 1   ; Saved ROM bank for BankswitchBack
 ; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm
+
+SECTION "QR Test HRAM", HRAM
+
+hLoadedROMBank:: db
