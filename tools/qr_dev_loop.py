@@ -229,6 +229,16 @@ def _collect_ram_snapshot(result_queue: "multiprocessing.Queue", rom_path: str, 
         if addresses is None:
             raise RuntimeError("Required QR symbols missing from symbol map")
 
+        # PyBoy crashes when an empty cartridge RAM file exists alongside the ROM.
+        ram_path = rom.parent / f"{rom.name}.ram"
+        if ram_path.exists():
+            try:
+                if ram_path.stat().st_size == 0:
+                    ram_path.unlink()
+            except OSError:
+                # Ignore cleanup failures; PyBoy will raise a clearer error.
+                pass
+
         try:
             pyboy = PyBoy(str(rom), window="null", sound=False)
         except Exception as exc:

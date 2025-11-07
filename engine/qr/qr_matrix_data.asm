@@ -18,6 +18,13 @@ PlaceDataModules::
 	ld a, $D0
 	ld [$c510], a
 
+	; INSTRUMENTATION: Initialize bit placement counter (moved to HRAM)
+	push af
+	xor a
+	ldh [$FFAA], a  ; Bits placed counter (moved to HRAM)
+	ldh [$FFAB], a  ; First-10-placements counter (moved to HRAM)
+	pop af
+
 	; Get module_count for dynamic calculations
 	; For V3: 29-1 = 28, For V5: 37-1 = 36, For V11: 61-1 = 60
 	call GetModuleCount  ; a = module_count
@@ -166,6 +173,48 @@ PlaceDataModules::
 .try_place_bit:
 	; Check if reserved
 	call IsModuleReserved
+
+	; INSTRUMENTATION: Log IsModuleReserved result for first 10 attempts (moved to HRAM)
+	push af
+	push hl
+	ldh a, [$FFAB]
+	cp 10
+	jr nc, .skip_reserve_log
+	jr c, .do_reserve_log
+	jr z, .do_reserve_log
+.do_reserve_log:
+	; Calculate offset: counter * 3
+	add a, a  ; * 2
+	push bc
+	ld c, a
+	ldh a, [$FFAB]
+	add a, c  ; + counter = * 3
+	pop bc
+	ld l, a
+	ld h, 0
+	ld de, $FFB0
+	add hl, de  ; hl = $FFB0 + (counter * 3)
+
+	ld a, b
+	ld [hli], a  ; Save row
+	ld a, c
+	ld [hli], a  ; Save col
+	pop af
+	push af
+	ld a, 0
+	jr nc, .not_reserved
+	ld a, 1
+.not_reserved:
+	ld [hl], a   ; Save reserved flag (0=not reserved, 1=reserved)
+
+	; Increment counter
+	ldh a, [$FFAB]
+	inc a
+	ldh [$FFAB], a
+.skip_reserve_log:
+	pop hl
+	pop af
+
 	jr c, .skip  ; Skip if reserved
 
 	; Get next bit from codewords
@@ -233,9 +282,24 @@ PlaceDataModules::
 	jr z, .set_light
 
 	call SetModuleDark
+
+	; INSTRUMENTATION: Increment bits placed counter (moved to HRAM)
+	push af
+	ldh a, [$FFAA]
+	inc a
+	ldh [$FFAA], a
+	pop af
+
 	jr .advance_bit
 .set_light:
 	call SetModuleLight
+
+	; INSTRUMENTATION: Increment bits placed counter (moved to HRAM)
+	push af
+	ldh a, [$FFAA]
+	inc a
+	ldh [$FFAA], a
+	pop af
 
 .advance_bit:
 	; Increment bit position

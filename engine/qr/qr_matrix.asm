@@ -33,6 +33,14 @@ SECTION "QR Matrix Generator", ROMX
 GenerateQRMatrix::
 	qr_breadcrumb $AA, $c500
 
+	; INSTRUMENTATION: Initialize GetModuleAddress call counter (moved to HRAM)
+	push af
+	xor a
+	ldh [$FF80], a  ; Clear call counter
+	ldh [$FF81], a  ; Clear invalid coords flag
+	ldh [$FF84], a  ; Clear out-of-bounds address flag
+	pop af
+
 	; 0. Load current version descriptor (Phase 2.5)
 	call LoadCurrentVersion
 
@@ -131,15 +139,29 @@ GenerateQRMatrix::
 	ld [$c50A], a
 	pop af
 
-	; 7. Choose and apply best mask pattern
-	call ChooseBestMaskWithHeuristic  ; a = best mask (threshold-based early exit)
+	; INSTRUMENTATION: Save first 16 bytes of unmasked matrix to $C600-$C60F
+	push bc
+	push de
+	push hl
+	ld hl, wQRMatrix
+	ld de, $C600
+	ld bc, 16
+	call QRMemcpy
+	pop hl
+	pop de
+	pop bc
+
+	; 7. Apply fixed mask pattern (performance-optimized: no penalty scoring)
+	ld a, 0                           ; Use fixed mask 0 (checkerboard - best for DMG)
+	call ApplyFixedMask               ; Apply mask, returns validated mask index in a
+	; INSTRUMENTATION: Save selected mask for debugging
+	ld [$c5FB], a  ; Store selected mask index (0 or 1)
 	; INSTRUMENTATION: Check if we returned
 	push af
 	ld a, $CA
-	ld [$c5FA], a  ; Returned from ChooseBestMask
+	ld [$c5FA], a  ; Returned from ApplyFixedMask
 	pop af
 	push af              ; Save for format info
-	call ApplyMask
 	; INSTRUMENTATION
 	push af
 	ld a, $C6
@@ -167,30 +189,40 @@ GenerateQRMatrix::
 PlaceFinderPatterns::
 	; DEBUG: Entry breadcrumb
 	ld a, $B0
-	ld [$c520], a
+	ld [$c530], a
 
 	; Get module_count from descriptor
 	call GetModuleCount  ; a = module_count
-	ld d, a              ; Save module_count in d
+	ld [wQRBitPosition], a  ; Save module_count to scratch RAM (PlaceSingleFinder destroys d/e!)
 
-	; Top-left finder: (0, 0)
+	; Top-left finder: (row=0, col=0)
 	ld b, 0
 	ld c, 0
 	call PlaceSingleFinder
 
-	; Top-right finder: (module_count - 7, 0)
-	ld a, d
+	; Top-right finder: (row=0, col=module_count-7)
+	; For V3: (0, 22) - top row, rightmost columns
+	ld a, $B1            ; DEBUG: Breadcrumb before top-right
+	ld [$c531], a
+	ld b, 0              ; row = 0 (top)
+	ld a, [wQRBitPosition]  ; Restore module_count from scratch RAM
 	sub 7
-	ld b, a
-	ld c, 0
+	ld c, a              ; col = module_count - 7 = 22
 	call PlaceSingleFinder
+	ld a, $B2            ; DEBUG: Breadcrumb after top-right
+	ld [$c532], a
 
-	; Bottom-left finder: (0, module_count - 7)
-	ld b, 0
-	ld a, d
+	; Bottom-left finder: (row=module_count-7, col=0)
+	; For V3: (22, 0) - bottom rows, leftmost column
+	ld a, $B3            ; DEBUG: Breadcrumb before bottom-left
+	ld [$c533], a
+	ld a, [wQRBitPosition]  ; Restore module_count from scratch RAM
 	sub 7
-	ld c, a
+	ld b, a              ; row = module_count - 7 = 22
+	ld c, 0              ; col = 0 (left)
 	call PlaceSingleFinder
+	ld a, $B4            ; DEBUG: Breadcrumb after bottom-left
+	ld [$c534], a
 
 	ret
 
@@ -387,7 +419,7 @@ PlaceSeparators::
 PlaceTimingPatterns::
 	; DEBUG: Entry breadcrumb
 	ld a, $C0
-	ld [$c521], a
+	ld [$c531], a
 
 	; Calculate timing pattern length: module_count - 16
 	; For V3: 29 - 16 = 13
@@ -447,7 +479,7 @@ PlaceTimingPatterns::
 PlaceAlignmentPattern::
 	; DEBUG: Entry breadcrumb
 	ld a, $C5
-	ld [$c522], a
+	ld [$c532], a
 
 	; Get alignment pattern position from descriptor
 	call GetAlignmentTablePtr  ; hl = alignment table

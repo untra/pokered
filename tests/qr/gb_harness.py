@@ -57,6 +57,17 @@ class GameBoyTestHarness:
         if not rom_path.exists():
             raise FileNotFoundError(f"ROM file not found: {rom_path}")
 
+        # PyBoy refuses to load if an empty battery file is present.
+        # Delete zero-byte saves produced by interrupted emulator runs.
+        ram_path = rom_path.parent / f"{rom_path.name}.ram"
+        if ram_path.exists():
+            try:
+                if ram_path.stat().st_size == 0:
+                    ram_path.unlink()
+            except OSError:
+                # If we can't unlink it, fall back to bumping the load error later.
+                pass
+
         # Initialize PyBoy
         window_type = "null" if headless else "SDL2"
         self.pyboy = PyBoy(

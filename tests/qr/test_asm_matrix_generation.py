@@ -7,9 +7,6 @@ Uses PyBoy emulator to run actual Game Boy code and compare memory.
 This implements the end-to-end test for Phase 5 (QR Matrix Generation):
 - Fixed pattern placement (finders, timing, alignment)
 - Data module placement (zigzag algorithm)
-- All 8 mask pattern formulas
-- Penalty scoring algorithm
-- Best mask selection logic
 - Format information encoding
 
 Prerequisites:
@@ -163,9 +160,6 @@ def test_asm_complete_matrix_generation_bulbasaur(harness, symbols):
     This is THE critical test - validates entire Phase 5 pipeline:
     - Fixed pattern placement (finders, timing, alignment)
     - Data module placement (zigzag)
-    - All 8 mask formulas
-    - Penalty scoring
-    - Best mask selection
     - Format information
     """
     test_case = TEST_CASES[0]  # Bulbasaur

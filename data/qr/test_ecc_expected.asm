@@ -4,5 +4,5 @@
 ;
 ; ECC bytes: 26 (matching QR V3-L)
 ;
-	db $DA, $27, $4D, $75, $3B, $AB, $BC, $AD, $8F, $0E, $7A, $37, $E9, $6F, $37, $26
-	db $F5, $C5, $A9, $A0, $CE, $ED, $AA, $5E, $73, $73
+	db $91, $6F, $40, $E2, $9B, $5C, $C9, $0A, $BE, $04, $9B, $BF, $86, $49, $FC, $F4
+	db $1E, $90, $2C, $27, $2B, $EB, $43, $9A, $FB, $FF

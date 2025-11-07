@@ -53,21 +53,20 @@ Phase 1 of the QR Code implementation for Pokémon Red is **100% COMPLETE**! We'
 - **Functionality**:
   - Fixed pattern placement (finders, timing, alignment)
   - Data module placement (zigzag from bottom-right)
-  - 8 mask pattern testing
-  - Penalty score calculation
+  - 2 mask pattern testing (0-1 only, DMG performance optimization)
   - Format information encoding
-  - Produces 29×29 QR code matrix
+  - Produces 29x29 QR code matrix
 - **Example**:
   ```python
   gen = QRMatrixGenerator()
-  matrix = gen.generate(codewords)  # Returns 29×29 matrix
+  matrix = gen.generate(codewords)  # Returns 29x29 matrix
   ```
 - **Visual Output**: ✅ Generates scannable QR codes!
   ```
   ██████████████      ██  ████████  ██    ██  ██████████████
   ██          ██    ██████████    ████  ██    ██          ██
   ██  ██████  ██                  ██    ██    ██  ██████  ██
-  (... full 29×29 matrix ...)
+  (... full 29x29 matrix ...)
   ```
 
 ### 2. ✅ Test Infrastructure (100%)
@@ -191,7 +190,7 @@ EncodeAlphanumeric → wQRCodewords (44 bytes)
     ↓
 GenerateECC → wQRCodewords[44-69] (26 bytes)
     ↓
-GenerateQRMatrix → wQRMatrix (106 bytes, 29×29 packed)
+GenerateQRMatrix → wQRMatrix (106 bytes, 29x29 packed)
     ↓
 ConvertToTiles → wQRTileBuffer (256 bytes, 16 tiles)
     ↓
@@ -205,8 +204,8 @@ UNION with wTileMapBackup (480 bytes available):
 
 wQRURLBuffer:      47 bytes  - Input URL
 wQRCodewords:      70 bytes  - Data (44) + ECC (26)
-wQRMatrix:        106 bytes  - 29×29 packed bits
-wQRTileBuffer:    256 bytes  - 16 tiles (4×4 grid)
+wQRMatrix:        106 bytes  - 29x29 packed bits
+wQRTileBuffer:    256 bytes  - 16 tiles (4x4 grid)
 wQRECCWorkspace:  100 bytes  - Temporary ECC calculation
 
 Total: ~479 bytes (fits perfectly in 480-byte overlay!)
@@ -350,7 +349,7 @@ Assembly validation happens through emulator (still fast!).
    - Visual validation
 
 5. **Tile Conversion** (Moderate - 4 hours)
-   - Extract 8×8 regions
+   - Extract 8x8 regions
    - Convert to 2bpp
    - VRAM copy
 

@@ -19,8 +19,8 @@ WriteFormatInfo::
 	call WriteFormatBitsFirstCopy
 	call WriteFormatBitsSecondCopy
 
-	; Always set dark module at (8, 4*version + 9)
-	; For V3: (8, 21)
+	; Always set dark module at (4*version + 9, 8)
+	; For V3: (21, 8) - row = 4*version + 9, col = 8
 	call GetModuleCount        ; a = module_count (29 for V3)
 	; Calculate: version = (module_count - 17) / 4
 	; For V3: (29 - 17) / 4 = 3
@@ -28,13 +28,13 @@ WriteFormatInfo::
 	srl a
 	srl a                      ; a = version
 
-	; dark_col = 4 * version + 9
+	; dark_row = 4 * version + 9
 	add a, a
 	add a, a                   ; a = 4 * version
 	add a, 9                   ; a = 4 * version + 9
 
-	ld c, a                    ; c = dark_col
-	ld b, 8                    ; b = row 8
+	ld b, a                    ; b = dark_row = 4*version + 9
+	ld c, 8                    ; c = col 8
 	call SetModuleDark
 
 	pop af

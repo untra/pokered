@@ -20,19 +20,12 @@ sys.path.insert(0, str(project_root))
 from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 from tests.qr.test_alphanumeric import AlphanumericEncoder
 from tests.qr.test_ecc import QRReedSolomon
-
-# For QR matrix, we'll use qrcode library
-try:
-    import qrcode
-except ImportError:
-    print("ERROR: qrcode library not installed")
-    print("Install with: pip install qrcode[pil]")
-    sys.exit(1)
+from tests.qr.test_matrix import QRMatrixGenerator
 
 
 def generate_test_url_data(version_meta):
     """Generate encoded data for test URL"""
-    url = "HTTP://GBQR.US/"
+    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"  # Bulbasaur test case
     print(f"Test URL: {url} ({len(url)} characters)")
 
     # Encode to alphanumeric
@@ -45,31 +38,41 @@ def generate_test_url_data(version_meta):
     return url, data_bytes
 
 
-def generate_qr_matrix(url, version_meta):
-    """Generate QR code matrix for the URL"""
-    # Create QR code with same parameters as our implementation
-    qr = qrcode.QRCode(
-        version=version_meta.version_id,
-        error_correction=qrcode.constants.ERROR_CORRECT_L,
-        box_size=1,
-        border=0,
-    )
-    qr.add_data(url)
-    qr.make(fit=False)  # Don't auto-adjust version
+def generate_qr_matrix(url, version_meta, data_codewords, ecc_codewords):
+    """Generate QR code matrix using test_matrix implementation with 2-mask selection"""
+    all_codewords = data_codewords + ecc_codewords
 
-    # Get the matrix
-    matrix = qr.get_matrix()
+    # Generate complete matrix using Python reference
+    generator = QRMatrixGenerator(version_meta)
 
-    print(f"\nQR Matrix: {len(matrix)}x{len(matrix[0])}")
+    # Monkey-patch the _choose_best_mask method to only test first 2 masks (V3/DMG)
+    original_choose = generator._choose_best_mask
+    def choose_best_mask_2():
+        best_mask = 0
+        best_penalty = float('inf')
+        for mask_idx in range(2):  # Only test masks 0-1 for V3/DMG (performance optimization)
+            masked = generator._get_masked_matrix(mask_idx)
+            penalty = generator._calculate_penalty(masked)
+            if penalty < best_penalty:
+                best_penalty = penalty
+                best_mask = mask_idx
+        return best_mask
+
+    generator._choose_best_mask = choose_best_mask_2
+
+    # Generate matrix (uses our patched method)
+    matrix = generator.generate(all_codewords)
+
+    print(f"\nQR Matrix: {version_meta.module_count}x{version_meta.module_count}")
 
     # Convert to packed bits (row-major, 1 bit per module)
     packed_bits = []
     current_byte = 0
     bit_pos = 7
 
-    for row in matrix:
-        for module in row:
-            if module:
+    for row in range(version_meta.module_count):
+        for col in range(version_meta.module_count):
+            if matrix[row][col]:
                 current_byte |= (1 << bit_pos)
 
             bit_pos -= 1
@@ -181,11 +184,11 @@ def main():
     # Generate encoded URL
     url, data_bytes = generate_test_url_data(version_meta)
 
-    # Generate QR matrix
-    qr_packed, qr_matrix = generate_qr_matrix(url, version_meta)
-
     # Generate expected ECC bytes
     ecc_bytes = generate_expected_ecc(data_bytes, version_meta)
+
+    # Generate QR matrix (with data + ECC)
+    qr_packed, qr_matrix = generate_qr_matrix(url, version_meta, data_bytes, ecc_bytes)
 
     # Visualize
     visualize_qr(qr_matrix)

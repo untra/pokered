@@ -9,6 +9,7 @@ DEF rBGP EQU $FF47
 DEF rLY EQU $FF44
 DEF rSCX EQU $FF43
 DEF rSCY EQU $FF42
+DEF rDIV EQU $FF04
 DEF rIE EQU $FFFF
 DEF IEF_VBLANK EQU %00000001
 DEF LCDCF_ON EQU %10000000
@@ -96,6 +97,8 @@ Start:
 	ldh [rIE], a
 	ei
 
+	; REMOVED: Mod3 test (function no longer exists after Task 2 optimization)
+
 	; Run the visual QR display test (skip header/init for stability)
 	ld a, BANK(DisplayStartupQRTest)
 	; INSTRUMENTATION: Store the bank number we're switching to
@@ -142,6 +145,8 @@ ClearVRAM:
 	or c
 	jr nz, .loop
 	ret
+
+; REMOVED: TestMod3 function (Task 2 - Mod3 no longer needed after mask optimization)
 
 InitDisplay:
 	; Clear tilemap
@@ -250,35 +255,12 @@ FailStatusText:
 INCLUDE "data/qr/test_fixtures_v3.asm"
 INCLUDE "data/qr/test_matrix_fixtures.asm"
 INCLUDE "data/qr/qr_version_data.asm"
-INCLUDE "data/qr/qr_penalty_thresholds.asm"
 INCLUDE "data/qr/qr_format_info.asm"
-
-; ============================================================================
-; QR Code Implementation and Tests
-; ============================================================================
-; Note: These files define their own SECTION directives internally
-
-; QR Macros (must be included before any QR code that uses them)
-INCLUDE "macros/qr.asm"
-
-INCLUDE "engine/qr/qr_version.asm"
-
-; QR Matrix Generation (split into subsystems)
-INCLUDE "engine/qr/qr_math.asm"
-INCLUDE "engine/qr/qr_matrix_helpers.asm"
-INCLUDE "engine/qr/qr_matrix_data.asm"
-INCLUDE "engine/qr/qr_matrix_mask.asm"
-INCLUDE "engine/qr/qr_matrix_format.asm"
-INCLUDE "engine/qr/qr_matrix.asm"
-
-INCLUDE "engine/qr/qr_ecc.asm"
-INCLUDE "engine/qr/qr_ecc_test.asm"
-INCLUDE "engine/qr/qr_startup_test.asm"
 
 ; ============================================================================
 ; RAM Definitions
 ; ============================================================================
-; This must come AFTER the includes to avoid section context issues
+; IMPORTANT: Must come BEFORE QR includes so symbols are defined!
 
 SECTION "QR Code WRAM", WRAM0
 
@@ -300,8 +282,44 @@ wCurrentQRVersionPtr:: ds 2    ; Pointer to current QR version descriptor
 wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor (Phase 5)
 wBankswitchHomeTemp:: ds 1     ; Temporary storage for target bank number
 wBankswitchHomeSavedROMBank:: ds 1   ; Saved ROM bank for BankswitchBack
+
+; Performance measurement breadcrumbs (debug only)
+wQRDebugFrameStart:: ds 1      ; rDIV value at start of CalculatePenalty
+wQRDebugFrameEnd:: ds 1        ; rDIV value at end of CalculatePenalty
+wQRDebugRule1Start:: ds 1      ; rDIV at start of Rule 1
+wQRDebugRule1End:: ds 1        ; rDIV at end of Rule 1
+wQRDebugRule2Start:: ds 1      ; rDIV at start of Rule 2
+wQRDebugRule2End:: ds 1        ; rDIV at end of Rule 2
+wQRDebugRule3Start:: ds 1      ; rDIV at start of Rule 3
+wQRDebugRule3End:: ds 1        ; rDIV at end of Rule 3
+wQRDebugRule4Start:: ds 1      ; rDIV at start of Rule 4
+wQRDebugRule4End:: ds 1        ; rDIV at end of Rule 4
+
 ; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm
 
 SECTION "QR Test HRAM", HRAM
 
 hLoadedROMBank:: db
+
+; ============================================================================
+; QR Code Implementation and Tests
+; ============================================================================
+; Note: These files define their own SECTION directives internally
+
+; QR Macros (must be included before any QR code that uses them)
+INCLUDE "macros/qr.asm"
+
+INCLUDE "engine/qr/qr_version.asm"
+
+; QR Matrix Generation (split into subsystems)
+INCLUDE "engine/qr/qr_math.asm"
+INCLUDE "engine/qr/qr_matrix_helpers.asm"
+INCLUDE "engine/qr/qr_matrix_data.asm"
+; REMOVED: qr_matrix_penalty.asm - Using fixed mask strategy (10x faster)
+INCLUDE "engine/qr/qr_matrix_mask.asm"
+INCLUDE "engine/qr/qr_matrix_format.asm"
+INCLUDE "engine/qr/qr_matrix.asm"
+
+INCLUDE "engine/qr/qr_ecc.asm"
+INCLUDE "engine/qr/qr_ecc_test.asm"
+INCLUDE "engine/qr/qr_startup_test.asm"

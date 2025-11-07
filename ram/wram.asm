@@ -212,6 +212,18 @@ wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
 ; Far pointer to current QR version descriptor (available in ALL builds)
 wCurrentQRVersionPtr:: ds 2    ; Address of descriptor (16-bit)
 wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor (Phase 5)
+
+; Performance measurement breadcrumbs (debug only)
+wQRDebugFrameStart:: ds 1      ; rDIV value at start of CalculatePenalty
+wQRDebugFrameEnd:: ds 1        ; rDIV value at end of CalculatePenalty
+wQRDebugRule1Start:: ds 1      ; rDIV at start of Rule 1
+wQRDebugRule1End:: ds 1        ; rDIV at end of Rule 1
+wQRDebugRule2Start:: ds 1      ; rDIV at start of Rule 2
+wQRDebugRule2End:: ds 1        ; rDIV at end of Rule 2
+wQRDebugRule3Start:: ds 1      ; rDIV at start of Rule 3
+wQRDebugRule3End:: ds 1        ; rDIV at end of Rule 3
+wQRDebugRule4Start:: ds 1      ; rDIV at start of Rule 4
+wQRDebugRule4End:: ds 1        ; rDIV at end of Rule 4
 ENDU
 
 

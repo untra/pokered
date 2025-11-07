@@ -88,6 +88,18 @@ DisplayStartupQRTest::
 	ld [$c613], a  ; After GenerateQRMatrix call
 	pop af
 
+	; VERIFICATION: Capture function entry breadcrumbs to check for corruption
+	push af
+	push hl
+	ld a, [$c530]
+	ld [$c620], a  ; Should be $B0 (PlaceFinderPatterns)
+	ld a, [$c531]
+	ld [$c621], a  ; Should be $C0 (PlaceTimingPatterns)
+	ld a, [$c532]
+	ld [$c622], a  ; Should be $C5 (PlaceAlignmentPattern)
+	pop hl
+	pop af
+
 	jp nc, .display_failure
 
 	; INSTRUMENTATION: Mark dynamic matrix generation reached
@@ -389,7 +401,7 @@ DisplayStartupFailurePattern::
 ; Minimal QR Tile Conversion & Display Helpers (Phase 4.5)
 ; ============================================================
 
-DEF QR_MATRIX_SIZE        EQU 29
+; Note: QR_MATRIX_SIZE is defined in test_matrix_fixtures.asm
 DEF QR_CANVAS_SIZE        EQU 32
 DEF QR_TILE_SIZE          EQU 8
 DEF QR_CANVAS_TOP_OFFSET  EQU 1

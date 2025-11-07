@@ -360,7 +360,6 @@ SECTION "QR Code Bank", ROMX
 
 ; QR Version Descriptors (must be in same bank as accessor code for Option B)
 INCLUDE "data/qr/qr_version_data.asm"
-INCLUDE "data/qr/qr_penalty_thresholds.asm"
 INCLUDE "data/qr/qr_format_info.asm"
 
 ; QR Engine Modules (each declares its own SECTION internally)
@@ -374,7 +373,8 @@ INCLUDE "engine/qr/qr_ecc.asm"
 INCLUDE "engine/qr/qr_math.asm"           ; Math helpers (used by multiple modules)
 INCLUDE "engine/qr/qr_matrix_helpers.asm" ; Low-level helpers (GetModuleAddress, etc.)
 INCLUDE "engine/qr/qr_matrix_data.asm"    ; Data placement (zigzag pattern)
-INCLUDE "engine/qr/qr_matrix_mask.asm"    ; Mask selection and penalty calculation
+; REMOVED: qr_matrix_penalty.asm - Using fixed mask strategy (10x faster, no penalty scoring)
+INCLUDE "engine/qr/qr_matrix_mask.asm"    ; Mask selection and application
 INCLUDE "engine/qr/qr_matrix_format.asm"  ; Format information encoding
 INCLUDE "engine/qr/qr_matrix.asm"         ; Main orchestration and pattern placement
 
