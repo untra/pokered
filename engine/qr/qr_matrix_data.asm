@@ -14,17 +14,6 @@ SECTION "QR Matrix Data Placement", ROMX
 ; Output: wQRMatrix updated with data modules
 ; Destroys: all registers
 PlaceDataModules::
-	; DEBUG: Entry breadcrumb
-	ld a, $D0
-	ld [$c510], a
-
-	; INSTRUMENTATION: Initialize bit placement counter (moved to HRAM)
-	push af
-	xor a
-	ldh [$FFAA], a  ; Bits placed counter (moved to HRAM)
-	ldh [$FFAB], a  ; First-10-placements counter (moved to HRAM)
-	pop af
-
 	; Get module_count for dynamic calculations
 	; For V3: 29-1 = 28, For V5: 37-1 = 36, For V11: 61-1 = 60
 	call GetModuleCount  ; a = module_count
@@ -43,74 +32,73 @@ PlaceDataModules::
 	ld c, a              ; c = module_count - 1
 	ld d, ZIGZAG_UP      ; Direction: -1 = up, +1 = down
 
-	; DEBUG: Save initial column
-	ld a, c
-	ld [$c511], a
-
-	; WATCHDOG: Initialize loop counter (max 20 iterations: 28,26,24...8,5,3,1 = ~15 iterations)
-	push hl
-	ld hl, $c518  ; Watchdog counter location
-	ld [hl], 20   ; Max iterations
-	pop hl
-
 .column_pair_loop:
-	; WATCHDOG: Check iteration counter
-	push hl
-	ld hl, $c518
-	dec [hl]
-	ld a, [hl]
-	pop hl
-	jr z, .watchdog_timeout
-
-	; DEBUG: Save current column and direction
-	ld a, c
-	ld [$c512], a
-	ld a, d
-	ld [$c513], a
 	; Process current 2-column strip
-	; Reset row based on direction
-	ld a, d
-	cp ZIGZAG_UP
-	jr nz, .going_down
-	; Going up: start at bottom (row = module_count - 1)
-	ld a, [$c51F]        ; a = module_count
-	dec a                ; a = module_count - 1
-	ld b, a              ; b = module_count - 1
-	jr .process_strip
-.going_down:
-	; Going down: start at top (row 0)
-	ld b, 0
-
-.process_strip:
-	; Process entire column strip (module_count rows)
+	; Use counter-based approach matching Python reference:
+	; Counter goes 0 -> module_count-1 (0 -> 28 for V3)
+	; Row is calculated from counter based on direction
 	push de  ; Save direction
-	ld a, [$c51F]        ; a = module_count
-	ld e, a              ; e = module_count (row counter)
+
+	; Initialize counter to 0
+	ld e, 0
 
 .row_loop:
-	; Try to place bit in right column first, then left
-	push bc
-	push de
-	call .try_place_bit
-	pop de
-	pop bc
-
-	; Try left column
-	push bc
-	push de
-	dec c  ; Move to left column
-	call .try_place_bit
-	inc c  ; Restore column
-	pop de
-	pop bc
-
-	; Move to next row
+	; Calculate row from counter based on direction
+	; Going UP: row = module_count - 1 - counter
+	; Going DOWN: row = counter
 	ld a, d
-	add a, b
-	ld b, a
+	cp ZIGZAG_UP
+	jr nz, .calc_row_down
 
-	dec e
-	jr nz, .row_loop
+.calc_row_up:
+	; Going UP: row = (module_count - 1) - counter
+	ld a, [$c51F]        ; a = module_count
+	dec a                ; a = module_count - 1
+	sub e                ; a = (module_count - 1) - counter
+	ld b, a              ; b = row
+	jr .row_calculated
+
+.calc_row_down:
+	; Going DOWN: row = counter
+	ld a, e
+	ld b, a              ; b = row
+
+.row_calculated:
+	; CRITICAL FIX: Save coordinates to temp storage to avoid register corruption
+	; We need to place in RIGHT column first, then LEFT column
+	; Original code modified C between push/pop causing register corruption
+
+	; Save current row/col to temp storage
+	ld a, b
+	ld [$c520], a  ; Save row
+	ld a, c
+	ld [$c521], a  ; Save right column
+
+	; Place RIGHT column (c)
+	push de
+	call .try_place_bit
+	pop de
+
+	; Restore coordinates and place LEFT column (c-1)
+	ld a, [$c520]
+	ld b, a        ; Restore row
+	ld a, [$c521]
+	dec a          ; col - 1 (left column)
+	ld c, a
+	push de
+	call .try_place_bit
+	pop de
+
+	; Restore original column value for loop continuation
+	ld a, [$c521]
+	ld c, a
+
+	; Advance counter
+	inc e
+	; Check if counter reached module_count
+	ld a, [$c51F]        ; Load module_count
+	cp e                 ; Compare module_count with counter
+	jp nz, .row_loop     ; Continue if counter < module_count (changed to jp)
 
 	pop de  ; Restore direction
 
@@ -119,21 +107,11 @@ PlaceDataModules::
 	sub 2
 	ld c, a
 
-	; DEBUG: Save column after decrement
-	ld [$c514], a
-
 	; Check if we need to skip timing column
 	cp 6
 	jr nz, .no_skip
 	dec c  ; Skip column 6
-	; DEBUG: Save column after skip
-	ld a, c
-	ld [$c515], a
 .no_skip:
-
-	; DEBUG: Save column before negative check
-	ld a, c
-	ld [$c516], a
 
 	; Check if done (column < 0)
 	; Column should be: 28, 26, 24, ..., 8, 5, 3, 1, then negative/wrap
@@ -152,18 +130,9 @@ PlaceDataModules::
 	inc a      ; Add 1 (two's complement negation)
 	ld d, a
 
-	jr .column_pair_loop
-
-.watchdog_timeout:
-	; WATCHDOG: Timeout occurred - log error and exit
-	ld a, $EE
-	ld [$c519], a  ; Error marker
-	; Fall through to .done
+	jp .column_pair_loop  ; Changed to jp due to long distance
 
 .done:
-	; DEBUG: Exit breadcrumb
-	ld a, $DF
-	ld [$c517], a
 	ret
 
 
@@ -171,51 +140,9 @@ PlaceDataModules::
 ; Input: b=row, c=col
 ; Destroys: nothing (uses stack)
 .try_place_bit:
-	; Check if reserved
+	; Check if reserved (IsModuleReserved preserves bc via its own push/pop)
 	call IsModuleReserved
-
-	; INSTRUMENTATION: Log IsModuleReserved result for first 10 attempts (moved to HRAM)
-	push af
-	push hl
-	ldh a, [$FFAB]
-	cp 10
-	jr nc, .skip_reserve_log
-	jr c, .do_reserve_log
-	jr z, .do_reserve_log
-.do_reserve_log:
-	; Calculate offset: counter * 3
-	add a, a  ; * 2
-	push bc
-	ld c, a
-	ldh a, [$FFAB]
-	add a, c  ; + counter = * 3
-	pop bc
-	ld l, a
-	ld h, 0
-	ld de, $FFB0
-	add hl, de  ; hl = $FFB0 + (counter * 3)
-
-	ld a, b
-	ld [hli], a  ; Save row
-	ld a, c
-	ld [hli], a  ; Save col
-	pop af
-	push af
-	ld a, 0
-	jr nc, .not_reserved
-	ld a, 1
-.not_reserved:
-	ld [hl], a   ; Save reserved flag (0=not reserved, 1=reserved)
-
-	; Increment counter
-	ldh a, [$FFAB]
-	inc a
-	ldh [$FFAB], a
-.skip_reserve_log:
-	pop hl
-	pop af
-
-	jr c, .skip  ; Skip if reserved
+	ret c  ; Skip if reserved (return early)
 
 	; Get next bit from codewords
 	push bc
@@ -237,8 +164,8 @@ PlaceDataModules::
 	ld a, [wQRCharCount]  ; Get total_codewords
 
 	cp e
-	jr c, .no_more_data   ; If total_codewords < byte_index, no more data
-	jr z, .no_more_data   ; If total_codewords == byte_index, no more data
+	jp c, .no_more_data   ; If total_codewords < byte_index, no more data (changed to jp)
+	jp z, .no_more_data   ; If total_codewords == byte_index, no more data (changed to jp)
 
 	; Get current byte
 	ld a, [hl]
@@ -260,10 +187,10 @@ PlaceDataModules::
 
 	ld a, d
 .shift_loop:
-	rra
+	srl a  ; CRITICAL FIX: Use srl instead of rra to avoid carry flag corruption
 	dec e
 	jr nz, .shift_loop
-	jr .done_shift
+	jp .done_shift  ; Changed to jp
 
 .no_shift_needed:
 	ld a, d
@@ -282,24 +209,10 @@ PlaceDataModules::
 	jr z, .set_light
 
 	call SetModuleDark
+	jp .advance_bit  ; Changed to jp
 
-	; INSTRUMENTATION: Increment bits placed counter (moved to HRAM)
-	push af
-	ldh a, [$FFAA]
-	inc a
-	ldh [$FFAA], a
-	pop af
-
-	jr .advance_bit
 .set_light:
 	call SetModuleLight
-
-	; INSTRUMENTATION: Increment bits placed counter (moved to HRAM)
-	push af
-	ldh a, [$FFAA]
-	inc a
-	ldh [$FFAA], a
-	pop af
 
 .advance_bit:
 	; Increment bit position
@@ -320,5 +233,4 @@ PlaceDataModules::
 	pop hl
 	pop de
 	pop bc
-.skip:
 	ret

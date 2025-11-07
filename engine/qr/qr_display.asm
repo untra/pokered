@@ -480,48 +480,10 @@ SetupQRTilemap::
 
 
 ; ============================================================
-; TEXT DISPLAY
-; ============================================================
-
-; Display "SCAN TO SHARE!" text below QR code
-; Input: none
-; Output: Text displayed below QR code
-; Destroys: a, hl
-DisplayScanText::
-	; TODO: Print text
-	;
-	; Position: below QR code
-	; Center text on screen
-	; Use existing PrintText function
-
-	ld hl, .scanText
-	call PrintText
-	ret
-
-.scanText:
-	; TODO: Define text string
-	text_far _ScanToShareText
-	text_end
-
-
-; Display "GENERATING..." message
-; Used while QR code is being generated
-; Input: none
-; Output: Message displayed
-; Destroys: a, hl
-DisplayGeneratingMessage::
-	ld hl, .generatingText
-	call PrintText
-	ret
-
-.generatingText:
-	text_far _GeneratingText
-	text_end
-
-
-; ============================================================
 ; SCREEN SETUP
 ; ============================================================
+; Note: Text display functions removed to eliminate Pokemon-specific
+; dependencies. Host games should implement their own UI/text systems.
 
 ; Clear screen and prepare for QR display
 ; Input: none

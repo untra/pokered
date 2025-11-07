@@ -15,7 +15,7 @@ SECTION "QR Matrix Helpers", ROMX
 ; Output:
 ;   - hl: byte address in wQRMatrix
 ;   - a: bit mask for this module
-; Destroys: de
+; Destroys: de, bc
 ; Note: Caller must ensure correct ROM bank is loaded before calling
 GetModuleAddress::
 	; INPUT VALIDATION: Check if coordinates are in valid range (0-28)
@@ -30,67 +30,16 @@ GetModuleAddress::
 	jr .valid_coords
 
 .invalid_coords:
-	; Log error and return safe address
-	pop af
-	push af
-	ld a, $FF
-	ldh [$FF81], a  ; Invalid coords flag
-	ld a, b
-	ldh [$FF82], a  ; Bad row
-	ld a, c
-	ldh [$FF83], a  ; Bad col
-	pop af
 	; Return safe address: $C075 with mask $80
+	pop af
 	ld hl, wQRMatrix
 	ld a, $80
-	ret
+	ret  ; Note: BC is preserved here (no calculations done)
 
 .valid_coords:
-	; INSTRUMENTATION: Capture first 5 calls (using HRAM for safety)
-	push af
-	push hl
+	; Save BC at start of calculation (we'll use b and c in calculations below)
 	push bc
-	ldh a, [$FF80]  ; Call counter (moved to HRAM)
-	cp 5
-	jr nc, .skip_capture
 
-	; Calculate base address for this call's data: $FF90 + (counter * 5)
-	ld hl, $FF90
-	ld c, a
-	ld b, 0
-	add a, a  ; * 2
-	add a, a  ; * 4
-	add a, c  ; * 5
-	ld c, a
-	ld b, 0
-	add hl, bc  ; hl = $FF90 + (counter * 5)
-
-	; Save input registers: row (b), col (c from stack)
-	pop bc    ; Restore original b, c
-	push bc   ; Save again
-	ld a, b
-	ld [hli], a  ; Save row
-	ld a, c
-	ld [hli], a  ; Save col
-	push hl      ; Save hl (will write output here later)
-
-	; Increment call counter
-	ldh a, [$FF80]
-	inc a
-	ldh [$FF80], a
-
-	pop hl
-	pop bc
-	pop hl
-	pop af
-	jr .start_calculation
-
-.skip_capture:
-	pop bc
-	pop hl
-	pop af
-
-.start_calculation:
 	; Calculate bit_index = row * 29 + col
 	; Using: row * 29 = row * 32 - row * 3 = (row << 5) - (row << 1) - row
 
@@ -171,71 +120,7 @@ GetModuleAddress::
 	ld a, [hl]  ; Get bit mask
 	pop hl      ; Restore address
 
-	; INSTRUMENTATION: Save output (hl, a) for first 5 calls
-	push bc
-	push de
-	ld d, a     ; Save mask in d
-	ldh a, [$FF80]
-	cp 1
-	jr c, .no_output_save  ; Skip if counter is 0 (shouldn't happen)
-	cp 6
-	jr nc, .no_output_save  ; Skip if counter > 5
-
-	; Calculate offset: (counter - 1) * 5 + 2 (skip row,col)
-	dec a       ; counter - 1
-	ld e, a
-	add a, a    ; * 2
-	add a, a    ; * 4
-	add a, e    ; * 5
-	add a, 2    ; skip row, col
-	ld e, a
-	ld bc, $FF90
-	add a, c
-	ld c, a
-	ld a, 0
-	adc a, b
-	ld b, a     ; bc = $FF90 + offset
-
-	; Save hl and mask
-	ld a, h
-	ld [bc], a
-	inc bc
-	ld a, l
-	ld [bc], a
-	inc bc
-	ld a, d     ; Restore mask
-	ld [bc], a
-
-.no_output_save:
-	ld a, d     ; Restore mask
-	pop de
-	pop bc
-
-	; BOUNDS CHECK: Verify hl is in range $C075-$C0DE
-	push af
-	push bc
-	ld a, h
-	cp $C0
-	jr nz, .out_of_bounds
-	ld a, l
-	cp $75
-	jr c, .out_of_bounds
-	cp $DF
-	jr nc, .out_of_bounds
-	pop bc
-	pop af
-	ret
-
-.out_of_bounds:
-	; OUT OF BOUNDS! Log error and continue (to see what happens)
-	ld a, $FF
-	ldh [$FF84], a  ; Out-of-bounds address flag (moved to HRAM)
-	ld a, h
-	ldh [$FF85], a  ; Bad address high
-	ld a, l
-	ldh [$FF86], a  ; Bad address low
-	pop bc
-	pop af
+	pop bc  ; Restore BC saved at .start_calculation
 	ret
 
 .bit_masks:
@@ -386,12 +271,19 @@ IsModuleReserved::
 	jr nc, .is_reserved
 .not_format_tr:
 
-	; Bottom-left format strip: col 8, rows >= (module_count - 8)
+	; Bottom-left format strip: col 8, rows >= (module_count - 7)
+	; CRITICAL FIX: Python uses >= (size - 7), not >= (size - 8)!
 	ld a, c
 	cp 8
 	jr nz, .not_reserved
 	ld a, b
-	cp d
+	push de
+	call GetModuleCount  ; a = module_count
+	sub 7                 ; a = module_count - 7 (not -8!)
+	ld e, a
+	ld a, b               ; Restore row
+	cp e                  ; Compare row >= threshold
+	pop de
 	jr nc, .is_reserved
 
 .not_reserved:

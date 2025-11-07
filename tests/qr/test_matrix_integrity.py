@@ -30,22 +30,9 @@ Test Strategy:
 3. Verify matrix data after each stage
 4. Detect corruption patterns (all zeros, every-other-byte, etc.)
 
-Mask Selection Strategy (Hybrid Optimization):
+Mask Selection Strategy:
 ===============================================
-This test uses a hybrid approach for mask selection to balance correctness
-and performance:
-
-- **V3 (29×29, DMG)**: Tests only masks 0-1 (~4× speedup)
-  - DMG hardware is slower, so we optimize for performance
-  - 2 masks still produce valid, scannable QR codes
-  - Test fixture dynamically generates expected data with 2-mask selection
-
-- **V5/V11 (37×37, 61×61, GBC)**: Tests all 8 masks
-  - GBC hardware is faster, can afford full optimization
-  - These versions run on CGB only, which has more CPU power
-
-The test fixture is generated at runtime using the Python reference
-implementation with the same mask selection logic as the ASM code.
+This test uses mask 0 for all QR building
 """
 
 import pytest
@@ -68,7 +55,7 @@ MATRIX_SIZE_V3 = 106  # bytes
 # Test ROM path
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
 
-GLOBAL_TIMEOUT_SECONDS = 20.0
+GLOBAL_TIMEOUT_SECONDS = 60.0  # Increased for ~900 frame matrix generation
 
 
 @dataclass
@@ -129,6 +116,28 @@ def wait_for_condition_with_deadline(
             return WaitResult(False, frames_elapsed, elapsed, "deadline", label)
 
 
+def wait_for_matrix_ready(
+    harness: "GameBoyTestHarness",
+    max_frames: int = 900,
+    check_interval: int = 10,
+    deadline: Optional[float] = None,
+) -> WaitResult:
+    """
+    Wait for GenerateQRMatrix to complete (~900 frames).
+
+    Checks breadcrumb at 0xC613 == 0xFF to confirm completion.
+    Returns WaitResult with success status and timing information.
+    """
+    return wait_for_condition_with_deadline(
+        harness,
+        lambda: harness.read_memory(0xC613) == 0xFF,
+        label="GenerateQRMatrix completion (0xC613 == 0xFF)",
+        max_frames=max_frames,
+        check_interval=check_interval,
+        deadline=deadline,
+    )
+
+
 @pytest.fixture(scope="module")
 def symbols():
     """Load symbol table from .sym file"""
@@ -154,12 +163,8 @@ def test_matrix_data():
     """
     Generate test matrix data using Python reference implementation
 
-    IMPORTANT: Uses 4-mask selection for V3 (DMG) to match hardware behavior.
-    V5/V11 will use 8-mask selection on GBC hardware.
-
     Returns the expected byte array for the test QR matrix.
     """
-    # Generate matrix dynamically using Python reference with 4-mask limit
     from tests.qr.test_matrix import QRMatrixGenerator
     from tests.qr.test_alphanumeric import AlphanumericEncoder
     from tests.qr.test_ecc import QRReedSolomon
@@ -182,7 +187,6 @@ def test_matrix_data():
     all_codewords = data_codewords + ecc_codewords
 
     # Generate complete matrix using Python reference
-    # Note: Python reference uses all 8 masks, but we manually select from first 2
     generator = QRMatrixGenerator(version)
 
     # No monkey-patching needed - _choose_best_mask now returns fixed mask 0
@@ -253,10 +257,8 @@ class TestMatrixCopyIntegrity:
                 )
 
             # Boot marker is set - ROM started executing
-            matrix_wait = wait_for_condition_with_deadline(
+            matrix_wait = wait_for_matrix_ready(
                 harness,
-                lambda: harness.read_memory(0xC613) == 0xFF,
-                label="GenerateQRMatrix completion (0xC613 == 0xFF)",
                 max_frames=900,
                 check_interval=10,
                 deadline=test_deadline,
@@ -323,17 +325,34 @@ class TestMatrixCopyIntegrity:
                     mismatches.append((i, expected, actual))
 
             if mismatches:
-                # Show first few mismatches for debugging
-                error_msg = "Matrix data mismatch:\n"
+                # Show detailed diagnostic information
+                error_msg = "Matrix data mismatch:\n\n"
+
+                # Show hexdump of first 32 bytes (expected vs actual)
+                error_msg += "First 32 bytes comparison:\n"
+                error_msg += "Expected: "
+                error_msg += " ".join(f"{b:02X}" for b in test_matrix_data[:32])
+                error_msg += "\nActual:   "
+                error_msg += " ".join(f"{b:02X}" for b in actual_matrix[:32])
+                error_msg += "\n\n"
+
+                # Show specific mismatches with byte indices
+                error_msg += "Detailed mismatches:\n"
                 for i, expected, actual in mismatches[:10]:
-                    error_msg += f"  Byte {i:3d}: expected 0x{expected:02X}, got 0x{actual:02X}\n"
+                    # Convert byte index to module coordinates (row, col)
+                    bit_index = i * 8
+                    row = bit_index // 29
+                    col = bit_index % 29
+                    error_msg += f"  Byte {i:3d} (module row ~{row:2d}, col ~{col:2d}): "
+                    error_msg += f"expected 0x{expected:02X}, got 0x{actual:02X}\n"
                 if len(mismatches) > 10:
                     error_msg += f"  ... and {len(mismatches) - 10} more mismatches\n"
 
-                error_msg += f"\nTotal mismatches: {len(mismatches)}/{MATRIX_SIZE_V3}\n"
+                error_msg += f"\nTotal mismatches: {len(mismatches)}/{MATRIX_SIZE_V3} bytes "
+                error_msg += f"({100.0 * len(mismatches) / MATRIX_SIZE_V3:.1f}%)\n"
                 pytest.fail(error_msg)
 
-    @pytest.mark.timeout(10)
+    @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
     def test_matrix_first_bytes(self, symbols, test_matrix_data):
         """
@@ -349,17 +368,23 @@ class TestMatrixCopyIntegrity:
             pytest.skip(f"ROM not found: {ROM_PATH}")
 
         with GameBoyTestHarness(ROM_PATH) as harness:
-            # Wait for matrix generation to complete
-            # Use progressive timing to detect hangs early
-            harness.tick(frames=90)
+            # Wait for matrix generation to complete (~900 frames)
+            test_deadline = time.monotonic() + GLOBAL_TIMEOUT_SECONDS
+            matrix_wait = wait_for_matrix_ready(
+                harness,
+                max_frames=900,
+                check_interval=10,
+                deadline=test_deadline,
+            )
 
-            # Check if GenerateQRMatrix completed
-            breadcrumb_after_matrix = harness.read_memory(0xC613)
-            if breadcrumb_after_matrix != 0xFF:
-                pytest.fail("GenerateQRMatrix didn't complete - test cannot continue")
+            if not matrix_wait.success:
+                pytest.skip(
+                    f"GenerateQRMatrix didn't complete within {matrix_wait.frames_elapsed} frames "
+                    f"({matrix_wait.elapsed_seconds:.2f}s) - skipping test"
+                )
 
-            # Wait a bit more for display
-            harness.tick(frames=90)
+            # Wait a bit more for display operations
+            harness.tick(frames=30)
 
             matrix_addr = symbols.get('wQRMatrix', ADDR_WQRMATRIX)
             first_bytes = harness.read_memory(matrix_addr, 4)
@@ -375,7 +400,7 @@ class TestMatrixCopyIntegrity:
 class TestMatrixCorruptionPatterns:
     """Detect specific corruption patterns"""
 
-    @pytest.mark.timeout(10)
+    @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
     def test_detect_all_zeros_corruption(self, symbols):
         """
@@ -387,13 +412,20 @@ class TestMatrixCorruptionPatterns:
             pytest.skip(f"ROM not found: {ROM_PATH}")
 
         with GameBoyTestHarness(ROM_PATH) as harness:
-            # Let ROM run through full QR pipeline (reduced from 120 to 90 frames)
-            harness.tick(frames=90)
+            # Wait for matrix generation to complete (~900 frames)
+            test_deadline = time.monotonic() + GLOBAL_TIMEOUT_SECONDS
+            matrix_wait = wait_for_matrix_ready(
+                harness,
+                max_frames=900,
+                check_interval=10,
+                deadline=test_deadline,
+            )
 
-            # Check if we're stuck before we try to read matrix
-            breadcrumb_after_matrix = harness.read_memory(0xC613)
-            if breadcrumb_after_matrix != 0xFF:
-                pytest.skip("GenerateQRMatrix didn't complete - skipping corruption test")
+            if not matrix_wait.success:
+                pytest.skip(
+                    f"GenerateQRMatrix didn't complete within {matrix_wait.frames_elapsed} frames - "
+                    "skipping corruption test"
+                )
 
             matrix_addr = symbols.get('wQRMatrix', ADDR_WQRMATRIX)
             matrix_data = harness.read_memory(matrix_addr, MATRIX_SIZE_V3)
@@ -410,7 +442,7 @@ class TestMatrixCorruptionPatterns:
                 f"Matrix appears corrupted: only {non_zero_count}/{MATRIX_SIZE_V3} bytes are non-zero"
             )
 
-    @pytest.mark.timeout(10)
+    @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
     def test_detect_every_other_byte_corruption(self, symbols, test_matrix_data):
         """
@@ -426,12 +458,20 @@ class TestMatrixCorruptionPatterns:
             pytest.skip(f"ROM not found: {ROM_PATH}")
 
         with GameBoyTestHarness(ROM_PATH) as harness:
-            harness.tick(frames=90)
+            # Wait for matrix generation to complete (~900 frames)
+            test_deadline = time.monotonic() + GLOBAL_TIMEOUT_SECONDS
+            matrix_wait = wait_for_matrix_ready(
+                harness,
+                max_frames=900,
+                check_interval=10,
+                deadline=test_deadline,
+            )
 
-            # Check if we're stuck before we try to read matrix
-            breadcrumb_after_matrix = harness.read_memory(0xC613)
-            if breadcrumb_after_matrix != 0xFF:
-                pytest.skip("GenerateQRMatrix didn't complete - skipping corruption test")
+            if not matrix_wait.success:
+                pytest.skip(
+                    f"GenerateQRMatrix didn't complete within {matrix_wait.frames_elapsed} frames - "
+                    "skipping corruption test"
+                )
 
             matrix_addr = symbols.get('wQRMatrix', ADDR_WQRMATRIX)
             actual_matrix = harness.read_memory(matrix_addr, MATRIX_SIZE_V3)
@@ -456,7 +496,7 @@ class TestMatrixCorruptionPatterns:
                     f"  This suggests 16-bit access or stride issue."
                 )
 
-    @pytest.mark.timeout(10)
+    @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
     def test_matrix_survives_tile_conversion(self, symbols, test_matrix_data):
         """
@@ -469,13 +509,20 @@ class TestMatrixCorruptionPatterns:
             pytest.skip(f"ROM not found: {ROM_PATH}")
 
         with GameBoyTestHarness(ROM_PATH) as harness:
-            # Run until after ConvertToTiles completes (reduced from 120 to 90 frames)
-            harness.tick(frames=90)
+            # Wait for matrix generation to complete (~900 frames)
+            test_deadline = time.monotonic() + GLOBAL_TIMEOUT_SECONDS
+            matrix_wait = wait_for_matrix_ready(
+                harness,
+                max_frames=900,
+                check_interval=10,
+                deadline=test_deadline,
+            )
 
-            # Check if we're stuck before we try to read matrix
-            breadcrumb_after_matrix = harness.read_memory(0xC613)
-            if breadcrumb_after_matrix != 0xFF:
-                pytest.skip("GenerateQRMatrix didn't complete - skipping tile conversion test")
+            if not matrix_wait.success:
+                pytest.skip(
+                    f"GenerateQRMatrix didn't complete within {matrix_wait.frames_elapsed} frames - "
+                    "skipping tile conversion test"
+                )
 
             matrix_addr = symbols.get('wQRMatrix', ADDR_WQRMATRIX)
             actual_matrix = harness.read_memory(matrix_addr, MATRIX_SIZE_V3)

@@ -3,6 +3,9 @@
 ; Minimal ROM dedicated to testing QR code ECC implementation for V3 (29x29)
 ; This ROM boots directly into the test harness and displays results
 
+; Enable QR debug breadcrumbs
+DEF QR_DEBUG EQU 1
+
 ; Hardware constants inline (minimal set)
 DEF rLCDC EQU $FF40
 DEF rBGP EQU $FF47
@@ -68,8 +71,8 @@ Start:
 	; Disable interrupts during init
 	di
 
-	; Initialize stack pointer
-	ld sp, $fffe
+	; Initialize stack pointer (top of WRAM, just before HRAM)
+	ld sp, $dfff
 
 	; Turn off LCD for VRAM access
 	call WaitVBlank
@@ -227,6 +230,17 @@ BankswitchTo:
 	; For MBC1: write to $2000-$3FFF
 	ldh [hLoadedROMBank], a
 	ld [rROMB], a
+	ret
+
+CopyData::
+; Copy bc bytes from hl to de.
+	ld a, [hli]
+	ld [de], a
+	inc de
+	dec bc
+	ld a, c
+	or b
+	jr nz, CopyData
 	ret
 
 ; ============================================================================

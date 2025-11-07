@@ -132,14 +132,14 @@ class QRMatrixGenerator:
         # 2. Place data modules (before masking)
         self._place_data_modules(codewords)
 
-        # 3. Test all masks and choose best
-        best_mask = self._choose_best_mask()
+        # 3. Use fixed mask 0 (no mask selection)
+        mask = self._get_fixed_mask()
 
-        # 4. Apply best mask
-        self._apply_mask(best_mask)
+        # 4. Apply fixed mask
+        self._apply_mask(mask)
 
         # 5. Write format information
-        self._write_format_info(best_mask)
+        self._write_format_info(mask)
 
         return self.matrix
 
@@ -377,18 +377,17 @@ class QRMatrixGenerator:
 
         return False
 
-    def _choose_best_mask(self) -> int:
+    def _get_fixed_mask(self) -> int:
         """
-        Return fixed mask 0 (simplified strategy for DMG performance)
+        Return fixed mask 0 (no mask selection for DMG performance)
 
-        Task 2 optimization: Using fixed mask 0 (checkerboard) provides
-        >95% scan success for short URLs while achieving 10x speedup.
-        No penalty calculation needed.
+        Using fixed mask 0 (checkerboard) provides >95% scan success
+        for short URLs while avoiding expensive penalty calculation.
 
         Returns:
             Fixed mask pattern index 0 (checkerboard)
         """
-        return 0  # Fixed mask for performance
+        return 0  # Fixed mask 0 only
 
     def _get_masked_matrix(self, mask_idx: int) -> List[List[int]]:
         """Apply mask pattern to matrix (returns copy)"""

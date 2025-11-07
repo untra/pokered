@@ -31,16 +31,6 @@ SECTION "QR Matrix Generator", ROMX
 ;   - Carry flag set on success
 ; Destroys: all registers
 GenerateQRMatrix::
-	qr_breadcrumb $AA, $c500
-
-	; INSTRUMENTATION: Initialize GetModuleAddress call counter (moved to HRAM)
-	push af
-	xor a
-	ldh [$FF80], a  ; Clear call counter
-	ldh [$FF81], a  ; Clear invalid coords flag
-	ldh [$FF84], a  ; Clear out-of-bounds address flag
-	pop af
-
 	; 0. Load current version descriptor (Phase 2.5)
 	call LoadCurrentVersion
 
@@ -50,14 +40,6 @@ GenerateQRMatrix::
 
 	; Reload HL with wQRMatrix address (since GetVersionWord destroyed it)
 	ld hl, wQRMatrix
-
-	; INSTRUMENTATION: Save HL before clear loop
-	push af
-	ld a, h
-	ld [$c520], a
-	ld a, l
-	ld [$c521], a
-	pop af
 
 	; CRITICAL FIX: The clear loop was overwriting 'a' during the loop check!
 	; Save the value to write (0x00) in 'd', and use 'a' only for the loop condition
@@ -70,54 +52,17 @@ GenerateQRMatrix::
 	or c
 	jr nz, .clear_loop
 
-	; INSTRUMENTATION: Check first few bytes of matrix after clear
-	push hl
-	push af
-	ld hl, wQRMatrix
-	ld a, [hli]
-	ld [$c522], a  ; First byte
-	ld a, [hli]
-	ld [$c523], a  ; Second byte
-	pop af
-	pop hl
-
-	; INSTRUMENTATION: Mark after clear loop
-	push af
-	ld a, $BB
-	ld [$c505], a
-	pop af
-
 	; 2. Place finder patterns (3 corners)
 	call PlaceFinderPatterns
-	; INSTRUMENTATION
-	push af
-	ld a, $C1
-	ld [$c506], a
-	pop af
 
 	; 3. Place separators around finders
 	call PlaceSeparators
-	; INSTRUMENTATION
-	push af
-	ld a, $C2
-	ld [$c507], a
-	pop af
 
 	; 4. Place timing patterns (row 6, col 6)
 	call PlaceTimingPatterns
-	; INSTRUMENTATION
-	push af
-	ld a, $C3
-	ld [$c508], a
-	pop af
 
 	; 5. Place alignment pattern (20, 20)
 	call PlaceAlignmentPattern
-	; INSTRUMENTATION
-	push af
-	ld a, $C4
-	ld [$c509], a
-	pop af
 
 	; 6. Place data/ECC modules in zigzag pattern
 	; Store total_codewords for later use in wQRCharCount (temp storage)
@@ -133,49 +78,15 @@ GenerateQRMatrix::
 	xor a
 	ld [wQRRowBuffer], a
 	call PlaceDataModules
-	; INSTRUMENTATION
-	push af
-	ld a, $C5
-	ld [$c50A], a
-	pop af
 
-	; INSTRUMENTATION: Save first 16 bytes of unmasked matrix to $C600-$C60F
-	push bc
-	push de
-	push hl
-	ld hl, wQRMatrix
-	ld de, $C600
-	ld bc, 16
-	call QRMemcpy
-	pop hl
-	pop de
-	pop bc
-
-	; 7. Apply fixed mask pattern (performance-optimized: no penalty scoring)
-	ld a, 0                           ; Use fixed mask 0 (checkerboard - best for DMG)
-	call ApplyFixedMask               ; Apply mask, returns validated mask index in a
-	; INSTRUMENTATION: Save selected mask for debugging
-	ld [$c5FB], a  ; Store selected mask index (0 or 1)
-	; INSTRUMENTATION: Check if we returned
-	push af
-	ld a, $CA
-	ld [$c5FA], a  ; Returned from ApplyFixedMask
-	pop af
+	; 7. Apply mask pattern 0 (checkerboard)
+	ld a, 0                          ; Use mask 0: (row + col) % 2 == 0
+	call ApplyFixedMask              ; Apply mask, returns validated mask index in a
 	push af              ; Save for format info
-	; INSTRUMENTATION
-	push af
-	ld a, $C6
-	ld [$c50B], a
-	pop af
 
 	; 8. Write format information
 	pop af               ; Restore best mask
 	call WriteFormatInfo
-	; INSTRUMENTATION
-	push af
-	ld a, $C7
-	ld [$c50C], a
-	pop af
 
 	; Success
 	scf
@@ -187,10 +98,6 @@ GenerateQRMatrix::
 ; Output: wQRMatrix updated with finder patterns
 ; Destroys: a, bc, de, hl
 PlaceFinderPatterns::
-	; DEBUG: Entry breadcrumb
-	ld a, $B0
-	ld [$c530], a
-
 	; Get module_count from descriptor
 	call GetModuleCount  ; a = module_count
 	ld [wQRBitPosition], a  ; Save module_count to scratch RAM (PlaceSingleFinder destroys d/e!)
@@ -202,27 +109,19 @@ PlaceFinderPatterns::
 
 	; Top-right finder: (row=0, col=module_count-7)
 	; For V3: (0, 22) - top row, rightmost columns
-	ld a, $B1            ; DEBUG: Breadcrumb before top-right
-	ld [$c531], a
 	ld b, 0              ; row = 0 (top)
 	ld a, [wQRBitPosition]  ; Restore module_count from scratch RAM
 	sub 7
 	ld c, a              ; col = module_count - 7 = 22
 	call PlaceSingleFinder
-	ld a, $B2            ; DEBUG: Breadcrumb after top-right
-	ld [$c532], a
 
 	; Bottom-left finder: (row=module_count-7, col=0)
 	; For V3: (22, 0) - bottom rows, leftmost column
-	ld a, $B3            ; DEBUG: Breadcrumb before bottom-left
-	ld [$c533], a
 	ld a, [wQRBitPosition]  ; Restore module_count from scratch RAM
 	sub 7
 	ld b, a              ; row = module_count - 7 = 22
 	ld c, 0              ; col = 0 (left)
 	call PlaceSingleFinder
-	ld a, $B4            ; DEBUG: Breadcrumb after bottom-left
-	ld [$c534], a
 
 	ret
 
@@ -417,10 +316,6 @@ PlaceSeparators::
 ; Output: wQRMatrix updated with timing patterns
 ; Destroys: a, bc, hl
 PlaceTimingPatterns::
-	; DEBUG: Entry breadcrumb
-	ld a, $C0
-	ld [$c531], a
-
 	; Calculate timing pattern length: module_count - 16
 	; For V3: 29 - 16 = 13
 	; For V5: 37 - 16 = 21
@@ -477,10 +372,6 @@ PlaceTimingPatterns::
 ; Output: wQRMatrix updated with alignment pattern
 ; Destroys: a, bc, de, hl
 PlaceAlignmentPattern::
-	; DEBUG: Entry breadcrumb
-	ld a, $C5
-	ld [$c532], a
-
 	; Get alignment pattern position from descriptor
 	call GetAlignmentTablePtr  ; hl = alignment table
 	ld a, [hli]                ; a = count
@@ -581,6 +472,12 @@ PlaceAlignmentPattern::
 ; HELPER FUNCTIONS
 ; ============================================================
 
+; Set a module in the matrix to dark (1)
+; Input:
+;   - b: row (0-28)
+;   - c: column (0-28)
+; Output: wQRMatrix updated
+; Destroys: a, hl
 SetModuleDark::
 	push de
 	call GetModuleAddress

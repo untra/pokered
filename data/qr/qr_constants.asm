@@ -93,15 +93,8 @@ DEF CHAR_COLON EQU 44
 ; Number of mask patterns
 DEF QR_NUM_MASKS EQU 8
 
-; Mask pattern IDs
-DEF QR_MASK_0 EQU 0  ; (row + col) % 2 == 0
-DEF QR_MASK_1 EQU 1  ; row % 2 == 0
-DEF QR_MASK_2 EQU 2  ; col % 3 == 0
-DEF QR_MASK_3 EQU 3  ; (row + col) % 3 == 0
-DEF QR_MASK_4 EQU 4  ; (row/2 + col/3) % 2 == 0
-DEF QR_MASK_5 EQU 5  ; (row*col) % 2 + (row*col) % 3 == 0
-DEF QR_MASK_6 EQU 6  ; ((row*col) % 2 + (row*col) % 3) % 2 == 0
-DEF QR_MASK_7 EQU 7  ; ((row+col) % 2 + (row*col) % 3) % 2 == 0
+; Mask pattern ID (fixed mask 0 only for DMG performance)
+DEF QR_MASK_0 EQU 0  ; (row + col) % 2 == 0 (checkerboard pattern)
 
 
 ; ============================================================
@@ -279,14 +272,7 @@ DEF GF_GENERATOR EQU 2
 ; Each entry is a 15-bit value stored as 2 bytes (little-endian)
 
 QRFormatStrings:
-	db $C4, $77  ; Mask 0: format = 0x77C4
-	db $F3, $72  ; Mask 1: format = 0x72F3
-	db $AA, $7D  ; Mask 2: format = 0x7DAA
-	db $9D, $78  ; Mask 3: format = 0x789D
-	db $2F, $66  ; Mask 4: format = 0x662F
-	db $18, $63  ; Mask 5: format = 0x6318
-	db $41, $6C  ; Mask 6: format = 0x6C41
-	db $76, $69  ; Mask 7: format = 0x6976
+	db $C4, $77  ; Mask 0 (fixed): format = 0x77C4 (Level L, Mask 0)
 
 
 ENDC ; QR_CONSTANTS_DATA_INCLUDED

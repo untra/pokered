@@ -382,6 +382,9 @@ INCLUDE "engine/qr/qr_display.asm"
 INCLUDE "engine/qr/qr_intro.asm"
 INCLUDE "engine/qr/qr_main.asm"
 
+; Pokemon-specific QR URL wrapper (uses generic BuildQRURL from qr_url.asm)
+INCLUDE "examples/qr/qr_url_pokemon.asm"
+
 ; Test fixtures (data only, no code duplication)
 INCLUDE "data/qr/test_fixtures.asm"
 

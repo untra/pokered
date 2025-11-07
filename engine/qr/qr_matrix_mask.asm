@@ -10,10 +10,7 @@ SECTION "QR Matrix Masking", ROMX
 ; PUBLIC INTERFACE
 ; ============================================================
 
-; Apply fixed QR matrix mask (performance-optimized)
 ; OPTIMIZATION: Fixed mask 0 or 1 only (no penalty scoring)
-; - Achieves 10x speedup (2-3s → 0.2s) vs full mask testing
-; - Mask 0 provides >95% scan success for short URLs on DMG
 ; Input:
 ;   - a: mask pattern index (0 or 1 only)
 ;   - wQRMatrix: unmasked matrix with data placed
@@ -34,9 +31,6 @@ ApplyFixedMask::
 	; Save validated mask index
 	push af
 
-	; INSTRUMENTATION: Save selected mask index for debugging
-	ld [$C501], a
-
 	; Apply mask using existing ApplyMask function
 	call ApplyMask
 
@@ -56,22 +50,6 @@ ApplyFixedMask::
 ApplyMask::
 	; Save mask index to wQRRowBuffer temporarily
 	ld [wQRRowBuffer], a
-
-	; INSTRUMENTATION: Save first byte of matrix for reversibility check
-	push af
-	push hl
-	ld hl, wQRMatrix
-	ld a, [hl]
-	ld [$C540], a  ; First byte before XOR
-	pop hl
-	pop af
-
-	; INSTRUMENTATION: Initialize module inversion counter
-	push af
-	xor a
-	ld [$C560], a  ; Low byte
-	ld [$C561], a  ; High byte
-	pop af
 
 	; Iterate through all modules
 	ld b, 0  ; Start row
@@ -100,18 +78,6 @@ ApplyMask::
 	ld [hl], a
 	pop bc
 
-	; INSTRUMENTATION: Increment inversion counter
-	push af
-	push hl
-	ld hl, $C560
-	inc [hl]
-	jr nz, .no_carry_inversion
-	inc hl
-	inc [hl]
-.no_carry_inversion:
-	pop hl
-	pop af
-
 .skip_module:
 	inc c
 	ld a, [wQRPairCount]  ; Get module_count
@@ -136,28 +102,16 @@ ApplyMask::
 ;   - Carry flag set if should invert, clear otherwise
 ; Destroys: none (optimized for performance)
 ShouldInvertMask::
-	; Dispatch based on mask index (only 0 or 1 supported)
-	or a
-	jr z, .mask0
-
-	; Must be mask 1
-.mask1:
-	; Mask 1: row % 2 == 0 (horizontal stripes)
-	ld a, b
-	and $01
-	jr z, .set_carry  ; Even row, invert
-	and a  ; Clear carry
-	ret
-
-.mask0:
-	; Mask 0: (row + col) % 2 == 0 (checkerboard pattern)
-	ld a, b
-	add a, c
-	and $01
-	jr z, .set_carry  ; Even sum, invert
-	and a  ; Clear carry
+	; Mask 0 only: (row + col) % 2 == 0 (checkerboard pattern)
+	; Input: b = row, c = col
+	; Output: carry = 1 if module should be inverted, 0 otherwise
+	ld a, b          ; row
+	add a, c         ; row + col
+	and $01          ; mod 2
+	jr z, .set_carry ; Even sum, invert
+	and a            ; Clear carry (odd sum, don't invert)
 	ret
 
 .set_carry:
-	scf
+	scf              ; Set carry (invert)
 	ret

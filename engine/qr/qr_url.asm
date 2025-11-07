@@ -3,19 +3,20 @@ SECTION "QR URL Builder", ROMX
 ; QR Code Generator - URL Builder
 ; =================================
 ;
-; Builds the QR code URL from game data
+; Builds QR code URLs from generic game data
 ;
-; URL Format: HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]
-; Example:    HTTP://GBQR.US/GAME01/AB/001C4EX
+; URL Format: HTTP://GBQR.US/GAME{op}/{trainerID_high}/{hexdata}
+; Example:    HTTP://GBQR.US/GAME01/AB/001C4E
 ;
 ; Character Budget (47 char max):
 ;   HTTP://GBQR.US/  = 16 chars | Base URL
-;   GAME01           =  6 chars | Constant (game version identifier)
+;   GAME0            =  5 chars | Game prefix
+;   {op}             =  1 char  | Operation byte (0-9)
 ;   /                =  1 char  | Separator
-;   AB               =  2 chars | Trainer ID high byte
+;   {trainerID_high} =  2 chars | Trainer ID high byte (hex)
 ;   /                =  1 char  | Separator
-;   001C4EX          =  7 chars | Species (3) + TID low (2) + extra (2)
-;   Total: 33 chars (14 chars remaining for expansion)
+;   {hexdata}        = variable | Hex-encoded byte sequence
+;   Total: 26 + hexdata length (21 chars remaining for hex data)
 
 
 ; ============================================================
@@ -24,69 +25,117 @@ SECTION "QR URL Builder", ROMX
 
 ; Build QR code URL from game data
 ; Input:
-;   - wPokedexNum: Pokémon species number (1-151)
-;   - wPlayerID: Trainer ID (2 bytes)
+;   - b: Operation byte (encoded in URL as GAME0{b})
+;   - de: Trainer ID (2 bytes, little-endian: e=low, d=high)
+;   - hl: Pointer to byte sequence to encode as hex
+;   - c: Length of byte sequence (in bytes)
 ; Output:
 ;   - wQRURLBuffer: Null-terminated URL string
 ;   - a: URL length (not including null)
 ;   - Carry flag set on success
 ; Destroys: bc, de, hl
+;
+; URL Format: HTTP://GBQR.US/GAME{op}/{trainerID_high}/{hexdata}
+; Example: b=1, de=$ABC4, hl->[$00,$1C,$4E] generates:
+;          HTTP://GBQR.US/GAME01/AB/001C4EX
 BuildQRURL::
-	; Set up destination pointer and save start address
-	ld hl, wQRURLBuffer
-	push hl                ; Save start address for length calculation
+	; Save input parameters in scratch memory (can't use stack efficiently)
+	; Store: operation byte, trainer ID, hex data pointer, hex data length
+	ld a, b
+	ld [wQRRowBuffer], a     ; Save operation byte
+	ld a, c
+	ld [wQRRowBuffer + 1], a ; Save hex data length
+	ld a, e
+	ld [wQRRowBuffer + 2], a ; Save trainer ID low
+	ld a, d
+	ld [wQRRowBuffer + 3], a ; Save trainer ID high
+	ld a, l
+	ld [wQRRowBuffer + 4], a ; Save hex data pointer low
+	ld a, h
+	ld [wQRRowBuffer + 5], a ; Save hex data pointer high
 
-	; 1. Copy base URL "HTTP://GBQR.US/" (15 bytes)
+	; Set up destination pointer
+	ld hl, wQRURLBuffer
+	ld de, wQRURLBuffer
+	push de                ; Save start address for length calculation
+
+	; 1. Copy base URL "HTTP://GBQR.US/" (16 bytes)
+	push hl
 	ld de, BaseURL
 	ld bc, BaseURLLength
 	call CopyData
+	pop hl
+	ld de, BaseURLLength
+	add hl, de             ; Advance hl by BaseURLLength
 
-	; 2. Append game constant "GAME01" (6 bytes)
+	; 2. Append game constant "GAME0" (5 bytes)
+	push hl
 	ld de, GameConstant
 	ld bc, GameConstantLength
 	call CopyData
+	pop hl
+	ld de, GameConstantLength
+	add hl, de
 
-	; 3. Append separator "/"
+	; 3. Append operation byte as single hex digit
+	ld a, [wQRRowBuffer]   ; Get operation byte
+	add "0"                ; Convert to ASCII digit (assumes 0-9)
+	ld [hli], a            ; Write operation digit
+
+	; 4. Append separator "/"
 	ld a, "/"
 	ld [hli], a
 
-	; 4. Convert Trainer ID high byte to 2-char hex
-	ld a, [wPlayerID + 1]  ; Get high byte of trainer ID
-	call ByteToHex         ; Converts to hex and advances hl
+	; 5. Convert Trainer ID high byte to 2-char hex
+	ld a, [wQRRowBuffer + 3]  ; Get trainer ID high byte
+	call ByteToHex            ; Converts to hex and advances hl
 
-	; 5. Append separator "/"
+	; 6. Append separator "/"
 	ld a, "/"
 	ld [hli], a
 
-	; 6. Convert species number to 3-digit decimal
-	ld a, [wPokedexNum]    ; Get species number
-	call ByteToDec3        ; Converts to decimal and advances hl
+	; 7. Encode hex data bytes
+	ld a, [wQRRowBuffer + 1]  ; Get hex data length
+	or a                      ; Check if length is 0
+	jr z, .skipHexData
 
-	; 7. Convert Trainer ID low byte to 2-char hex
-	ld a, [wPlayerID]      ; Get low byte of trainer ID
-	call ByteToHex         ; Converts to hex and advances hl
+	; Load hex data pointer into de
+	ld a, [wQRRowBuffer + 4]
+	ld e, a
+	ld a, [wQRRowBuffer + 5]
+	ld d, a
 
-	; 8. Append extra data "EX" (2 bytes)
-	ld de, ExtraSuffix
-	ld bc, ExtraSuffixLength
-	call CopyData
+	; Load counter
+	ld a, [wQRRowBuffer + 1]
+	ld b, a                   ; b = loop counter
 
-	; 9. Write null terminator
+.hexDataLoop:
+	ld a, [de]                ; Load byte from hex data
+	inc de                    ; Advance pointer
+	push bc
+	push de
+	call ByteToHex            ; Convert and write to URL
+	pop de
+	pop bc
+	dec b                     ; Decrement counter
+	jr nz, .hexDataLoop       ; Continue if more bytes
+
+.skipHexData:
+	; 8. Write null terminator
 	xor a
-	ld [hl], a             ; Write null terminator (hl now points to null byte)
+	ld [hl], a                ; Write null terminator (hl now points to null byte)
 
-	; 10. Calculate length and return
+	; 9. Calculate length and return
 	; Length = current hl - start address
-	pop de                 ; Restore start address to de
-	or a                   ; Clear carry
+	pop de                    ; Restore start address to de
+	or a                      ; Clear carry
 	ld a, l
-	sub e                  ; a = low byte difference
-	ld c, a                ; Save low byte
+	sub e                     ; a = low byte difference
+	ld c, a                   ; Save in c
 	ld a, h
-	sbc d                  ; a = high byte difference (should be 0)
-	; Length is now in c (should be 32)
+	sbc d                     ; a = high byte difference (should be 0)
 
-	ld a, c                ; Return length in a
+	ld a, c                   ; Return length in a
 
 	; Set carry flag for success
 	scf
@@ -221,19 +270,13 @@ BaseURL:
 BaseURLEnd:
 DEF BaseURLLength EQU BaseURLEnd - BaseURL
 
-; Game version constant (6 characters)
-; This identifies the ROM version (Red, Blue, Yellow, etc.)
+; Game prefix constant (5 characters)
+; The operation byte is appended as a single digit
 GameConstant:
-	db "GAME01"
+	db "GAME0"
 GameConstantEnd:
 DEF GameConstantLength EQU GameConstantEnd - GameConstant
 
-; Extra suffix (2 characters)
-; Could encode additional data like version, language, etc.
-ExtraSuffix:
-	db "EX"
-ExtraSuffixEnd:
-DEF ExtraSuffixLength EQU ExtraSuffixEnd - ExtraSuffix
 
 
 ; ============================================================
@@ -249,20 +292,22 @@ HexChars:
 ; USAGE EXAMPLE
 ; ============================================================
 ;
-; Example: Build URL for Pikachu (#25) with Trainer ID $1234
+; Example: Build URL for operation 1 with Trainer ID $ABC4 and hex data
 ;
-;   ld a, 25
-;   ld [wPokedexNum], a
-;   ld hl, $1234
-;   ld [wPlayerID], hl
+;   ld b, 1                    ; Operation byte
+;   ld de, $ABC4               ; Trainer ID (e=$C4 low, d=$AB high)
+;   ld hl, HexDataBuffer       ; Pointer to hex data bytes
+;   ld c, 3                    ; Length of hex data (3 bytes)
+;
+;   ; HexDataBuffer contains: $00, $1C, $4E
 ;
 ;   call BuildQRURL
 ;   jr nc, .error
 ;
 ;   ; wQRURLBuffer now contains:
-;   ; "HTTP://GBQR.US/GAME01/12/02534EX\0"
-;   ;  H  T  T  P  :  /  /  G  B  Q  R  .  C  O  /
-;   ;  G  A  M  E  0  1  /  1  2  /  0  2  5  3  4  E  X \0
+;   ; "HTTP://GBQR.US/GAME01/AB/001C4E\0"
+;   ;  H  T  T  P  :  /  /  G  B  Q  R  .  U  S  /
+;   ;  G  A  M  E  0  1  /  A  B  /  0  0  1  C  4  E \0
 ;
 ;   ; a contains length (32)
 ;
@@ -273,19 +318,19 @@ HexChars:
 ; TEST VECTORS
 ; ============================================================
 ;
-; Test Case 1: Bulbasaur (#1), TID $ABC4
-;   Input:  wPokedexNum = 1, wPlayerID = $ABC4
-;   Output: "HTTP://GBQR.US/GAME01/AB/001C4EX"
+; Test Case 1: Operation 1, TID $ABC4, hex data [$00, $1C, $4E]
+;   Input:  b=1, de=$ABC4, hl->[$00,$1C,$4E], c=3
+;   Output: "HTTP://GBQR.US/GAME01/AB/001C4E"
 ;   Length: 32
 ;
-; Test Case 2: Mew (#151), TID $4242
-;   Input:  wPokedexNum = 151, wPlayerID = $4242
-;   Output: "HTTP://GBQR.US/GAME01/42/15142EX"
+; Test Case 2: Operation 2, TID $4242, hex data [$15, $14, $2E]
+;   Input:  b=2, de=$4242, hl->[$15,$14,$2E], c=3
+;   Output: "HTTP://GBQR.US/GAME02/42/15142E"
 ;   Length: 32
 ;
-; Test Case 3: Charmander (#4), TID $0096
-;   Input:  wPokedexNum = 4, wPlayerID = $0096
-;   Output: "HTTP://GBQR.US/GAME01/00/00496EX"
+; Test Case 3: Operation 0, TID $0096, hex data [$00, $49, $6E]
+;   Input:  b=0, de=$0096, hl->[$00,$49,$6E], c=3
+;   Output: "HTTP://GBQR.US/GAME00/00/00496E"
 ;   Length: 32
 ;
 ; ============================================================

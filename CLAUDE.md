@@ -180,28 +180,29 @@ The project supports emulator and real Game Boy testing:
 
 QR codes can be scanned with smartphone apps to validate end-to-end correctness.
 
-## QR Implementation Status (as of 2025-10-21)
+## QR Implementation Status (as of 2025-11-06)
 
-see qr-overall-TODO.md for the full plan.
+See `qr-overall-TODO.md` for the full plan and `CURRENT_STATUS.md` for latest debugging status.
 
-
-**Current Phase:** Phase 4.5: Startup QR test display (75% complete)
+**Current Phase:** Phase 5: QR matrix generation (70% - debugging data corruption, 60.4% bytes wrong)
 
 **Completed:**
 - ✅ Phase 0-1: Foundation, descriptors, ECC tables (100%)
-- ✅ Phase 2: Memory architecture, bank audit (75%)
+- ✅ Phase 2: Memory architecture, bank audit (100%)
 - ✅ Phase 3: URL builder (100%)
 - ✅ Phase 4: Reed-Solomon ECC (100%)
 
 **In Progress:**
-- 🔄 Phase 4.5: Startup QR test display (75% - build issues blocking)
-- 🔄 Phase 5: QR matrix generation (10% - test infrastructure ready)
-- 🔄 Phase 6: Tile converter (50% - streaming implemented)
-- 🔄 Phase 7: Alphanumeric encoder (50% - Python reference exists)
+- 🔄 Phase 4.5: Startup QR test display (90% - code complete but has runtime bugs)
+- 🔄 Phase 5: QR matrix generation (70% - data corruption prevents scanning, ASM output differs from Python)
 
 **Pending:**
+- ⏳ Phase 6: Tile converter (50% - streaming implemented)
+- ⏳ Phase 7: Alphanumeric encoder (50% - Python reference exists)
 - ⏳ Phase 8: Pokédex integration
 - ⏳ Phase 9: Testing & optimization
+
+**Current Issues:** Matrix generation produces corrupted output (60.4% bytes wrong) despite both Python and ASM using fixed mask 0. Likely bug in data placement or register corruption. See `KNOWN_ISSUES.md` for details.
 
 See `qr-overall-TODO.md` for detailed roadmap and task breakdown.
 

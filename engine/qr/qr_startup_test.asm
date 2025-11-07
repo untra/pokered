@@ -51,7 +51,7 @@ DisplayStartupQRTest::
 	; Copy test URL to buffer (for reference/debugging)
 	ld hl, TestURLString
 	ld de, wQRURLBuffer
-	ld bc, 16  ; "HTTP://GBQR.US/" + null
+	ld bc, 33  ; "HTTP://GBQR.US/GAME01/AB/001C4EX" + null (32 chars + null)
 	call QRMemcpy
 
 	; Copy precomputed encoded data to wQRCodewords
@@ -977,7 +977,7 @@ QRMatrixBitMaskTable::
 
 ; Test data
 TestURLString:
-	db "HTTP://GBQR.US/", 0
+	db "HTTP://GBQR.US/GAME01/AB/001C4EX", 0
 
 TestEncodedData:
 	INCLUDE "data/qr/test_url_encoded.asm"
