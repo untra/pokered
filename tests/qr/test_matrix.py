@@ -21,9 +21,9 @@ from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 
 DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
 
-# Version IDs for parameterized tests (Phase 3)
-ALL_VERSIONS = [3, 5, 11]
-V3_ONLY = [3]  # Focus on V3 accuracy for now
+# Version IDs for parameterized tests
+ALL_VERSIONS = [3]  # V3 only - V5/V11 not supported
+V3_ONLY = [3]
 
 
 def bch_15_5_encode(data: int) -> int:
@@ -156,14 +156,14 @@ class QRMatrixGenerator:
         █     █
         ███████
         """
-        # Top-left (0, 0)
+        # Top-left (row=0, col=0)
         self._place_finder(0, 0)
-        # Top-right (size-7, 0)
-        self._place_finder(self.size - 7, 0)
-        # Bottom-left (0, size-7)
+        # Top-right (row=0, col=size-7)
         self._place_finder(0, self.size - 7)
+        # Bottom-left (row=size-7, col=0)
+        self._place_finder(self.size - 7, 0)
 
-    def _place_finder(self, left: int, top: int):
+    def _place_finder(self, top: int, left: int):
         """Place single 7x7 finder pattern"""
         # Outer 7x7 border (dark)
         for i in range(7):
@@ -459,10 +459,9 @@ class QRMatrixGenerator:
         # Write both copies of format information
         self._write_format_bits(format_bits)
 
-        # Always set dark module at (8, 4*version + 9)
-        # For V3: (8, 13)
-        dark_module_col = 4 * self.meta.version_id + 9
-        self.matrix[8][dark_module_col] = self.MODULE_DARK
+        # Always set dark module at (row=4*version + 9, col=8)
+        dark_module_row = 4 * self.meta.version_id + 9
+        self.matrix[dark_module_row][8] = self.MODULE_DARK
 
     def _write_format_bits(self, format_bits: int):
         """
@@ -715,9 +714,9 @@ def test_format_bit_positions():
     # Write format info with mask 0
     gen._write_format_info(mask_idx=0)
 
-    # Verify dark module at (8, 4*version + 9) = (8, 21) for V3
-    dark_col = 4 * gen.meta.version_id + 9  # 4*3 + 9 = 21
-    assert gen.matrix[8][dark_col] == gen.MODULE_DARK, f"Dark module not set at (8, {dark_col})"
+    # Verify dark module at (row=4*version + 9, col=8) = (21, 8) for V3
+    dark_row = 4 * gen.meta.version_id + 9  # 4*3 + 9 = 21
+    assert gen.matrix[dark_row][8] == gen.MODULE_DARK, f"Dark module not set at ({dark_row}, 8)"
 
     # Get expected format bits for EC Level L + Mask 0
     format_bits = bch_15_5_encode(0b01000)  # 0b111011111000100
@@ -776,9 +775,9 @@ def test_format_info_all_masks():
         # Write format info
         gen._write_format_info(mask_idx)
 
-        # Verify dark module is always set at (8, 4*version + 9) = (8, 21) for V3
-        dark_col = 4 * gen.meta.version_id + 9
-        assert gen.matrix[8][dark_col] == gen.MODULE_DARK, f"Dark module missing for mask {mask_idx}"
+        # Verify dark module is always set at (row=4*version + 9, col=8) = (21, 8) for V3
+        dark_row = 4 * gen.meta.version_id + 9
+        assert gen.matrix[dark_row][8] == gen.MODULE_DARK, f"Dark module missing for mask {mask_idx}"
 
         # Get expected format bits
         format_data = (0b01 << 3) | mask_idx
@@ -823,9 +822,9 @@ def test_format_info_integration():
     assert len(matrix) == 29
     assert len(matrix[0]) == 29
 
-    # Dark module should be set at (8, 21) for V3
-    dark_col = 4 * gen.meta.version_id + 9  # 4*3 + 9 = 21
-    assert matrix[8][dark_col] == gen.MODULE_DARK
+    # Dark module should be set at (21, 8) for V3
+    dark_row = 4 * gen.meta.version_id + 9  # 4*3 + 9 = 21
+    assert matrix[dark_row][8] == gen.MODULE_DARK
 
     # Format bits should be readable (both copies should match)
     # Read first copy bits 0-2

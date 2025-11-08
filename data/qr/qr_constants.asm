@@ -141,7 +141,7 @@ DEF QR_BORDER_SIZE EQU 3       ; 3-pixel white border (quiet zone)
 ; ============================================================
 
 ; RAM buffer sizes (defined in ram/wram.asm)
-DEF WQRURLBUFFER_SIZE EQU QR_V3_MAX_CHARS      ; URL string buffer (characters)
+DEF WQRURLBUFFER_SIZE EQU QR_V3_URL_BUFFER_BYTES      ; URL string buffer (expanded)
 DEF WQRCODEWORDS_SIZE EQU QR_V3_TOTAL_CODEWORDS
 DEF WQRMATRIX_SIZE EQU QR_V3_MATRIX_BYTES
 DEF WQRTILEBUFFER_SIZE EQU QR_V3_TILE_BUFFER_BYTES

@@ -36,7 +36,8 @@ except ImportError:
 # Memory addresses (defined in ram/wram.asm)
 # These correspond to the wQR* buffers in the UNION overlay
 # TODO: Get actual addresses from symbol file once ROM is built
-ADDR_QR_URL_BUFFER = 0xC0A3  # 47 bytes - Input URL (wQRURLBuffer)
+ADDR_QR_URL_BUFFER = 0xC0A3  # 64 bytes - Input URL (wQRURLBuffer)
+QR_URL_BUFFER_LEN = 64
 ADDR_QR_CODEWORDS = 0xC0D2   # 70 bytes - Data (44) + ECC (26) (wQRCodewords)
 ADDR_QR_TILE_BUFFER = 0xC118 # 256 bytes - Tiles for VRAM (wQRTileBuffer)
 ADDR_QR_ROW_BUFFER = 0xC218  # 32 bytes - Temp row buffer (wQRRowBuffer)
@@ -134,7 +135,7 @@ class TestURLBuilder:
         harness.tick(frames=100)
 
         # Read result from wQRURLBuffer
-        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=QR_URL_BUFFER_LEN)
 
         # Find null terminator
         try:
@@ -166,7 +167,7 @@ class TestURLBuilder:
         harness.tick(frames=100)
 
         # Read and verify
-        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=QR_URL_BUFFER_LEN)
         null_idx = url_bytes.index(0)
         url = bytes(url_bytes[:null_idx]).decode('ascii')
 
@@ -195,7 +196,7 @@ class TestURLBuilder:
             harness.tick(frames=100)
 
             # Read result
-            url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+            url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=QR_URL_BUFFER_LEN)
             null_idx = url_bytes.index(0)
             url = bytes(url_bytes[:null_idx]).decode('ascii')
 
@@ -230,10 +231,10 @@ class TestURLBuilder:
 
     def test_url_length_validation(self, harness):
         """
-        Test that BuildQRURL enforces the 47-character limit
+        Test that BuildQRURL respects the expanded URL buffer capacity.
 
-        This test verifies that the carry flag is set on success
-        and the returned length is correct.
+        The buffer now provides breathing room for pre-encoded payloads,
+        even though the QR V3 alphanumeric payload limit remains 47 chars.
         """
         if FUNC_BUILD_QR_URL is None or ADDR_POKEDEX_NUM is None:
             pytest.skip("BuildQRURL not yet callable")
@@ -247,13 +248,15 @@ class TestURLBuilder:
         harness.tick(frames=100)
 
         # Read result
-        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=47)
+        url_bytes = harness.read_memory(ADDR_QR_URL_BUFFER, length=QR_URL_BUFFER_LEN)
         null_idx = url_bytes.index(0)
         url_length = null_idx
 
         # Verify length
         assert url_length == 32, f"Expected length 32, got {url_length}"
-        assert url_length <= 47, f"URL exceeds 47 character limit: {url_length}"
+        assert url_length < QR_URL_BUFFER_LEN, (
+            f"URL overflowed expanded buffer ({QR_URL_BUFFER_LEN} bytes)"
+        )
 
 
 class TestAlphanumericEncoding:

@@ -265,8 +265,7 @@ GetFormatPosition1::
 GetFormatPosition2::
 	cp 8
 	jr c, .bits_0_7
-	; Bits 8-14: (8, module_count-15+i)
-	; For V3: (8, 22-28), For V5: (8, 30-36), For V11: (8, 54-60)
+	; Bits 8-14: (8, module_count-15+i) → (8, 22-28) for V3
 	push de
 	ld d, a              ; Save i in d
 	call GetModuleCount  ; a = module_count
@@ -277,8 +276,7 @@ GetFormatPosition2::
 	ld b, 8              ; b = row 8
 	ret
 .bits_0_7:
-	; Bits 0-7: (module_count-1-i, 8)
-	; For V3: (28-i, 8), For V5: (36-i, 8), For V11: (60-i, 8)
+	; Bits 0-7: (module_count-1-i, 8) → (28-i, 8) for V3
 	ld c, a              ; Save i in c
 	call GetModuleCount  ; a = module_count
 	dec a                ; a = module_count - 1

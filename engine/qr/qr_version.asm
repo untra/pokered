@@ -22,10 +22,7 @@ INCLUDE "data/qr/qr_constants.asm"
 ; PUBLIC INTERFACE
 ; ============================================================
 
-; Load current QR version descriptor
-; Sets up wCurrentQRVersionPtr to point to the V3 descriptor.
-; In future phases, this will select V5/V11 based on hardware/build flags.
-;
+; Load current QR version descriptor (V3 only)
 ; Input: none
 ; Output:
 ;   - wCurrentQRVersionPtr: Pointer to QRVersionDescriptor_V3

@@ -316,10 +316,7 @@ PlaceSeparators::
 ; Output: wQRMatrix updated with timing patterns
 ; Destroys: a, bc, hl
 PlaceTimingPatterns::
-	; Calculate timing pattern length: module_count - 16
-	; For V3: 29 - 16 = 13
-	; For V5: 37 - 16 = 21
-	; For V11: 61 - 16 = 45
+	; Calculate timing pattern length: module_count - 16 (13 for V3)
 	call GetModuleCount  ; a = module_count
 	sub 16               ; a = timing_length
 	ld d, a              ; d = timing_length

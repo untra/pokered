@@ -13,9 +13,16 @@ SECTION "QR Matrix Data Placement", ROMX
 ;   - wQRMatrix: matrix with fixed patterns already placed
 ; Output: wQRMatrix updated with data modules
 ; Destroys: all registers
+;
+; Zigzag rules (V3-L):
+;   • Start at bottom-right module (28,28) and work leftward in 2-column strips.
+;   • First strip (cols 28/27) traverses upward; direction flips each strip.
+;   • Skip the timing column entirely (jump from col 7 to col 5).
+;   • Skip any reserved modules (finders, separators, timing, alignment, format).
+;   • Bits are emitted MSB-first for each codeword byte.
+;   • Total payload: 70 bytes = 560 data bits.
 PlaceDataModules::
-	; Get module_count for dynamic calculations
-	; For V3: 29-1 = 28, For V5: 37-1 = 36, For V11: 61-1 = 60
+	; Get module_count for dynamic calculations (V3 uses 29 modules)
 	call GetModuleCount  ; a = module_count
 	ld [$c51F], a        ; Store module_count in temp memory (c51F used for this function)
 	dec a                ; a = module_count - 1

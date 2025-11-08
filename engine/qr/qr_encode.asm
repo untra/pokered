@@ -1,6 +1,6 @@
 SECTION "QR Encoder", ROMX
 
-; QR Code Generator - Alphanumeric Encoder
+; QR Code Generator - Alphanumeric (Base45) Encoder
 ; ==========================================
 ;
 ; Encodes URL string into QR code data codewords using alphanumeric mode
@@ -14,8 +14,8 @@ SECTION "QR Encoder", ROMX
 ;   6. Pad to byte boundary with zeros
 ;   7. Fill remaining capacity with alternating $EC, $11 bytes
 ;
-; Input capacity: 47 characters max for QR V3 alphanumeric
-; Output: 44 bytes of data codewords
+; Input capacity: 77 characters max for QR V3-L alphanumeric
+; Output: 55 bytes of data codewords
 
 INCLUDE "data/qr/qr_constants.asm"
 
@@ -26,10 +26,10 @@ INCLUDE "data/qr/qr_constants.asm"
 
 ; Encode URL using alphanumeric mode
 ; Input:
-;   - wQRURLBuffer: Null-terminated URL string (max 47 chars)
+;   - wQRURLBuffer: Null-terminated URL string (max 77 chars for V3-L)
 ; Output:
-;   - wQRCodewords: 44 bytes of encoded data
-;   - a: Number of bytes written (should be 44)
+;   - wQRCodewords: 55 bytes of encoded data for V3-L
+;   - a: Number of bytes written (should be 55 for V3-L)
 ;   - Carry flag set on success
 ; Destroys: all registers
 EncodeAlphanumeric::
@@ -294,7 +294,33 @@ LookupAlphanumeric::
 ; Note: This is a specialized version for QR encoding that writes bits
 ; one at a time. For production, a lookup table approach would be faster.
 WriteBits::
-	ld e, a            ; e = number of bits to write
+	; Pre-align BC: shift left by (16 - num_bits) positions
+	; This converts right-aligned input to left-aligned (MSB at bit 15)
+	; so the existing shift-left loop will emit bits in the correct order
+	push hl            ; Save output pointer
+
+	ld d, a            ; d = num_bits (save for later)
+
+	; Calculate shift amount: 16 - num_bits
+	ld e, a            ; e = num_bits
+	ld a, 16           ; a = 16
+	sub e              ; a = 16 - num_bits
+	or a               ; Check if shift amount is 0
+	jr z, .aligned     ; If 16 bits, already aligned
+
+	; Shift BC left by 'a' positions
+	ld e, a            ; e = shift count
+.pre_align_loop
+	sla c              ; Shift C left (LSB = 0)
+	rl b               ; Rotate B left with carry from C
+	dec e              ; Decrement shift counter
+	jr nz, .pre_align_loop
+
+.aligned
+	; BC is now left-aligned (MSB at bit 15)
+	ld a, d            ; a = num_bits (restore)
+	ld e, a            ; e = bit counter
+	pop hl             ; Restore output pointer
 
 .loop
 	; Check if done

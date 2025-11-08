@@ -12,11 +12,11 @@ Algorithm (from Thonky QR Tutorial):
 3. If odd character remains:
    - Encode as 6-bit binary
 4. Add mode indicator (0010 = alphanumeric)
-5. Add character count (version-dependent: V3=9 bits, V5=11 bits, V11=13 bits)
+5. Add character count (V3 uses 9 bits)
 6. Pad to byte boundary with 0000
 7. Fill remaining with $EC/$11 alternating bytes
 
-Phase 3: Parameterized for V3/V5/V11 (focusing on V3 accuracy)
+Phase 3: Parameterized for V3
 """
 import pytest
 from typing import Optional
@@ -25,9 +25,8 @@ from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 
 DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
 
-# Version IDs for parameterized tests (Phase 3)
-ALL_VERSIONS = [3, 5, 11]
-V3_ONLY = [3]  # Focus on V3 accuracy for now
+# Version IDs for parameterized tests (V3 only)
+V3_ONLY = [3]
 
 
 class AlphanumericEncoder:
@@ -59,7 +58,7 @@ class AlphanumericEncoder:
         Initialize encoder
 
         Args:
-            version_id: QR version (3, 5, or 11). Defaults to V3.
+            version_id: QR version (V3 only). Defaults to V3.
             data_capacity: Override data capacity (for manual testing)
             charcount_bits: Override character count indicator width
             max_chars: Override maximum alphanumeric payload length

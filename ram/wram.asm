@@ -185,14 +185,14 @@ wSerialEnemyMonsPatchList:: ds 200
 NEXTU
 ; QR Code generation buffers (only used during QR code generation)
 ; Default DMG footprint totals 275 bytes; extended builds may allocate more.
-wQRURLBuffer:: ds 47           ; Input URL string (max 47 chars for QR V3)
+wQRURLBuffer:: ds 64           ; Input URL string (expanded headroom for compressed URLs)
 wQRCodewords:: ds 70           ; Data (44 bytes) + ECC (26 bytes)
 wQRMatrix:: ds 106             ; QR code matrix (29×29 modules = 106 bytes packed)
 wQRRowBuffer:: ds 32           ; Row buffer for matrix penalty scoring operations
 
 IF DEF(QR_ENABLE_EXTENDED_VERSIONS)
 ; Extended builds (CGB/tooling) keep a full tile buffer alongside scratch.
-wQRTileBuffer:: ds 400         ; 5×5 tile grid staging (V5 target canvas)
+wQRTileBuffer:: ds 400         ; legacy CGB staging buffer (unused on DMG V3)
 ELSE
 wQRTileBuffer:: ds 16          ; Streaming staging buffer (1 tile × 16 bytes)
 ENDC

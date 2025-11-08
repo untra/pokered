@@ -8,14 +8,14 @@ actual QR code generation - it's pure string formatting and validation.
 URL Format: HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]
 Example:    HTTP://GBQR.US/GAME01/AB/001C4EX
 
-Max Length: Version-dependent (V3: 47, V5: 81, V11: 162 characters)
+Max Length: 47 characters (QR Version 3, Error Level L)
 
 Test Strategy:
 1. Unit tests for helper functions (ByteToHex, ByteToDec3)
 2. Integration tests for BuildQRURL
 3. Edge case tests (min/max values, length validation)
 4. Game Boy harness tests (actual ROM execution)
-5. Parameterized tests for V3/V5/V11 (Phase 3)
+5. Parameterized tests for V3
 """
 
 import pytest
@@ -26,9 +26,8 @@ from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 DEFAULT_VERSION = get_version(DEFAULT_VERSION_ID)
 MAX_CHARS = DEFAULT_VERSION.max_chars
 
-# Version IDs for parameterized tests (Phase 3)
-ALL_VERSIONS = [3, 5, 11]
-V3_ONLY = [3]  # Focus on V3 accuracy for now
+# Version IDs for parameterized tests (V3 only)
+V3_ONLY = [3]
 
 
 class TestByteToHex:
@@ -408,12 +407,9 @@ class TestURLConfiguration:
 
 class TestURLLengthValidation:
     """
-    Tests for URL length validation (parameterized for all versions)
+    Tests for URL length validation (V3 only).
 
-    QR alphanumeric mode character limits:
-    - V3: 47 characters
-    - V5: 81 characters
-    - V11: 162 characters
+    QR V3 alphanumeric payload limit: 47 characters.
     """
 
     @pytest.mark.parametrize("version_id", V3_ONLY)
@@ -458,9 +454,9 @@ class TestURLLengthValidation:
 
         # Verify we have room for expansion (version-dependent)
         remaining = version.max_chars - len(url)
-        expected_remaining = {3: 15, 5: 49, 11: 130}
-        assert remaining == expected_remaining[version_id], (
-            f"V{version_id}: Expected {expected_remaining[version_id]} chars remaining, got {remaining}"
+        expected_remaining = 15
+        assert remaining == expected_remaining, (
+            f"V{version_id}: Expected {expected_remaining} chars remaining, got {remaining}"
         )
 
 

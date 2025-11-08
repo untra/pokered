@@ -44,7 +44,7 @@ class ModuleAddressCalculator:
         Initialize calculator for given QR version.
 
         Args:
-            module_count: Size of QR matrix (29 for V3, 37 for V5, etc.)
+            module_count: Size of QR matrix (29 for V3)
         """
         self.module_count = module_count
         self.total_modules = module_count * module_count
@@ -346,34 +346,6 @@ def test_boundary_error_handling():
     print(f"\n✓ Boundary checking validated (rejects invalid coordinates)")
 
 
-def test_address_calculation_for_multiple_versions():
-    """
-    Test address calculation for V3, V5, and V11.
-
-    This validates that the formula works for different QR versions.
-    """
-    versions = [
-        (3, 29, 841, 106),   # V3: 29x29 = 841 modules, 106 bytes
-        (5, 37, 1369, 172),  # V5: 37x37 = 1369 modules, 172 bytes
-        (11, 61, 3721, 466), # V11: 61x61 = 3721 modules, 466 bytes
-    ]
-
-    for version_id, size, expected_modules, expected_bytes in versions:
-        calc = ModuleAddressCalculator(size)
-
-        assert calc.total_modules == expected_modules
-        assert calc.total_bytes == expected_bytes
-
-        # Test corners
-        byte_offset, bit_mask = calc.calculate(0, 0)
-        assert byte_offset == 0 and bit_mask == 0x80
-
-        byte_offset, bit_mask = calc.calculate(size - 1, size - 1)
-        assert byte_offset == expected_bytes - 1
-
-    print(f"\n✓ Address calculation validated for V3, V5, and V11")
-
-
 def test_bit_masks_table_values():
     """
     Validate the bit masks table matches ASM .bit_masks.
@@ -394,7 +366,7 @@ def test_bit_masks_table_values():
 if __name__ == "__main__":
     # Run tests for visual validation
     print("=" * 70)
-    print("Module Address Calculation Tests")
+    print("Module Address Calculation Tests (V3)")
     print("=" * 70)
 
     test_calculator_initialization()
@@ -406,7 +378,6 @@ if __name__ == "__main__":
     test_all_positions_within_bounds()
     test_calculation_arithmetic()
     test_boundary_error_handling()
-    test_address_calculation_for_multiple_versions()
     test_bit_masks_table_values()
 
     print("\n" + "=" * 70)

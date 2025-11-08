@@ -49,12 +49,6 @@ SECTION "QR Version Descriptors", ROMX
 QRAlignment_V3::
 	db 1, 20
 
-QRAlignment_V5::
-	db 2, 6, 30
-
-QRAlignment_V11::
-	db 3, 6, 30, 54
-
 ; ------------------------------------------------------------
 ; RAM footprint tables
 ; Layout:
@@ -70,20 +64,6 @@ QRV3RamFootprint::
 	dw QR_V3_MATRIX_BYTES
 	dw QR_V3_TILE_BUFFER_BYTES
 	dw QR_V3_SCRATCH_BYTES
-
-QRV5RamFootprint::
-	dw QR_V5_URL_BUFFER_BYTES
-	dw QR_V5_CODEWORD_BYTES
-	dw QR_V5_MATRIX_BYTES
-	dw QR_V5_TILE_BUFFER_BYTES
-	dw QR_V5_SCRATCH_BYTES
-
-QRV11RamFootprint::
-	dw QR_V11_URL_BUFFER_BYTES
-	dw QR_V11_CODEWORD_BYTES
-	dw QR_V11_MATRIX_BYTES
-	dw QR_V11_TILE_BUFFER_BYTES
-	dw QR_V11_SCRATCH_BYTES
 
 ; ------------------------------------------------------------
 ; Version descriptor table
@@ -110,66 +90,5 @@ QRVersionDescriptor_V3::
 	dw QRAlignment_V3
 	db QR_VERSION_FLAG_RUNTIME | QR_VERSION_FLAG_DMG
 	dw QRV3RamFootprint
-
-	; Version 5 (CGB/tooling prep)
-	db QR_VERSION_ID_V5
-	db QR_V5_MODULE_COUNT
-	db 4
-	dw QR_V5_MATRIX_BYTES
-	dw QR_V5_TOTAL_DATA
-	dw QR_V5_TOTAL_ECC
-	dw QR_V5_TOTAL_CODEWORDS
-	db QR_V5_CHARCOUNT_BITS
-	dw QR_V5_MAX_CHARS
-	db QR_V5_TILE_WIDTH
-	db QR_V5_TILE_HEIGHT
-	dw QR_V5_TILE_BUFFER_BYTES
-	db QR_V5_TILEMAP_ROW
-	db QR_V5_TILEMAP_COL
-	db QR_V5_BLOCK_COUNT
-	db 108, 26, 0, 0, 0, 0, 0, 0
-	dw QRAlignment_V5
-	db QR_VERSION_FLAG_TOOLING | QR_VERSION_FLAG_CGB
-	dw QRV5RamFootprint
-
-	; Version 11 (tooling-only)
-	db QR_VERSION_ID_V11
-	db QR_V11_MODULE_COUNT
-	db 4
-	dw QR_V11_MATRIX_BYTES
-	dw QR_V11_TOTAL_DATA
-	dw QR_V11_TOTAL_ECC
-	dw QR_V11_TOTAL_CODEWORDS
-	db QR_V11_CHARCOUNT_BITS
-	dw QR_V11_MAX_CHARS
-	db QR_V11_TILE_WIDTH
-	db QR_V11_TILE_HEIGHT
-	dw QR_V11_TILE_BUFFER_BYTES
-	db QR_V11_TILEMAP_ROW
-	db QR_V11_TILEMAP_COL
-	db QR_V11_BLOCK_COUNT
-	db 81, 20, 81, 20, 81, 20, 81, 20
-	dw QRAlignment_V11
-	db QR_VERSION_FLAG_TOOLING | QR_VERSION_FLAG_CGB
-	dw QRV11RamFootprint
-
-
-; ------------------------------------------------------------
-; Size assertions
-; ------------------------------------------------------------
-; Verify descriptor table fits within expected ROM bank limits
-; (8 KB = $2000 bytes, 16 KB = $4000 bytes)
-; TODO: Re-enable once RGBDS .end labels are properly supported
-
-; STATIC_ASSERT (QRVersionTable.end - QRVersionTable) <= $2000, \
-;     "QRVersionTable exceeds 8KB bank limit"
-;
-; STATIC_ASSERT (QRAlignment_V3.end - QRAlignment_V3) + \
-;               (QRAlignment_V5.end - QRAlignment_V5) + \
-;               (QRAlignment_V11.end - QRAlignment_V11) + \
-;               (QRV3RamFootprint.end - QRV3RamFootprint) + \
-;               (QRV5RamFootprint.end - QRV5RamFootprint) + \
-;               (QRV11RamFootprint.end - QRV11RamFootprint) <= $4000, \
-;     "QR descriptor tables exceed 16KB combined limit"
 
 ; End of data file
