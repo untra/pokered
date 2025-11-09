@@ -30,11 +30,12 @@ GetModuleAddress::
 	jr .valid_coords
 
 .invalid_coords:
-	; Return safe address: $C075 with mask $80
+	; Return safe address: wQRMatrix with mask $80
+	; CRITICAL: Must balance stack (AF was pushed at line 22)
 	pop af
 	ld hl, wQRMatrix
 	ld a, $80
-	ret  ; Note: BC is preserved here (no calculations done)
+	ret  ; BC is preserved (never pushed in invalid path)
 
 .valid_coords:
 	; Save BC at start of calculation (we'll use b and c in calculations below)
@@ -120,7 +121,7 @@ GetModuleAddress::
 	ld a, [hl]  ; Get bit mask
 	pop hl      ; Restore address
 
-	pop bc  ; Restore BC saved at .start_calculation
+	pop bc  ; Restore BC saved at .valid_coords
 	ret
 
 .bit_masks:

@@ -3,9 +3,6 @@
 ; Minimal ROM dedicated to testing QR code ECC implementation for V3 (29x29)
 ; This ROM boots directly into the test harness and displays results
 
-; Enable QR debug breadcrumbs
-DEF QR_DEBUG EQU 1
-
 ; Hardware constants inline (minimal set)
 DEF rLCDC EQU $FF40
 DEF rBGP EQU $FF47
@@ -64,10 +61,6 @@ SECTION "Joypad Interrupt", ROM0[$0060]
 SECTION "Main", ROM0[$0150]
 
 Start:
-	; INSTRUMENTATION: Mark that ROM booted
-	ld a, $AA
-	ld [$c700], a
-
 	; Disable interrupts during init
 	di
 
@@ -100,23 +93,11 @@ Start:
 	ldh [rIE], a
 	ei
 
-	; REMOVED: Mod3 test (function no longer exists after Task 2 optimization)
-
 	; Run the visual QR display test (skip header/init for stability)
 	ld a, BANK(DisplayStartupQRTest)
-	; INSTRUMENTATION: Store the bank number we're switching to
-	ld [$c100], a  ; Store bank number at a known address
 	call BankswitchTo
 
-	; INSTRUMENTATION: Mark before calling DisplayStartupQRTest
-	ld a, $BB
-	ld [$c701], a
-
 	call DisplayStartupQRTest
-
-	; INSTRUMENTATION: Mark after DisplayStartupQRTest returned
-	ld a, $CC
-	ld [$c702], a
 
 	; QR code displayed - infinite loop for observation
 	; Note: Adding nops to slow loop and allow emulator to process frames
@@ -266,6 +247,7 @@ FailStatusText:
 ; Test Fixtures for Version 3
 ; ============================================================================
 
+INCLUDE "data/qr/qr_constants.asm"
 INCLUDE "data/qr/test_fixtures_v3.asm"
 INCLUDE "data/qr/test_matrix_fixtures.asm"
 INCLUDE "data/qr/qr_version_data.asm"
@@ -275,39 +257,24 @@ INCLUDE "data/qr/qr_format_info.asm"
 ; RAM Definitions
 ; ============================================================================
 ; IMPORTANT: Must come BEFORE QR includes so symbols are defined!
+; These definitions MUST match ram/wram.asm (lines 185-227) to ensure
+; QR functions access the correct memory addresses.
 
 SECTION "QR Code WRAM", WRAM0
 
-; QR Code buffers for V3
-wQRURLBuffer:: ds 47           ; Input URL string (max 47 chars for QR V3)
-wQRCodewords:: ds 70           ; Data (44 bytes) + ECC (26 bytes)
-wQRMatrix:: ds 106             ; QR code matrix (29x29 modules = 106 bytes packed)
-wQRRowBuffer:: ds 32           ; Row buffer for mask scoring
-wQRTileBuffer:: ds 16          ; Streaming staging buffer (1 tile x 16 bytes)
-wQRTempRow:: ds 1              ; Temp storage for row during pattern placement
-wQRTempCol:: ds 1              ; Temp storage for col during pattern placement
-wQRTempBank:: ds 1             ; Scratch storage for ROM bank during matrix lookups
-wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
-wQRECCLoopCounter:: ds 1       ; ECC outer loop counter (GenerateECC only)
-wQRCharCount:: ds 1            ; URL character count (temporary)
-wQRPairCount:: ds 1            ; Number of character pairs (temporary)
-wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
-wCurrentQRVersionPtr:: ds 2    ; Pointer to current QR version descriptor
-wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor (Phase 5)
-wBankswitchHomeTemp:: ds 1     ; Temporary storage for target bank number
-wBankswitchHomeSavedROMBank:: ds 1   ; Saved ROM bank for BankswitchBack
+; QR Code buffers overlaying a 480-byte buffer (UNION structure from ram/wram.asm)
+; This layout MUST match ram/wram.asm lines 185-227 exactly
+UNION
+; Placeholder for wTileMapBackup compatibility (480 bytes)
+wTileMapBackup:: ds 480
 
-; Performance measurement breadcrumbs (debug only)
-wQRDebugFrameStart:: ds 1      ; rDIV value at start of CalculatePenalty
-wQRDebugFrameEnd:: ds 1        ; rDIV value at end of CalculatePenalty
-wQRDebugRule1Start:: ds 1      ; rDIV at start of Rule 1
-wQRDebugRule1End:: ds 1        ; rDIV at end of Rule 1
-wQRDebugRule2Start:: ds 1      ; rDIV at start of Rule 2
-wQRDebugRule2End:: ds 1        ; rDIV at end of Rule 2
-wQRDebugRule3Start:: ds 1      ; rDIV at start of Rule 3
-wQRDebugRule3End:: ds 1        ; rDIV at end of Rule 3
-wQRDebugRule4Start:: ds 1      ; rDIV at start of Rule 4
-wQRDebugRule4End:: ds 1        ; rDIV at end of Rule 4
+NEXTU
+INCLUDE "ram/qr_wram.inc"
+ENDU
+
+; Bankswitch helper variables (must match ram/wram.asm lines 1025-1028)
+wBankswitchHomeSavedROMBank:: db
+wBankswitchHomeTemp:: db
 
 ; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm
 

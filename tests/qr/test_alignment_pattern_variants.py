@@ -2,7 +2,7 @@
 Alignment Pattern Tests (V3 Only)
 
 These tests exercise the alignment-pattern helpers used by the assembly
-implementation. Version 3 places a single 5×5 pattern centered at (20, 20);
+implementation. Version 3 places a single 5×5 pattern centered at (22, 22);
 there are no multi-center grids to worry about anymore.
 """
 
@@ -61,7 +61,7 @@ def test_alignment_zero_count_simulation():
 
 
 def test_alignment_single_center_v3():
-    """Ensure the lone V3 alignment pattern lands at (20, 20)."""
+    """Ensure the lone V3 alignment pattern lands at (22, 22) per QR spec."""
     version = get_version(3)
     gen = QRMatrixGenerator(version_meta=version)
     gen.matrix = [[gen.MODULE_LIGHT for _ in range(gen.size)] for _ in range(gen.size)]

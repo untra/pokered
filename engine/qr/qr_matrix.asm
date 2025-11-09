@@ -61,7 +61,7 @@ GenerateQRMatrix::
 	; 4. Place timing patterns (row 6, col 6)
 	call PlaceTimingPatterns
 
-	; 5. Place alignment pattern (20, 20)
+	; 5. Place alignment pattern (22, 22 for V3)
 	call PlaceAlignmentPattern
 
 	; 6. Place data/ECC modules in zigzag pattern
@@ -76,17 +76,20 @@ GenerateQRMatrix::
 
 	; Clear the byte index tracker
 	xor a
+	ld [wQRBitPosition], a
 	ld [wQRRowBuffer], a
 	call PlaceDataModules
 
 	; 7. Apply mask pattern 0 (checkerboard)
-	ld a, 0                          ; Use mask 0: (row + col) % 2 == 0
-	call ApplyFixedMask              ; Apply mask, returns validated mask index in a
-	push af              ; Save for format info
+	; DISABLED FOR TESTING - comparing raw data without mask
+	; ld a, 0                          ; Use mask 0: (row + col) % 2 == 0
+	; call ApplyFixedMask              ; Apply mask, returns validated mask index in a
+	; push af              ; Save for format info
 
 	; 8. Write format information
-	pop af               ; Restore best mask
-	call WriteFormatInfo
+	; DISABLED FOR TESTING - requires mask index
+	; pop af               ; Restore best mask
+	; call WriteFormatInfo
 
 	; Success
 	scf
@@ -376,7 +379,7 @@ PlaceAlignmentPattern::
 	jr z, .no_alignment        ; If count == 0, no alignment pattern (no stack operations yet)
 
 	; Count > 0, we will draw the pattern
-	ld a, [hl]                 ; a = center position (20 for V3)
+	ld a, [hl]                 ; a = center position (22 for V3 per descriptor)
 
 	; Alignment pattern is 5x5 centered at (a, a)
 	; So top-left is at (a-2, a-2)

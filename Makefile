@@ -109,6 +109,7 @@ ifeq ($(DEBUG),1)
 RGBASMFLAGS += -E
 endif
 
+
 $(pokered_obj):        RGBASMFLAGS += -D _RED
 $(pokeblue_obj):       RGBASMFLAGS += -D _BLUE
 $(pokeblue_debug_obj): RGBASMFLAGS += -D _BLUE -D _DEBUG

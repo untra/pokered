@@ -91,13 +91,13 @@ DisplayQRCode::
 	call GetTileWidth        ; a = tile_width
 	ld [wQRCharCount], a     ; Store tile_width temporarily
 	call GetTileHeight       ; a = tile_height
-	ld [wQRPairCount], a     ; Store tile_height temporarily
+	ld [wQRTempRow], a       ; Store tile_height temporarily (FIX: don't corrupt wQRPairCount!)
 	pop bc
 
 	; Write tile indices to tilemap
 	ld d, 0                  ; tile_index starts at 0
 	ld e, b                  ; e = current row
-	ld a, [wQRPairCount]     ; a = tile_height
+	ld a, [wQRTempRow]       ; a = tile_height
 	add a, e
 	ld [wQRCurrentByte], a   ; Store end row
 
@@ -260,7 +260,7 @@ QRBuildTileFromMatrix::
 	ld a, d
 	ld [wQRBitPosition], a       ; tile row
 	ld a, e
-	ld [wQRCharCount], a         ; tile column
+	ld [wQRCurrentByte], a       ; tile column (use wQRCurrentByte instead of wQRCharCount)
 
 	ld hl, wQRTileBuffer
 	ld b, 0                      ; row counter (0-7)
@@ -292,7 +292,7 @@ QRBuildTileFromMatrix::
 		push bc
 		ld a, [wQRBitPosition]
 	ld d, a
-		ld a, [wQRCharCount]
+		ld a, [wQRCurrentByte]       ; Restore tile column (use wQRCurrentByte)
 		ld e, a
 		call QRLookupModule
 		pop bc

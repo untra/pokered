@@ -454,7 +454,8 @@ class TestURLLengthValidation:
 
         # Verify we have room for expansion (version-dependent)
         remaining = version.max_chars - len(url)
-        expected_remaining = 15
+        # V3-L can hold 77 alphanumeric chars, we use 32, leaving 45
+        expected_remaining = 45
         assert remaining == expected_remaining, (
             f"V{version_id}: Expected {expected_remaining} chars remaining, got {remaining}"
         )

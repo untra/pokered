@@ -286,8 +286,10 @@ class TestModuleLookupWithActualMatrix:
         encoder = AlphanumericEncoder()
         encoded = encoder.encode(url)
 
-        # Pad to 44 data codewords
-        data_codewords = encoded + [0] * (44 - len(encoded))
+        # Pad to correct data codewords length from metadata
+        from tools.qr_version_metadata import get_version
+        version = get_version(3)
+        data_codewords = encoded + [0] * (version.data_codewords - len(encoded))
 
         # Generate ECC
         ecc_gen = QRReedSolomon(version_id=3)

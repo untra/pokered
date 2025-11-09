@@ -6,16 +6,16 @@ The reference implementation uses the reedsolo library to generate known-good
 ECC codewords that the Z80 assembly implementation must match.
 
 QR Code V3-L Specifications:
-- Data capacity: 44 bytes
-- ECC codewords: 26 bytes
-- Total codewords: 70 bytes (44 + 26)
+- Data capacity: 55 bytes
+- ECC codewords: 15 bytes
+- Total codewords: 70 bytes (55 + 15)
 - Blocks: 1 (simpler than multi-block versions)
-- Generator polynomial: degree 26
+- Generator polynomial: degree 15
 
 Reed-Solomon for QR codes uses:
 - GF(2^8) - Galois Field with 256 elements
 - Primitive polynomial: 0x11D (x^8 + x^4 + x^3 + x^2 + 1)
-- Generator polynomial: (x - α^0)(x - α^1)...(x - α^25) for 26 ECC bytes
+- Generator polynomial: (x - α^0)(x - α^1)...(x - α^14) for 15 ECC bytes
 """
 import pytest
 from typing import Optional
@@ -81,10 +81,10 @@ class QRReedSolomon:
         Generate Reed-Solomon ECC codewords for given data
 
         Args:
-            data_bytes: List or bytes of data (should be 44 bytes for V3-L)
+            data_bytes: List or bytes of data (should be 55 bytes for V3-L)
 
         Returns:
-            List of ECC bytes (26 bytes for V3-L)
+            List of ECC bytes (15 bytes for V3-L)
         """
         if len(data_bytes) != self.data_codewords:
             raise ValueError(
@@ -104,10 +104,10 @@ class QRReedSolomon:
         Generate complete codewords (data + ECC)
 
         Args:
-            data_bytes: List or bytes of data (44 bytes)
+            data_bytes: List or bytes of data (55 bytes)
 
         Returns:
-            List of all 70 bytes (44 data + 26 ECC)
+            List of all 70 bytes (55 data + 15 ECC)
         """
         ecc = self.generate_ecc(data_bytes)
         return list(data_bytes) + ecc
@@ -275,14 +275,18 @@ def test_generator_polynomial_properties():
     """
     Test properties of the generator polynomial
 
-    For QR Code V3-L, the generator polynomial has degree 26.
+    For QR Code V3-L, the generator polynomial has degree 15.
     This test verifies we can generate consistent ECC for known test vectors.
     """
     rs = QRReedSolomon()
 
     # Known test vector (from QR code specification examples)
     # Using simple data pattern
-    data = [0x20, 0x11, 0xCD] + [0xEC, 0x11] * ((DATA_CODEWORDS - 3) // 2) + [0xEC]  # Data capacity bytes
+    padding_needed = DATA_CODEWORDS - 3
+    if padding_needed % 2 == 0:
+        data = [0x20, 0x11, 0xCD] + [0xEC, 0x11] * (padding_needed // 2)
+    else:
+        data = [0x20, 0x11, 0xCD] + [0xEC, 0x11] * (padding_needed // 2) + [0xEC]
 
     ecc = rs.generate_ecc(data)
 

@@ -48,7 +48,6 @@
   8. Place alignment pattern
     - V3: Single pattern at (20, 20)
     - 5×5 module pattern
-    - V5/V11 have multiple alignment patterns
 
   Phase 5: Data Placement (qr_matrix_data.asm - PlaceDataModules)
 
@@ -66,7 +65,7 @@
 
   Phase 6: Mask Application (qr_mask.asm - ApplyFixedMask)
 
-  10. Apply bitmask pattern - THIS IS THE BITMASK PATTERN
+  10. Apply bitmask pattern - 
     - Current implementation: Fixed mask 0 (checkerboard)
     - Mask 0 formula: (row + col) % 2 == 0
     - Application: XOR mask pattern with data modules only

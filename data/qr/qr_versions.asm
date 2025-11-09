@@ -85,18 +85,18 @@ DEF QR_VERSION_FLAG_TOOLING EQU %00001000  ; Tooling-only workflow
 ; ------------------------------------------------------------
 DEF QR_V3_MODULE_COUNT      EQU 29
 DEF QR_V3_MATRIX_BYTES      EQU 106
-DEF QR_V3_TOTAL_DATA        EQU 44
-DEF QR_V3_TOTAL_ECC         EQU 26
+DEF QR_V3_TOTAL_DATA        EQU 55
+DEF QR_V3_TOTAL_ECC         EQU 15
 DEF QR_V3_TOTAL_CODEWORDS   EQU 70
 DEF QR_V3_CHARCOUNT_BITS    EQU 9
-DEF QR_V3_MAX_CHARS         EQU 47
+DEF QR_V3_MAX_CHARS         EQU 77
 DEF QR_V3_TILE_WIDTH        EQU 4     ; 32 px target canvas
 DEF QR_V3_TILE_HEIGHT       EQU 4
 DEF QR_V3_TILE_BUFFER_BYTES EQU 256
 DEF QR_V3_TILEMAP_ROW       EQU 6    ; overrides DisplayQRCode centering
 DEF QR_V3_TILEMAP_COL       EQU 8
 DEF QR_V3_BLOCK_COUNT       EQU 1
-DEF QR_V3_URL_BUFFER_BYTES  EQU 47
+DEF QR_V3_URL_BUFFER_BYTES  EQU 77
 DEF QR_V3_CODEWORD_BYTES    EQU 70
 DEF QR_V3_SCRATCH_BYTES     EQU 4    ; bit position, char count, pair count, current byte
 
@@ -106,7 +106,7 @@ DEF QR_V3_SCRATCH_BYTES     EQU 4    ; bit position, char count, pair count, cur
 ; ------------------------------------------------------------
 ; Each alignment list starts with a count byte followed by centres
 QRAlignment_V3::
-	db 1, 20
+	db 1, 22
 
 ; ------------------------------------------------------------
 ; RAM footprint tables
@@ -145,7 +145,7 @@ QRVersionDescriptor_V3::
 	db QR_V3_TILEMAP_ROW
 	db QR_V3_TILEMAP_COL
 	db QR_V3_BLOCK_COUNT
-	db 44, 26, 0, 0, 0, 0, 0, 0   ; RS blocks (data, ecc pairs x4)
+	db 55, 15, 0, 0, 0, 0, 0, 0   ; RS blocks (data, ecc pairs x4)
 	dw QRAlignment_V3
 	db QR_VERSION_FLAG_RUNTIME | QR_VERSION_FLAG_DMG
 	dw QRV3RamFootprint

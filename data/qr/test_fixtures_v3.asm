@@ -7,8 +7,8 @@
 
 ; QR Version: 3
 ; Module count: 29x29
-; Data capacity: 44 bytes
-; ECC codewords: 26 bytes
+; Data capacity: 55 bytes
+; ECC codewords: 15 bytes
 ; Total codewords: 70 bytes
 
 ; ============================================================
@@ -25,18 +25,18 @@ TestURL_Bulbasaur::
 TestData_Bulbasaur::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Bytes 0-15
     db $60, $E6, $F8, $F0, $02, $88, $14, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-43
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC  ; Bytes 48-54
 
 TestECC_Bulbasaur::
-    db $91, $6F, $40, $E2, $9B, $5C, $C9, $0A, $BE, $04, $9B, $BF, $86, $49, $FC, $F4  ; Bytes 0-15
-    db $1E, $90, $2C, $27, $2B, $EB, $43, $9A, $FB, $FF  ; Bytes 16-25
+    db $BB, $EB, $50, $D0, $38, $C8, $78, $D0, $2B, $16, $51, $EF, $00, $88, $0B  ; Bytes 0-14
 
 TestFull_Bulbasaur::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Data bytes 0-15
     db $60, $E6, $F8, $F0, $02, $88, $14, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $91, $6F, $40, $E2  ; Data bytes 32-47
-    db $91, $6F, $40, $E2, $9B, $5C, $C9, $0A, $BE, $04, $9B, $BF, $86, $49, $FC, $F4  ; ECC bytes 0-15
-    db $1E, $90, $2C, $27, $2B, $EB, $43, $9A, $FB, $FF  ; ECC bytes 16-25
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $BB, $EB, $50, $D0, $38, $C8, $78, $D0, $2B  ; Data bytes 48-63
+    db $BB, $EB, $50, $D0, $38, $C8, $78, $D0, $2B, $16, $51, $EF, $00, $88, $0B  ; ECC bytes 0-14
 
 ; ============================================================
 ; Test Vector 2: Charmander
@@ -52,18 +52,18 @@ TestURL_Charmander::
 TestData_Charmander::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Bytes 0-15
     db $60, $00, $78, $F0, $08, $66, $D4, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-43
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC  ; Bytes 48-54
 
 TestECC_Charmander::
-    db $16, $DB, $8E, $F4, $89, $55, $16, $97, $86, $32, $D5, $56, $C2, $AC, $E5, $ED  ; Bytes 0-15
-    db $97, $BF, $C7, $3C, $60, $23, $33, $81, $50, $12  ; Bytes 16-25
+    db $89, $40, $5E, $E2, $47, $59, $B9, $A1, $4A, $54, $B8, $7F, $8D, $77, $9A  ; Bytes 0-14
 
 TestFull_Charmander::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Data bytes 0-15
     db $60, $00, $78, $F0, $08, $66, $D4, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $16, $DB, $8E, $F4  ; Data bytes 32-47
-    db $16, $DB, $8E, $F4, $89, $55, $16, $97, $86, $32, $D5, $56, $C2, $AC, $E5, $ED  ; ECC bytes 0-15
-    db $97, $BF, $C7, $3C, $60, $23, $33, $81, $50, $12  ; ECC bytes 16-25
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $89, $40, $5E, $E2, $47, $59, $B9, $A1, $4A  ; Data bytes 48-63
+    db $89, $40, $5E, $E2, $47, $59, $B9, $A1, $4A, $54, $B8, $7F, $8D, $77, $9A  ; ECC bytes 0-14
 
 ; ============================================================
 ; Test Vector 3: Squirtle
@@ -79,18 +79,18 @@ TestURL_Squirtle::
 TestData_Squirtle::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Bytes 0-15
     db $61, $59, $78, $F0, $0E, $AC, $94, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-43
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC  ; Bytes 48-54
 
 TestECC_Squirtle::
-    db $54, $4F, $6D, $E7, $B6, $3D, $8B, $42, $A8, $50, $3C, $B6, $53, $5A, $97, $76  ; Bytes 0-15
-    db $86, $F9, $B1, $03, $57, $F6, $55, $54, $F8, $D3  ; Bytes 16-25
+    db $22, $6E, $25, $9E, $E4, $63, $4A, $73, $2C, $3E, $16, $88, $38, $11, $F2  ; Bytes 0-14
 
 TestFull_Squirtle::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Data bytes 0-15
     db $61, $59, $78, $F0, $0E, $AC, $94, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $54, $4F, $6D, $E7  ; Data bytes 32-47
-    db $54, $4F, $6D, $E7, $B6, $3D, $8B, $42, $A8, $50, $3C, $B6, $53, $5A, $97, $76  ; ECC bytes 0-15
-    db $86, $F9, $B1, $03, $57, $F6, $55, $54, $F8, $D3  ; ECC bytes 16-25
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $22, $6E, $25, $9E, $E4, $63, $4A, $73, $2C  ; Data bytes 48-63
+    db $22, $6E, $25, $9E, $E4, $63, $4A, $73, $2C, $3E, $16, $88, $38, $11, $F2  ; ECC bytes 0-14
 
 ; ============================================================
 ; Test Vector 4: Pikachu
@@ -106,18 +106,18 @@ TestURL_Pikachu::
 TestData_Pikachu::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Bytes 0-15
     db $60, $17, $F8, $F0, $BE, $22, $D4, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-43
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC  ; Bytes 48-54
 
 TestECC_Pikachu::
-    db $EE, $CF, $7D, $87, $6C, $98, $FC, $35, $9C, $E9, $12, $30, $34, $35, $A1, $00  ; Bytes 0-15
-    db $31, $72, $C2, $E1, $2D, $DE, $51, $11, $0B, $77  ; Bytes 16-25
+    db $98, $D6, $28, $80, $33, $91, $1F, $65, $78, $46, $9F, $26, $33, $D2, $F7  ; Bytes 0-14
 
 TestFull_Pikachu::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Data bytes 0-15
     db $60, $17, $F8, $F0, $BE, $22, $D4, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EE, $CF, $7D, $87  ; Data bytes 32-47
-    db $EE, $CF, $7D, $87, $6C, $98, $FC, $35, $9C, $E9, $12, $30, $34, $35, $A1, $00  ; ECC bytes 0-15
-    db $31, $72, $C2, $E1, $2D, $DE, $51, $11, $0B, $77  ; ECC bytes 16-25
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $98, $D6, $28, $80, $33, $91, $1F, $65, $78  ; Data bytes 48-63
+    db $98, $D6, $28, $80, $33, $91, $1F, $65, $78, $46, $9F, $26, $33, $D2, $F7  ; ECC bytes 0-14
 
 ; ============================================================
 ; Test Vector 5: Mew
@@ -133,18 +133,18 @@ TestURL_Mew::
 TestData_Mew::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Bytes 0-15
     db $60, $5B, $78, $F3, $34, $2D, $94, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-43
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC  ; Bytes 48-54
 
 TestECC_Mew::
-    db $45, $F8, $2E, $37, $83, $5D, $45, $BB, $C7, $53, $EF, $69, $76, $55, $8A, $9F  ; Bytes 0-15
-    db $06, $42, $3E, $81, $6A, $CD, $F1, $FE, $97, $D0  ; Bytes 16-25
+    db $5C, $BB, $58, $73, $9A, $8A, $A5, $4A, $70, $18, $D6, $A9, $01, $28, $A8  ; Bytes 0-14
 
 TestFull_Mew::
     db $21, $03, $1A, $A6, $5F, $9F, $CF, $A0, $99, $D3, $58, $BC, $F9, $D8, $4E, $C1  ; Data bytes 0-15
     db $60, $5B, $78, $F3, $34, $2D, $94, $B8, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 16-31
-    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $45, $F8, $2E, $37  ; Data bytes 32-47
-    db $45, $F8, $2E, $37, $83, $5D, $45, $BB, $C7, $53, $EF, $69, $76, $55, $8A, $9F  ; ECC bytes 0-15
-    db $06, $42, $3E, $81, $6A, $CD, $F1, $FE, $97, $D0  ; ECC bytes 16-25
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11, $EC, $11  ; Data bytes 32-47
+    db $EC, $11, $EC, $11, $EC, $11, $EC, $5C, $BB, $58, $73, $9A, $8A, $A5, $4A, $70  ; Data bytes 48-63
+    db $5C, $BB, $58, $73, $9A, $8A, $A5, $4A, $70, $18, $D6, $A9, $01, $28, $A8  ; ECC bytes 0-14
 
 ; ============================================================
 ; Constants

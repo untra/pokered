@@ -358,7 +358,10 @@ def test_odd_length_message():
     # Single C: 12 = 0b001100 (6 bits)
 
     result = encoder.encode("ABC")
-    assert len(result) == 44
+    # Should be padded to data_codewords length (55 for V3-L)
+    from tools.qr_version_metadata import get_version
+    version = get_version(3)
+    assert len(result) == version.data_codewords
 
     # First byte should be mode + count
     # Mode: 0010, Count: 000000011 (3 in 9 bits)

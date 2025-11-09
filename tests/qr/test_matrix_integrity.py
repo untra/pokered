@@ -540,7 +540,7 @@ class TestMatrixCorruptionPatterns:
 
                 pytest.fail(
                     f"Matrix corrupted after tile conversion!\n"
-                    f"  Mismatched bytes: {mismatch_count}/{MATRIX_SIZE_V3} ({corruption_pct:.1f}%)\n"
+                    f"  Mismatched bytes: {mismatch_count}/{MATRIX_SIZE_V3})\n"
                     f"  Zero bytes: {zero_count}/{MATRIX_SIZE_V3}\n"
                     f"  First mismatch at byte {next(i for i, (e, a) in enumerate(zip(test_matrix_data, actual_matrix)) if e != a)}"
                 )

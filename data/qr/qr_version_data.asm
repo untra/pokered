@@ -47,7 +47,7 @@ SECTION "QR Version Descriptors", ROMX
 ; ------------------------------------------------------------
 ; Each alignment list starts with a count byte followed by centres
 QRAlignment_V3::
-	db 1, 20
+	db 1, 22
 
 ; ------------------------------------------------------------
 ; RAM footprint tables
@@ -86,7 +86,7 @@ QRVersionDescriptor_V3::
 	db QR_V3_TILEMAP_ROW
 	db QR_V3_TILEMAP_COL
 	db QR_V3_BLOCK_COUNT
-	db 44, 26, 0, 0, 0, 0, 0, 0   ; RS blocks (data, ecc pairs ×4)
+	db 55, 15, 0, 0, 0, 0, 0, 0   ; RS blocks (data, ecc pairs ×4)
 	dw QRAlignment_V3
 	db QR_VERSION_FLAG_RUNTIME | QR_VERSION_FLAG_DMG
 	dw QRV3RamFootprint

@@ -595,7 +595,7 @@ QRBuildTileFromMatrix::
 	ld a, d
 	ld [wQRBitPosition], a
 	ld a, e
-	ld [wQRCharCount], a
+	ld [wQRCurrentByte], a       ; tile column (use wQRCurrentByte instead of wQRCharCount)
 
 	ld hl, wQRTileBuffer             ; Initialize write pointer
 	ld b, 0                          ; row within tile (0-7)
@@ -627,7 +627,7 @@ QRBuildTileFromMatrix::
 	push bc                          ; Save pixel row/col
 	ld a, [wQRBitPosition]
 	ld d, a                          ; d = tile row
-	ld a, [wQRCharCount]
+	ld a, [wQRCurrentByte]           ; Restore tile column (use wQRCurrentByte)
 	ld e, a                          ; e = tile col
 	pop bc                           ; Restore pixel row/col (b=row, c=col)
 

@@ -61,11 +61,11 @@ def test_python_ecc_matches_fixtures():
     rs = QRReedSolomon()
 
     test_cases = [
-        ("bulbasaur", "Bulbasaur"),
-        ("charmander", "Charmander"),
-        ("squirtle", "Squirtle"),
-        ("pikachu", "Pikachu"),
-        ("mew", "Mew"),
+        ("bulbasaur_v3", "Bulbasaur"),
+        ("charmander_v3", "Charmander"),
+        ("squirtle_v3", "Squirtle"),
+        ("pikachu_v3", "Pikachu"),
+        ("mew_v3", "Mew"),
     ]
 
     for fixture_prefix, name in test_cases:
@@ -89,11 +89,11 @@ def test_full_codewords_match_fixtures():
     rs = QRReedSolomon()
 
     test_cases = [
-        ("bulbasaur", "Bulbasaur"),
-        ("charmander", "Charmander"),
-        ("squirtle", "Squirtle"),
-        ("pikachu", "Pikachu"),
-        ("mew", "Mew"),
+        ("bulbasaur_v3", "Bulbasaur"),
+        ("charmander_v3", "Charmander"),
+        ("squirtle_v3", "Squirtle"),
+        ("pikachu_v3", "Pikachu"),
+        ("mew_v3", "Mew"),
     ]
 
     for fixture_prefix, name in test_cases:

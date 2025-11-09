@@ -24,14 +24,13 @@ gf = GF256()
 
 # QR V3-L parameters
 VERSION = get_version(3)
-DATA_CODEWORDS = VERSION.data_codewords  # 44
-ECC_CODEWORDS = VERSION.ecc_codewords    # 26
+DATA_CODEWORDS = VERSION.data_codewords  # 55
+ECC_CODEWORDS = VERSION.ecc_codewords    # 15
 TOTAL_CODEWORDS = VERSION.total_codewords  # 70
 
-# Generator polynomial (27 coefficients for degree-26 polynomial)
-GENERATOR_POLY = bytes.fromhex(
-    '01F633B7048862C7984D38CE189128D175E92A87444690924D2B5E'
-)
+# Generator polynomial - generated at runtime from metadata
+# Degree N polynomial has N+1 coefficients (e.g., degree 15 = 16 coefficients)
+GENERATOR_POLY = bytes(gf.generate_generator_polynomial(ECC_CODEWORDS))
 
 
 def generate_ecc_poly_div(data_bytes: bytes) -> List[int]:
@@ -50,10 +49,10 @@ def generate_ecc_poly_div(data_bytes: bytes) -> List[int]:
     3. ECC = last nsym bytes of msg_out
 
     Args:
-        data_bytes: Data codewords (44 bytes for V3-L)
+        data_bytes: Data codewords (55 bytes for V3-L)
 
     Returns:
-        ECC codewords (26 bytes for V3-L)
+        ECC codewords (15 bytes for V3-L)
     """
     if len(data_bytes) != DATA_CODEWORDS:
         raise ValueError(f"Expected {DATA_CODEWORDS} data bytes, got {len(data_bytes)}")
@@ -118,7 +117,7 @@ def trace_first_iteration(data_bytes: bytes) -> None:
             msg_out[i + j] = new_val
             print(f"    msg_out[{i+j}]: 0x{old_val:02X} ^ gf_mult(0x{GENERATOR_POLY[j]:02X}, 0x{coef:02X}) = 0x{old_val:02X} ^ 0x{product:02X} = 0x{new_val:02X}")
 
-        print("  ... (continuing for all 27 coefficients)")
+        print(f"  ... (continuing for all {len(GENERATOR_POLY)} coefficients)")
 
         # Complete the XOR for remaining coefficients
         for j in range(5, len(GENERATOR_POLY)):
@@ -137,9 +136,10 @@ def trace_first_iteration(data_bytes: bytes) -> None:
 
 def test_generator_polynomial_loaded():
     """Verify generator polynomial is correct"""
-    assert len(GENERATOR_POLY) == 27
+    # Degree N polynomial has N+1 coefficients
+    assert len(GENERATOR_POLY) == ECC_CODEWORDS + 1
+    # Leading coefficient is always 1
     assert GENERATOR_POLY[0] == 0x01
-    assert GENERATOR_POLY[-1] == 0x5E
 
 
 def test_poly_div_with_zeros():
@@ -154,6 +154,7 @@ def test_poly_div_with_zeros():
 def test_poly_div_with_test_url():
     """Test with the standard test URL: HTTP://GBQR.US/"""
     from tests.qr.test_alphanumeric import AlphanumericEncoder
+    from tests.qr.test_ecc import QRReedSolomon
 
     encoder = AlphanumericEncoder()
     url = "HTTP://GBQR.US/"
@@ -165,15 +166,16 @@ def test_poly_div_with_test_url():
 
     assert len(ecc) == ECC_CODEWORDS
 
-    # Expected ECC (from qr-ecc-TODO.md)
-    expected = bytes.fromhex('DA274D753BABBCAD8F0E7A37E96F3726F5C5A9A0CEEDAA5E7373')
+    # Generate expected ECC using reedsolo (since old hard-coded value was for 26 ECC bytes)
+    rs = QRReedSolomon()
+    expected = rs.generate_ecc(data)
 
     print("\nGenerated ECC:")
     print("  " + " ".join(f"{b:02X}" for b in ecc))
     print("Expected ECC:")
     print("  " + " ".join(f"{b:02X}" for b in expected))
 
-    assert bytes(ecc) == expected, "ECC does not match expected output!"
+    assert ecc == expected, "ECC does not match expected output!"
 
 
 def test_poly_div_matches_reedsolo():
@@ -196,7 +198,14 @@ def test_poly_div_matches_reedsolo():
 
 def test_poly_div_deterministic():
     """Test that the algorithm is deterministic"""
-    data = bytes([0x12, 0x34, 0x56] + [0xEC, 0x11] * 20 + [0xEC])
+    # Generate test data of correct length using padding pattern
+    padding_needed = DATA_CODEWORDS - 3
+    if padding_needed % 2 == 0:
+        data = bytes([0x12, 0x34, 0x56] + [0xEC, 0x11] * (padding_needed // 2))
+    else:
+        data = bytes([0x12, 0x34, 0x56] + [0xEC, 0x11] * (padding_needed // 2) + [0xEC])
+
+    assert len(data) == DATA_CODEWORDS
 
     ecc1 = generate_ecc_poly_div(data)
     ecc2 = generate_ecc_poly_div(data)
@@ -250,7 +259,7 @@ def test_step_by_step_validation():
     print("\n=== Step-by-step Validation ===")
     print(f"\nInitial state:")
     print(f"  msg_out[0:5]  = {' '.join(f'0x{b:02X}' for b in msg_out[:5])}")
-    print(f"  msg_out[44:49] = {' '.join(f'0x{b:02X}' for b in msg_out[44:49])}")
+    print(f"  msg_out[{DATA_CODEWORDS}:{DATA_CODEWORDS+5}] = {' '.join(f'0x{b:02X}' for b in msg_out[DATA_CODEWORDS:DATA_CODEWORDS+5])}")
 
     # Process first 3 data bytes with detailed output
     for i in range(3):
@@ -289,8 +298,11 @@ def test_step_by_step_validation():
     print(f"\nFinal ECC:")
     print("  " + " ".join(f"{b:02X}" for b in ecc))
 
-    expected = bytes.fromhex('DA274D753BABBCAD8F0E7A37E96F3726F5C5A9A0CEEDAA5E7373')
-    assert bytes(ecc) == expected
+    # Generate expected ECC using reedsolo (since old hard-coded value was for 26 ECC bytes)
+    from tests.qr.test_ecc import QRReedSolomon
+    rs = QRReedSolomon()
+    expected = rs.generate_ecc(data)
+    assert ecc == expected
 
 
 if __name__ == "__main__":
@@ -309,11 +321,15 @@ if __name__ == "__main__":
     print(f"\nGenerated ECC:")
     print("  " + " ".join(f"{b:02X}" for b in ecc))
 
-    expected = bytes.fromhex('DA274D753BABBCAD8F0E7A37E96F3726F5C5A9A0CEEDAA5E7373')
+    # Generate expected ECC using reedsolo (since old hard-coded value was for 26 ECC bytes)
+    from tests.qr.test_ecc import QRReedSolomon
+    rs = QRReedSolomon()
+    expected = rs.generate_ecc(data)
+
     print(f"\nExpected ECC:")
     print("  " + " ".join(f"{b:02X}" for b in expected))
 
-    if bytes(ecc) == expected:
+    if ecc == expected:
         print("\n✅ ECC matches expected!")
     else:
         print("\n❌ ECC does NOT match!")
