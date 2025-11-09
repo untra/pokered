@@ -1,18 +1,18 @@
 # QR Code Project - Current Status
 
-**Last Updated**: November 6, 2025
-**Status**: 🚨 **BLOCKED** - Critical bugs in Phase 5 matrix generation
-**Overall Progress**: 48% (adjusted for bugs)
+**Last Updated**: November 9, 2025
+**Status**: 🚨 **BLOCKED** - Critical zigzag placement bug prevents QR code scanning
+**Overall Progress**: 42% (adjusted for zigzag bug severity)
 
 ---
 
 ## TL;DR - What's Happening Now
 
-We're debugging critical bugs in the QR matrix generation code that prevent QR codes from scanning consistently. The code is written, but the mask selection/application logic corrupts the matrix output.
+We're debugging a critical bug in the zigzag data placement algorithm that produces completely incorrect module coordinates. The placement loop generates coordinates that are consistently ~10 rows and ~26 columns off from expected values.
 
-**Current Problem**: Generated QR codes look visually different from Python reference and do not scan reliably with smartphones.
+**Current Problem**: All 20 test placements produce wrong coordinates (e.g., expected (28,28), actual (18,2)). Initialization is verified correct, but the placement loop itself is broken.
 
-**Next Action**: Debug mask application logic to fix matrix corruption. See `KNOWN_ISSUES.md` and `docs/archive/debug-sessions/QR_MASK_SELECTION_DEBUG.md`.
+**Next Action**: Fix zigzag traversal coordinate calculation. See `DEBUGGING_ZIGZAG.md` for detailed analysis and debugging strategy.
 
 ---
 
@@ -60,39 +60,42 @@ We're debugging critical bugs in the QR matrix generation code that prevent QR c
 - ROM may crash with garbled tiles (per `QR_DEBUG_HANDOFF.md` from Oct 30)
 - Matrix generation bugs make QR codes unscannable
 
-### Phase 5: QR Matrix Generation (70% - CRITICAL BUGS) 🚨
+### Phase 5: QR Matrix Generation (10% - CRITICAL ZIGZAG BUG) 🚨
 
-**Status**: Implemented but producing incorrect output
+**Status**: Zigzag data placement produces completely wrong coordinates
 
-**Symptoms** (as of Nov 6, 2025):
-1. Generated QR code looks fundamentally different from Python reference
-2. Visual pattern shows data corruption (both implementations use mask 0 - checkerboard)
-3. QR codes do NOT scan with smartphone apps
-4. ASM matrix bytes do NOT match Python reference bytes
+**Symptoms** (as of Nov 9, 2025):
+1. **All 20 test placements have incorrect coordinates**
+   - Expected first: `(28, 28)` → Actual: `(18, 2)` (off by -10 rows, -26 cols)
+   - Pattern persists: all coordinates consistently wrong
+2. Initialization verified **correct** (module count=29, initial column=28, row=28)
+3. Bug is in the **placement loop itself**, not initialization
+4. QR codes do NOT scan with smartphone apps
 
-**Suspected Root Causes**:
-1. **Data Placement Bug**: Zigzag column iteration may have errors
-2. **Register Corruption**: BC register clobbering in `IsModuleReserved`
-3. **Memory Corruption**: Matrix may be overwritten after generation
-4. **Mask Application Bug**: Mask 0 formula may have implementation errors
+**Root Cause** (confirmed via instrumentation):
+- **Zigzag Traversal Bug**: Coordinate calculation in `.row_index_loop` produces wrong values
+- Suspected issues: Column decrementation timing, direction flag, or register corruption
+- Shape of zigzag is correct (alternating pattern works), but starting position is wrong
 
-**Evidence** (from test_matrix_integrity.py):
-- Expected first bytes: `0xFE 0xFC 0xC3...` (mask 0 - checkerboard)
-- Actual first bytes: `0xFE 0xEA 0x43...` (corrupted)
-- Both Python and ASM use **fixed mask 0** (no mask selection)
-- 64/106 bytes differ (60.4% mismatch)
+**Evidence** (from test_debug_trace.py and DEBUGGING_ZIGZAG.md):
+- Instrumentation buffer working correctly (all 13 bytes validated)
+- Module count cached correctly: `e = 29` ✅
+- Initial column calculated correctly: `c = 28` ✅
+- First calculated row: `b = 28` ✅
+- **BUT**: First actual placement: `(18, 2)` ❌
 
 **What's Implemented**:
 - ✅ Fixed pattern placement (finders, timing, alignment, separators)
-- ✅ Data module placement (zigzag column iteration)
-- ✅ Mask application (ShouldInvertMask for masks 0-1)
+- ✅ Data module placement loop structure
+- ✅ Mask application (mask 0 checkerboard)
 - ✅ Format information BCH encoding
-- ✅ Descriptor-driven (works for V3, ready for V5/V11)
+- ✅ Descriptor-driven (uses runtime accessors)
+- ✅ Comprehensive instrumentation for debugging
 
 **What's Broken**:
-- ⚠️ Matrix generation produces corrupted output (60.4% bytes wrong)
-- ⚠️ Output does not match Python reference (both use mask 0)
-- ⚠️ QR codes do not scan
+- ⚠️ Zigzag coordinate calculation completely wrong
+- ⚠️ All data codewords placed at incorrect matrix positions
+- ⚠️ QR codes do not scan (data in wrong locations)
 
 ---
 
@@ -110,28 +113,36 @@ We're debugging critical bugs in the QR matrix generation code that prevent QR c
 - ROM still crashes with "garbled tiles" in SameBoy
 - See: `docs/archive/debug-sessions/QR_DEBUG_HANDOFF.md`
 
-### Nov 6, 2025: Mask Selection Investigation (MOST RECENT)
+### Nov 6, 2025: Mask Selection Investigation
 - Discovered ASM matrix output completely wrong (0x7C vs expected 0xFE)
 - Fixed Python packing bug (116 bytes → 106 bytes correct)
 - Identified mask selection/application as likely culprit
 - See: `docs/archive/debug-sessions/QR_MASK_SELECTION_DEBUG.md`
 
+### Nov 9, 2025: Zigzag Placement Bug Discovery (MOST RECENT)
+- Extended instrumentation buffer from 8 → 13 bytes
+- Verified initialization completely correct (module count, columns, rows)
+- Discovered all 20 placement coordinates are wrong
+- First placement: expected (28,28), actual (18,2) - consistently ~10 rows, ~26 cols off
+- Shape of zigzag correct, but starting position/calculation wrong
+- See: `DEBUGGING_ZIGZAG.md` and `INSTRUMENTATION_COMPLETE.md`
+
 ---
 
 ## Blocking Issues
 
-### CRITICAL: Phase 5 Must Be Fixed First
+### CRITICAL: Zigzag Placement Bug Must Be Fixed First
 
 **Impact**: ALL downstream work is blocked:
-- Phase 6 (Tile Converter) - Needs working matrix
+- Phase 6 (Tile Converter) - Needs correctly placed data in matrix
 - Phase 7 (Encoder) - Needs validation against working QR codes
 - Phase 8 (Pokédex Integration) - Can't integrate broken feature
 - Phase 9 (Testing) - Nothing to test until QR codes scan
 
-**Estimated Fix Time**: Unknown - depends on root cause
-- If simple mask selection bug: 1-2 hours
-- If data placement bug: 2-4 hours
-- If fundamental architecture issue: 1-2 days
+**Estimated Fix Time**: 1-2 hours (instrumentation complete, just need to fix coordinate calculation)
+- Bug location identified: `engine/qr/qr_matrix_data.asm` lines 51-215
+- Suspected: Column decrementation timing or direction flag issue
+- Debugging strategy documented in `DEBUGGING_ZIGZAG.md`
 
 ---
 
@@ -152,26 +163,30 @@ We're debugging critical bugs in the QR matrix generation code that prevent QR c
 ## Next Steps (Priority Order)
 
 ### Immediate (Must Do Now)
-1. **Capture unmasked matrix**:
-   - Save matrix after data placement, before ApplyFixedMask(0)
-   - Compare with Python unmasked matrix (both use mask 0)
-   - Identify if bug is in data placement or mask application
+1. **Add row/col capture instrumentation** (see DEBUGGING_ZIGZAG.md Step 1-4):
+   - Capture b/c immediately after `.row_calculated` (before any calls)
+   - Capture b/c at `try_place_bit` entry point
+   - Capture direction flag at initialization
+   - This will pinpoint exactly where coordinate corruption happens
 
-2. **Debug register corruption**:
-   - Verify BC register preservation in IsModuleReserved calls
-   - Add breadcrumbs in PlaceDataModules column iteration
-   - Check if column counter gets corrupted
+2. **Identify corruption point**:
+   - Compare: row at `.row_calculated` vs. row at `try_place_bit`
+   - Compare: col at `.row_calculated` vs. col at `try_place_bit`
+   - If registers match → bug is in `try_place_bit` or `IsModuleReserved`
+   - If registers differ → bug is between `.row_calculated` and call
 
-3. **Binary search the bug**:
-   - Compare matrix after fixed patterns (finders, timing, alignment)
-   - Compare matrix after data placement
-   - Compare matrix after mask application
-   - Compare matrix after format info
+3. **Fix the specific bug**:
+   - Likely candidates (ranked by confidence):
+     - Column decrementation timing (lines 52-75) - 80%
+     - Direction flag initialization - 60%
+     - Register clobber in call setup - 40%
+     - IsModuleReserved side effects - 20%
 
 ### After Fix
-4. Validate QR code scans with smartphone
-5. Run full test suite (130+ tests)
-6. Continue to Phase 6-9 implementation
+4. Verify all 20 placements match Python reference
+5. Validate QR code scans with smartphone
+6. Run full test suite (130+ tests)
+7. Continue to Phase 6-9 implementation
 
 ---
 
@@ -183,11 +198,12 @@ We're debugging critical bugs in the QR matrix generation code that prevent QR c
 3. Read `KNOWN_ISSUES.md` for current bug details
 4. Check `docs/archive/debug-sessions/` for debugging history
 
-### If You're Debugging the Matrix Bug
-1. Start with `docs/archive/debug-sessions/QR_MASK_SELECTION_DEBUG.md` (Nov 6)
-2. Review `docs/archive/debug-sessions/FINAL_ANALYSIS.md` debugging strategy
-3. Check `engine/qr/qr_matrix_mask.asm` mask selection logic
-4. Compare with Python reference: `tests/qr/test_matrix.py`
+### If You're Debugging the Zigzag Bug
+1. Start with `DEBUGGING_ZIGZAG.md` (Nov 9) - comprehensive analysis and debugging strategy
+2. Review `INSTRUMENTATION_COMPLETE.md` (Nov 9) - what instrumentation is already working
+3. Check `engine/qr/qr_matrix_data.asm` lines 51-215 (zigzag placement loop)
+4. Run test: `python3 -m pytest tests/qr/test_debug_trace.py -v -s`
+5. Compare with Python reference: `tests/qr/test_zigzag_reference.py`
 
 ### If You Want to Run Tests
 ```bash

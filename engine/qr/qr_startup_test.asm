@@ -34,14 +34,34 @@ DisplayStartupQRTest::
 
 	; Ensure descriptor pointers are ready for downstream routines
 	call LoadCurrentVersion
+
+	; DEBUG: Snapshot wCurrentQRVersionPtr IMMEDIATELY after LoadCurrentVersion
+	ld a, [wCurrentQRVersionPtr]
+	ld [$C760], a
+	ld a, [wCurrentQRVersionPtr + 1]
+	ld [$C761], a
+
 	ld a, [wCurrentQRVersionPtr]
 	ld [$c438], a
 	ld a, [wCurrentQRVersionPtr + 1]
 	ld [$c439], a
 	ld a, [wCurrentQRVersionBank]
 	ld [$c43A], a
+
+	; DEBUG: Snapshot wCurrentQRVersionPtr IMMEDIATELY before GetModuleCount
+	ld a, [wCurrentQRVersionPtr]
+	ld [$C762], a
+	ld a, [wCurrentQRVersionPtr + 1]
+	ld [$C763], a
+
 	call GetModuleCount
 	ld [$c43B], a
+
+	; DEBUG: Snapshot wCurrentQRVersionPtr IMMEDIATELY after GetModuleCount
+	ld a, [wCurrentQRVersionPtr]
+	ld [$C764], a
+	ld a, [wCurrentQRVersionPtr + 1]
+	ld [$C765], a
 	call GetTotalCodewords
 	ld a, c
 	ld [$c43C], a
@@ -54,14 +74,55 @@ DisplayStartupQRTest::
 	ld bc, 33  ; "HTTP://GBQR.US/GAME01/AB/001C4EX" + null (32 chars + null)
 	call QRMemcpy
 
+	; CRITICAL DEBUG: Capture first 4 bytes from TestEncodedData ROM location
+	ld hl, TestEncodedData
+	ld a, [hl+]
+	ld [$C77C], a  ; Byte 0 from ROM
+	ld a, [hl+]
+	ld [$C77D], a  ; Byte 1 from ROM
+	ld a, [hl+]
+	ld [$C77E], a  ; Byte 2 from ROM
+	ld a, [hl]
+	ld [$C77F], a  ; Byte 3 from ROM
+
 	; Copy precomputed encoded data to wQRCodewords
+	call GetTotalDataBytes     ; bc = data byte count (55 for V3-L)
+	push bc                     ; Save for QRMemcpy
 	ld hl, TestEncodedData
 	ld de, wQRCodewords
-	ld bc, 44  ; Data bytes only
+	pop bc                      ; bc = data byte count
 	call QRMemcpy
+
+	; CRITICAL DEBUG: Capture first 4 bytes IMMEDIATELY after QRMemcpy
+	push hl
+	ld hl, wQRCodewords
+	ld a, [hl+]
+	ld [$C780], a  ; Byte 0
+	ld a, [hl+]
+	ld [$C781], a  ; Byte 1
+	ld a, [hl+]
+	ld [$C782], a  ; Byte 2
+	ld a, [hl]
+	ld [$C783], a  ; Byte 3
+	pop hl
 
 	; *** THE ACTUAL TEST! ***
 	call GenerateECC
+
+	; CRITICAL DEBUG: Capture first 4 bytes AFTER GenerateECC
+	push af
+	push hl
+	ld hl, wQRCodewords
+	ld a, [hl+]
+	ld [$C784], a  ; Byte 0 after ECC
+	ld a, [hl+]
+	ld [$C785], a  ; Byte 1 after ECC
+	ld a, [hl+]
+	ld [$C786], a  ; Byte 2 after ECC
+	ld a, [hl]
+	ld [$C787], a  ; Byte 3 after ECC
+	pop hl
+	pop af
 
 	; INSTRUMENTATION: Mark that GenerateECC returned
 	push af
@@ -180,7 +241,7 @@ DisplayStartupQRTest::
 	ld [$c41E], a  ; Should be 0x00
 
 	; Clear all VRAM with LCD safely off
-	ld hl, $8000
+	ld hl, vChars0  ; Use symbolic constant instead of hard-coded $8000
 	ld bc, $2000  ; 8KB of VRAM ($8000-$9FFF)
 	xor a
 .clear_vram:
@@ -198,7 +259,7 @@ DisplayStartupQRTest::
 	; Note: Tile already cleared to $00 above, which is white in both planes
 
 	; Clear tilemap to tile index 0 (white background)
-	ld hl, $9800  ; vBGMap0
+	ld hl, vBGMap0  ; Use symbolic constant instead of hard-coded $9800
 	ld bc, 32 * 32
 	xor a
 .clear_tilemap:
@@ -228,7 +289,7 @@ DisplayStartupQRTest::
 	ld [$c41F], a  ; Should still be 0x00
 
 	; Set up palette for QR code display (white on black)
-	ld a, %11100100  ; BGP: 3=black, 2=dark, 1=light, 0=white
+	ld a, QR_BG_PALETTE  ; Use configurable palette constant
 	ldh [rBGP], a
 
 	; Turn LCD back on
@@ -312,7 +373,7 @@ QRClearScreenToWhite::
 .lcd_already_off:
 
 	; Clear all tiles in $8000-$8FFF (256 tiles x 16 bytes = 4096 bytes)
-	ld hl, $8000  ; VRAM tile data start
+	ld hl, vChars0  ; VRAM tile data start (symbolic constant)
 	ld bc, 256 * 16  ; 256 tiles
 	xor a
 .fill_vram:
@@ -324,7 +385,7 @@ QRClearScreenToWhite::
 	jr nz, .fill_vram
 
 	; Clear tilemap to all tile 0
-	ld hl, $9800  ; vBGMap0
+	ld hl, vBGMap0  ; Tilemap start (symbolic constant)
 	ld bc, 32 * 32
 	xor a
 .clear_tilemap:
@@ -525,9 +586,9 @@ QRWriteStagingTileToVRAM::
 	add hl, hl    ; HL = index * 8
 	add hl, hl    ; HL = index * 16 (byte offset)
 
-	; Add base address $8000
-	ld bc, $8000
-	add hl, bc    ; HL = $8000 + (index * 16)
+	; Add base address vChars0
+	ld bc, vChars0
+	add hl, bc    ; HL = vChars0 + (index * 16)
 
 	; INSTRUMENTATION: Save first write address
 	push af

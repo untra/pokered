@@ -15,7 +15,7 @@ SECTION "QR Matrix Helpers", ROMX
 ; Output:
 ;   - hl: byte address in wQRMatrix
 ;   - a: bit mask for this module
-; Destroys: de, bc
+; Destroys: de (BC is preserved via push/pop)
 ; Note: Caller must ensure correct ROM bank is loaded before calling
 GetModuleAddress::
 	; INPUT VALIDATION: Check if coordinates are in valid range (0-28)
@@ -152,154 +152,210 @@ GetModuleValue:
 ; Output:
 ;   - Carry flag set if reserved, clear otherwise
 ; Destroys: a, de, hl
+; IMPORTANT: BC is preserved - caller relies on this!
 IsModuleReserved::
 	push de
 	push hl
 
-	; Get module_count from descriptor
-	call GetModuleCount  ; a = module_count
-	sub 8
-	ld d, a              ; d = module_count - 8
-
-	; Check top-left finder + separator (rows 0-8, cols 0-8)
-	ld a, b
-	cp 9
-	jr nc, .not_tl_finder
-	ld a, c
-	cp 9
-	jr c, .is_reserved_pop  ; row < 9 AND col < 9
-.not_tl_finder:
-
-	; Check top-right finder + separator (rows 0-8, cols >= module_count - 8)
-	ld a, b
-	cp 9
-	jr nc, .not_tr_finder
-	ld a, c
-	cp d
-	jr nc, .is_reserved_pop  ; row < 9 AND col >= module_count - 8
-.not_tr_finder:
-
-	; Check bottom-left finder + separator (rows >= module_count - 8, cols 0-8)
-	ld a, b
-	cp d
-	jr c, .not_bl_finder
-	ld a, c
-	cp 9
-	jr c, .is_reserved_pop  ; row >= module_count - 8 AND col < 9
-.not_bl_finder:
-
-	; Check timing patterns (don't pop yet - .is_reserved_pop will do it)
-	ld a, b
-	cp 6
-	jr z, .is_reserved_pop  ; row == 6 (horizontal timing)
-	ld a, c
-	cp 6
-	jr z, .is_reserved_pop  ; col == 6 (vertical timing)
-
-	; If we get here, not in finder/separator/timing, so pop before continuing
-	pop hl
-	pop de
-
-	; Check alignment pattern using descriptor table
-	; CRITICAL: GetAlignmentTablePtr clobbers b/c, but caller needs original row/col
-	; Push/pop bc to preserve coordinates across descriptor call
-	push bc
-	call GetAlignmentTablePtr  ; hl = alignment table
-	pop bc
-	ld a, [hli]                ; a = count
+	; Instrument first data-module query (expecting (28,28))
+	ld a, [$c70f]
 	or a
-	jr z, .no_alignment_check  ; No alignment patterns
-	ld e, a                    ; e = count
-.check_alignment_loop:
-	ld a, [hli]                ; a = center position
+	jr nz, .skip_log_init
+	ld a, b
+	cp 28
+	jr nz, .skip_log_init
+	ld a, c
+	cp 28
+	jr nz, .skip_log_init
+	ld a, 1
+	ld [$c70f], a
+	ld a, b
+	ld [$c700], a
+	ld a, c
+	ld [$c701], a
+.skip_log_init:
+
+	; -------- Finder + separator zones --------
+	ld a, b
+	cp 9
+	jr nc, .check_bottom_finder
+	ld a, c
+	cp 9
+	jp c, .reserved_top_left      ; top-left finder/separator
+
+	ld a, [wQRPairCount]
+	sub 8
+	ld d, a                       ; d = size - 8
+	ld a, c
+	cp d
+	jp nc, .reserved_top_right    ; top-right finder/separator
+	jr .check_timing
+
+.check_bottom_finder:
+	ld a, [wQRPairCount]
+	sub 8
+	ld d, a
+	ld a, b
+	cp d
+	jr c, .check_timing
+	ld a, c
+	cp 9
+	jp c, .reserved_bottom_left
+
+.check_timing:
+	ld a, b
+	cp 6
+	jp z, .reserved_row6
+	ld a, c
+	cp 6
+	jp z, .reserved_col6
+
+	; -------- Alignment pattern (descriptor-driven) --------
+	push bc
+	call GetAlignmentTablePtr
+	pop bc
+	ld a, [hli]
+	or a
+	jr z, .format_checks
+	ld e, a
+.alignment_loop:
+	ld a, [hli]
 	push hl
 	push de
-	; Check if (b, c) is within ±2 of (center, center)
-	; Range: [center-2, center+2] for both row and col
 	sub 2
-	ld d, a                    ; d = center - 2
-	add a, 5                   ; a = center + 3
-	ld e, a                    ; e = center + 3 (upper bound + 1)
-	; Check row
+	ld d, a
+	add a, 5
+	ld e, a
 	ld a, b
 	cp d
-	jr c, .alignment_next      ; row < center - 2
+	jr c, .alignment_next
 	cp e
-	jr nc, .alignment_next     ; row >= center + 3
-	; Check col
+	jp nc, .alignment_next
 	ld a, c
 	cp d
-	jr c, .alignment_next      ; col < center - 2
+	jr c, .alignment_next
 	cp e
-	jr nc, .alignment_next     ; col >= center + 3
-	; Module is within alignment pattern
+	jp nc, .alignment_next
 	pop de
 	pop hl
-	jr .is_reserved
+	jp .reserved_alignment
 .alignment_next:
 	pop de
 	pop hl
 	dec e
-	jr nz, .check_alignment_loop
-.no_alignment_check:
+	jp nz, .alignment_loop
 
-	; Check format info areas
-	; Horizontal format strip: row 8, cols 0-8
+; -------- Format information strips --------
+.format_checks:
 	ld a, b
 	cp 8
-	jr nz, .not_format_horiz
+	jr nz, .check_format_col8
 	ld a, c
 	cp 9
-	jr c, .is_reserved
-.not_format_horiz:
-
-	; Vertical format strip: col 8, rows 0-8
-	ld a, c
-	cp 8
-	jr nz, .not_format_vert1
-	ld a, b
-	cp 9
-	jr c, .is_reserved
-.not_format_vert1:
-
-	; Top-right format strip: row 8, cols >= (module_count - 8)
-	; d still contains module_count - 8 from earlier
-	ld a, b
-	cp 8
-	jr nz, .not_format_tr
+	jp c, .reserved_row8_left
+	ld a, [wQRPairCount]
+	sub 8
+	ld d, a
 	ld a, c
 	cp d
-	jr nc, .is_reserved
-.not_format_tr:
-
-	; Bottom-left format strip: col 8, rows >= (module_count - 7)
-	; CRITICAL FIX: Python uses >= (size - 7), not >= (size - 8)!
+	jp nc, .reserved_row8_right
+.check_format_col8:
+	ld a, c
+	cp 8
+	jr nz, .bottom_left_format
+	ld a, b
+	cp 9
+	jp c, .reserved_col8_top
+.bottom_left_format:
 	ld a, c
 	cp 8
 	jr nz, .not_reserved
 	ld a, b
-	push de
-	call GetModuleCount  ; a = module_count
-	sub 7                 ; a = module_count - 7 (not -8!)
-	ld e, a
-	ld a, b               ; Restore row
-	cp e                  ; Compare row >= threshold
-	pop de
-	jr nc, .is_reserved
+	ld d, a
+	ld a, [wQRPairCount]
+	sub 7
+	cp d
+	jp nc, .reserved_col8_bottom
 
 .not_reserved:
-	; Stack already balanced - do NOT pop here
-	and a  ; Clear carry
-	ret
-
-.is_reserved:
-	; Stack already balanced - do NOT pop here
-	scf    ; Set carry
-	ret
-
-.is_reserved_pop:
-	; Stack has DE/HL pushed - pop before returning
+	ld a, 0
+	call .log_branch
 	pop hl
 	pop de
-	scf    ; Set carry
+	and a
+	ret
+
+.reserved:
+	pop hl
+	pop de
+	scf
+	ret
+
+.reserved_top_left:
+	ld a, 1
+	call .log_branch
+	jp .reserved_pop
+
+.reserved_top_right:
+	ld a, 2
+	call .log_branch
+	jp .reserved_pop
+
+.reserved_bottom_left:
+	ld a, 3
+	call .log_branch
+	jp .reserved_pop
+
+.reserved_row6:
+	ld a, 4
+	call .log_branch
+	jp .reserved_pop
+
+.reserved_col6:
+	ld a, 5
+	call .log_branch
+	jp .reserved_pop
+
+.reserved_alignment:
+	ld a, 6
+	call .log_branch
+	jp .reserved
+
+.reserved_row8_left:
+	ld a, 7
+	call .log_branch
+	jp .reserved
+
+.reserved_row8_right:
+	ld a, 8
+	call .log_branch
+	jp .reserved
+
+.reserved_col8_top:
+	ld a, 9
+	call .log_branch
+	jp .reserved
+
+.reserved_col8_bottom:
+	ld a, 10
+	call .log_branch
+	jp .reserved
+
+.reserved_pop:
+	pop hl
+	pop de
+	scf
+	ret
+
+.log_branch:
+	; expects code in A
+	push bc
+	ld b, a
+	ld a, [$c70f]
+	or a
+	jr z, .log_done
+	ld a, b
+	ld [$c702], a
+.log_done:
+	pop bc
 	ret

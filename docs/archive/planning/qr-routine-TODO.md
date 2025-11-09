@@ -241,7 +241,7 @@ ENDU
 ```
 1. Build URL
    wPlayerID (existing) ─┐
-   wPokedexNum (existing)─┼─→ [URL Builder] → wQRURLBuffer (47 bytes)
+   wPokedexNum (existing)─┼─→ [URL Builder] → wQRURLBuffer
 
 2. Encode
    wQRURLBuffer ──→ [Alphanumeric Encoder] → wQRCodewords (44 bytes data)

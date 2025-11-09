@@ -29,16 +29,29 @@ INCLUDE "data/qr/qr_constants.asm"
 ;   - wCurrentQRVersionBank: Bank containing descriptor (Phase 5)
 ; Destroys: hl, a
 LoadCurrentVersion::
-	; For now, always use V3 (DMG default)
+	; Load V3 descriptor address using linker symbol
 	ld hl, QRVersionDescriptor_V3
+
+	; DEBUG: Store the HL value before saving to wCurrentQRVersionPtr
+	ld a, l
+	ld [$C606], a  ; Debug: LOW byte of HL
+	ld a, h
+	ld [$C607], a  ; Debug: HIGH byte of HL
+
 	ld a, l
 	ld [wCurrentQRVersionPtr], a
 	ld a, h
 	ld [wCurrentQRVersionPtr + 1], a
 
-	; Store descriptor bank using RGBDS compile-time BANK() function
+	; Store descriptor bank using RGBDS BANK() function
 	ld a, BANK(QRVersionDescriptor_V3)
 	ld [wCurrentQRVersionBank], a
+
+	; DEBUG: Verify what was actually written
+	ld a, [wCurrentQRVersionPtr]
+	ld [$C608], a  ; Debug: LOW byte read back
+	ld a, [wCurrentQRVersionPtr + 1]
+	ld [$C609], a  ; Debug: HIGH byte read back
 	ret
 
 
@@ -228,7 +241,7 @@ GetCharCountBits::
 	call GetVersionByte
 	ret
 
-; Get max payload characters (47 for V3)
+; Get max payload characters (77 for V3)
 ; Output: bc = max_chars
 GetMaxChars::
 	ld a, QR_VERSION_FIELD_MAX_CHARS

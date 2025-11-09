@@ -31,7 +31,7 @@ This QR code generator was designed from the ground up for **reusability** and *
 - **RAM Size**: 243 bytes (V3 DMG)
 - **Generation Time**: ~4.5 seconds @ 1.05MHz
 - **Error Correction**: Level L (7% recovery)
-- **Encoding Mode**: Alphanumeric (0-9 A-Z SPACE $ % * + - . / :)
+- **Encoding Mode**: Alphanumeric (0-9 A-Z SPACE : / - .)
 
 ---
 
@@ -172,7 +172,7 @@ EncodeAlphanumeric::
 6. Pad to byte boundary: `0` bits
 7. Fill to capacity: Alternating `$EC`, `$11` bytes
 
-**Character Set**: `0-9 A-Z SPACE $ % * + - . / :`
+**Character Set**: `0-9 A-Z SPACE : / - .`
 
 **Performance**: ~4000 cycles (~0.24s @ 1.05MHz)
 
@@ -672,7 +672,7 @@ BuildQRURL::
 ```
 
 **Character Set Limitation**: Alphanumeric mode only supports:
-- `0-9 A-Z SPACE $ % * + - . / :`
+- `0-9 A-Z SPACE : / - .`
 - Use uppercase for letters, URL-encode special chars if needed
 
 ### Step 6: Build and Test
@@ -862,7 +862,7 @@ EncodeAlphanumeric::
 - Terminator: `0000` (up to 4 bits)
 - Padding: `$EC`, `$11` pattern to fill capacity
 
-**Character Set**: `0-9 A-Z SPACE $ % * + - . / :`
+**Character Set**: `0-9 A-Z SPACE : / - .`
 
 **Usage**:
 ```asm
@@ -1476,7 +1476,7 @@ make clean && make test-qr
 
 **Cause**: URL contains characters not in alphanumeric set (lowercase, special chars).
 
-**Alphanumeric Set**: `0-9 A-Z SPACE $ % * + - . / :`
+**Alphanumeric Set**: `0-9 A-Z SPACE : / - .`
 
 **Solution**: Convert to uppercase, URL-encode special characters:
 ```asm
@@ -1872,7 +1872,7 @@ def test_qr_scans_correctly():
 - **Workaround**: Regenerate tables with `qr_gen_gf256_tables.py` for other levels
 
 #### 5. No Compression
-- **Limitation**: URL must fit within raw character limit (47 for V3)
+- **Limitation**: URL must fit within raw character limit
 - **No Support For**: URL shortening, data compression, multiple QR codes
 - **Workaround**: Use external URL shortener, upgrade to V5 (81 chars), or split data
 

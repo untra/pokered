@@ -12,6 +12,39 @@ It builds the following ROMs:
 
 To set up the repository, see [**INSTALL.md**](INSTALL.md).
 
+## QR Code Library
+
+This fork includes a **portable QR code generation library** for Game Boy (DMG) that can generate scannable QR codes at runtime. The library is designed to be reusable in any Game Boy game.
+
+### Features
+
+- **V3-L QR Codes:** 29×29 modules, 77 char QR spec capacity (63 char practical limit), Level L error correction
+- **Portable:** Zero Pokemon dependencies, configuration-driven integration
+- **Compact:** 300 bytes RAM standard (284-353 configurable), ~5.5 KB ROM
+- **Fast:** ~4-5 seconds generation time on DMG hardware
+- **Flexible:** Customizable VRAM regions, screen position, URL format, and buffer sizes
+
+### Quick Start
+
+```bash
+# Build and test the QR library
+make test-rom-v3      # Build V3 QR test ROM
+make run-test-rom     # Run in SameBoy emulator
+make test-qr          # Run Python test suite
+```
+
+### Using in Your Game
+
+1. Copy library files: `engine/qr/`, `data/qr/`, `ram/qr_wram.inc`
+2. Configure: Edit `data/qr/qr_config.asm` (10 constants)
+3. Integrate: Include QR files in your build
+4. Generate: Call QR pipeline functions
+
+See **[docs/QR_LIBRARY_INTEGRATION.md](docs/QR_LIBRARY_INTEGRATION.md)** for complete integration guide.
+
+### Example Configurations
+
+- **Pokemon:** 300 bytes RAM, 17-byte payload (`examples/qr_config_pokemon.asm`)
 
 ## See also
 
@@ -29,3 +62,14 @@ For other pret projects, see [pret.github.io](https://pret.github.io/).
 [tools]: https://github.com/pret/gb-asm-tools
 [ci]: https://github.com/pret/pokered/actions
 [ci-badge]: https://github.com/pret/pokered/actions/workflows/main.yml/badge.svg
+
+#### pokered implementation:
+
+Question: is it
+  feasible for our QR code generator to be able to show a QR code
+  dynamically for each pokemon in the pokedex?
+  Answer: it’s feasible—the QR engine already fits in WRAM, and per-Pokémon data adds negligible overhead. The main things to budget are
+  exclusive use of the wTileMapBackup union during generation, VRAM tile reloading when you return to the Pokédex, and mapping Pokémon
+  identifiers into the allowed 63-character alphanumeric payload. Next steps could be (1) decide on the exact payload format (name vs.
+  dex ID) given the character-set rules, and (2) prototype the Pokédex menu flow using SaveScreenTilesToBuffer2 to prove the union handoff
+  is clean.

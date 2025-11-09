@@ -146,7 +146,7 @@ Packs variable-length bit sequences into byte stream.
 
 #### Why Base45 is CORRECT ✅
 
-- Character set matches QR alphanumeric exactly: `0-9 A-Z space $%*+-./:`
+- Character set matches QR alphanumeric exactly: `0-9 A-Z space /:-.`
 - Enables alphanumeric mode (11 bits per 2 characters)
 - Encoding efficiency: 2 bytes → 3 chars, 1 byte → 2 chars
 - ~22% more space-efficient than Base64 in QR codes
@@ -663,7 +663,6 @@ After Phase 3 validation is complete, proceed to Phase 4:
 ### Memory Map
 
 ```
-wQRURLBuffer:     0xC000 (47 bytes)  - Input URL string
 wQRCodewords:     0xC02F (70 bytes)  - Encoded data (44) + ECC (26)
 wQRTileBuffer:    0xC075 (256 bytes) - Tiles for VRAM
 wQRBitPosition:   0xC175 (1 byte)    - Bit position tracker
@@ -710,3 +709,13 @@ python3 -m pytest tests/qr/test_encode_integration.py -v
 **Next Milestone**: Create integration test harness and validate all test vectors
 
 **Questions?** See `tests/qr/README.md` for test infrastructure documentation.
+
+####
+Question: is it
+  feasible for our QR code generator to be able to show a QR code
+  dynamically for each pokemon in the pokedex?
+  Answer: it’s feasible—the QR engine already fits in WRAM, and per-Pokémon data adds negligible overhead. The main things to budget are
+  exclusive use of the wTileMapBackup union during generation, VRAM tile reloading when you return to the Pokédex, and mapping Pokémon
+  identifiers into the allowed 63-character alphanumeric payload. Next steps could be (1) decide on the exact payload format (name vs.
+  dex ID) given the character-set rules, and (2) prototype the Pokédex menu flow using SaveScreenTilesToBuffer2 to prove the union handoff
+  is clean.

@@ -19,7 +19,7 @@ SECTION "QR Main Pipeline", ROMX
 ;   6. Display QR code on screen (qr_display.asm)
 ;
 ; Memory Usage:
-;   wQRURLBuffer:     47 bytes  - Input URL string
+;   wQRURLBuffer:     ?? bytes  - Input URL string
 ;   wQRCodewords:     70 bytes  - Data (44) + ECC (26)
 ;   wQRMatrix:        106 bytes - 29×29 packed bits
 ;   wQRTileBuffer:    16 bytes  - Streaming staging buffer (1 tile)
@@ -86,7 +86,7 @@ DebugPrintQRBuffer::
 ; Initialize QR code buffers to zero
 ; Destroys: a, bc, de, hl
 _InitBuffers:
-	; Clear wQRURLBuffer (47 bytes)
+	; Clear wQRURLBuffer
 	ld hl, wQRURLBuffer
 	ld bc, 47
 	call .clearMemory

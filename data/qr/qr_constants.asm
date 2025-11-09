@@ -34,7 +34,7 @@ DEF QR_PAD_BYTE_2 EQU $11
 ; ============================================================
 
 ; Zigzag data placement direction
-DEF ZIGZAG_UP EQU -1    ; Moving upward (row decrements)
+DEF ZIGZAG_UP EQU 0     ; Moving upward (row decrements)
 DEF ZIGZAG_DOWN EQU 1   ; Moving downward (row increments)
 
 ; Balance calculation targets (for penalty calculation)
@@ -90,10 +90,10 @@ DEF CHAR_COLON EQU 44
 ; MASKING CONSTANTS
 ; ============================================================
 
-; Number of mask patterns
-DEF QR_NUM_MASKS EQU 8
+; Number of mask patterns (V3-L library uses fixed mask 0 only)
+; DEF QR_NUM_MASKS EQU 8  ; TODO: Multi-mask support for future V5/V11
 
-; Mask pattern ID (fixed mask 0 only for DMG performance)
+; Mask pattern ID (fixed mask 0 only for V3-L DMG library)
 DEF QR_MASK_0 EQU 0  ; (row + col) % 2 == 0 (checkerboard pattern)
 
 
@@ -127,10 +127,10 @@ DEF QR_NUM_TILES EQU QR_TILE_WIDTH * QR_TILE_HEIGHT
 ; Tile buffer size
 DEF QR_TILE_BUFFER_SIZE EQU QR_V3_TILE_BUFFER_BYTES  ; 16 tiles × 16 bytes
 
-; Display position (centered on Game Boy screen)
-; Screen is 20×18 tiles (160×144 pixels)
-DEF QR_DISPLAY_ROW EQU 6       ; Start at row 6 (centered vertically)
-DEF QR_DISPLAY_COL EQU 8       ; Start at column 8 (centered horizontally)
+; Display position - MOVED TO data/qr/qr_config.asm
+; These constants are now user-configurable
+; DEF QR_DISPLAY_ROW EQU 6       ; (See qr_config.asm)
+; DEF QR_DISPLAY_COL EQU 8       ; (See qr_config.asm)
 
 ; Border configuration
 DEF QR_BORDER_SIZE EQU 3       ; 3-pixel white border (quiet zone)

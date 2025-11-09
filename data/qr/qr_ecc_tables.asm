@@ -106,6 +106,25 @@ QRGeneratorPoly_V3_L::
 QRGeneratorPoly_V3_LEnd::
 DEF QRGeneratorPoly_V3_LLength EQU QRGeneratorPoly_V3_LEnd - QRGeneratorPoly_V3_L
 
+; ============================================================
+; TODO: V5 and V11 Generator Polynomials
+; ============================================================
+; This V3-L DMG library currently only includes the V3-L polynomial.
+; To add V5 and V11 support in the future:
+;
+; V5-L: 108 data + 30 ECC (single block)
+;   - Add QRGeneratorPoly_V5_L (30-byte polynomial)
+;   - Update GeneratorPolynomialCount to 2
+;   - Add pointer and length to tables
+;
+; V11-L: 331 data + 60 ECC (single block, requires CGB WRAMX)
+;   - Add QRGeneratorPoly_V11_L (60-byte polynomial)
+;   - Update GeneratorPolynomialCount to 3
+;   - Add pointer and length to tables
+;
+; Regenerate polynomials using: python3 tools/qr_gen_gf256_tables.py
+; ============================================================
+
 
 ; ============================================================
 ; Verification Data

@@ -358,6 +358,9 @@ INCLUDE "engine/items/tm_prices.asm"
 
 SECTION "QR Code Bank", ROMX
 
+; QR Configuration (must be included first - defines constants used by all QR code)
+INCLUDE "data/qr/qr_config.asm"
+
 ; QR Version Descriptors (must be in same bank as accessor code for Option B)
 INCLUDE "data/qr/qr_version_data.asm"
 INCLUDE "data/qr/qr_format_info.asm"
@@ -370,10 +373,8 @@ INCLUDE "engine/qr/qr_encode.asm"
 INCLUDE "engine/qr/qr_ecc.asm"
 
 ; QR Matrix Generation (split into subsystems for maintainability)
-INCLUDE "engine/qr/qr_math.asm"           ; Math helpers (used by multiple modules)
 INCLUDE "engine/qr/qr_matrix_helpers.asm" ; Low-level helpers (GetModuleAddress, etc.)
 INCLUDE "engine/qr/qr_matrix_data.asm"    ; Data placement (zigzag pattern)
-; REMOVED: qr_matrix_penalty.asm - Using fixed mask strategy (10x faster, no penalty scoring)
 INCLUDE "engine/qr/qr_matrix_mask.asm"    ; Mask selection and application
 INCLUDE "engine/qr/qr_matrix_format.asm"  ; Format information encoding
 INCLUDE "engine/qr/qr_matrix.asm"         ; Main orchestration and pattern placement

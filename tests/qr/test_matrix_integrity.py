@@ -354,6 +354,136 @@ class TestMatrixCopyIntegrity:
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    def test_codewords_copy_integrity(self, symbols):
+        """
+        Test that wQRCodewords is correctly populated during initialization.
+
+        Expected first 4 bytes: 0x21, 0x03, 0x1A, 0xA6 (from test_url_encoded.asm)
+
+        Debug memory locations:
+        - 0xC77C-0xC77F: Bytes from TestEncodedData ROM location
+        - 0xC780-0xC783: Bytes from wQRCodewords after QRMemcpy
+        - 0xC784-0xC787: Bytes from wQRCodewords after GenerateECC
+        """
+        if not ROM_PATH.exists():
+            pytest.skip(f"ROM not found: {ROM_PATH}")
+
+        with GameBoyTestHarness(ROM_PATH) as harness:
+            # Wait for boot marker
+            wait_for_condition_with_deadline(
+                harness,
+                lambda: harness.read_memory(0xC700) == 0xAA,
+                label="PyBoy Start() marker",
+                max_frames=600,
+                check_interval=10,
+                deadline=time.monotonic() + GLOBAL_TIMEOUT_SECONDS,
+            )
+
+            # Wait for matrix generation to complete
+            wait_for_matrix_ready(
+                harness,
+                max_frames=900,
+                check_interval=10,
+                deadline=time.monotonic() + GLOBAL_TIMEOUT_SECONDS,
+            )
+
+            # Allow some time for debug captures to complete
+            harness.tick(frames=30)
+
+            # Expected first 4 bytes (from test_url_encoded.asm)
+            expected = [0x21, 0x03, 0x1A, 0xA6]
+
+            # Read debug captures
+            rom_bytes = [harness.read_memory(0xC77C + i)[0] for i in range(4)]
+            after_copy_bytes = [harness.read_memory(0xC780 + i)[0] for i in range(4)]
+            after_ecc_bytes = [harness.read_memory(0xC784 + i)[0] for i in range(4)]
+
+            # Also read directly from wQRCodewords
+            wqr_addr = symbols.get('wQRCodewords', 0xC040)
+            direct_bytes = [harness.read_memory(wqr_addr + i)[0] for i in range(4)]
+
+            # Read matrix clear loop parameters (captured right before/after loop)
+            # Now at 0xD000+ which is outside all QR buffers
+            hl_before_hi = harness.read_memory(0xD000)[0]
+            hl_before_lo = harness.read_memory(0xD001)[0]
+            bc_before_hi = harness.read_memory(0xD002)[0]
+            bc_before_lo = harness.read_memory(0xD003)[0]
+            hl_after_hi = harness.read_memory(0xD004)[0]
+            hl_after_lo = harness.read_memory(0xD005)[0]
+
+            hl_before = (hl_before_hi << 8) | hl_before_lo
+            bc_before = (bc_before_hi << 8) | bc_before_lo
+            hl_after = (hl_after_hi << 8) | hl_after_lo
+            bytes_cleared = hl_after - hl_before
+
+            # Read wCurrentQRVersionPtr (should be set by LoadCurrentVersion)
+            version_ptr_addr = symbols.get('wCurrentQRVersionPtr', 0xC129)
+            version_ptr_lo = harness.read_memory(version_ptr_addr)[0]
+            version_ptr_hi = harness.read_memory(version_ptr_addr + 1)[0]
+            version_ptr = (version_ptr_hi << 8) | version_ptr_lo
+
+            # Read wCurrentQRVersionBank
+            version_bank_addr = symbols.get('wCurrentQRVersionBank', 0xC12B)
+            version_bank = harness.read_memory(version_bank_addr)[0]
+
+            # Read captured version pointer from debug locations
+            captured_after_load_lo = harness.read_memory(0xC760)[0]
+            captured_after_load_hi = harness.read_memory(0xC761)[0]
+            captured_after_load = (captured_after_load_hi << 8) | captured_after_load_lo
+
+            # Read execution markers
+            marker_enter = harness.read_memory(0xD010)[0]
+            marker_return = harness.read_memory(0xD011)[0]
+
+            # Build diagnostic report
+            report = []
+            report.append("=== wQRCodewords Corruption Debug ===\n")
+            report.append(f"Expected (from test_url_encoded.asm): {' '.join(f'{b:02X}' for b in expected)}\n")
+            report.append(f"ROM location (TestEncodedData):       {' '.join(f'{b:02X}' for b in rom_bytes)}\n")
+            report.append(f"After QRMemcpy (wQRCodewords):        {' '.join(f'{b:02X}' for b in after_copy_bytes)}\n")
+            report.append(f"After GenerateECC (wQRCodewords):     {' '.join(f'{b:02X}' for b in after_ecc_bytes)}\n")
+            report.append(f"Direct read (wQRCodewords now):       {' '.join(f'{b:02X}' for b in direct_bytes)}\n\n")
+            report.append(f"Matrix clear loop parameters:\n")
+            report.append(f"  HL before loop: 0x{hl_before:04X} (expected 0xC086)\n")
+            report.append(f"  BC before loop: {bc_before} (0x{bc_before:04X}) - expected 106 (0x006A)\n")
+            report.append(f"  HL after loop:  0x{hl_after:04X} (expected 0xC0F0)\n")
+            report.append(f"  Bytes cleared: {bytes_cleared} (expected 106)\n")
+            report.append(f"  wQRCodewords ends at: 0x{wqr_addr + 69:04X}\n")
+            report.append(f"  Clear overwrites wQRCodewords? {hl_after > wqr_addr + 69 and hl_before <= wqr_addr + 69}\n\n")
+            report.append(f"Version descriptor state:\n")
+            report.append(f"  wCurrentQRVersionPtr (now): 0x{version_ptr:04X}\n")
+            report.append(f"  wCurrentQRVersionBank (now): {version_bank} (expected 1)\n")
+            report.append(f"  Captured after LoadCurrentVersion: 0x{captured_after_load:04X}\n")
+            report.append(f"  Expected ROM address: ~0x5021 (QRVersionDescriptor_V3)\n\n")
+            report.append(f"Execution markers:\n")
+            report.append(f"  Entered GenerateQRMatrix: 0x{marker_enter:02X} (expected 0xDE)\n")
+            report.append(f"  Returned from GetVersionWord: 0x{marker_return:02X} (expected 0xAD)\n\n")
+
+            # Identify corruption point
+            if rom_bytes != expected:
+                report.append("❌ CORRUPTION FOUND: ROM data itself is wrong!\n")
+                report.append("   This means test_url_encoded.asm was not included correctly.\n")
+            elif after_copy_bytes != expected:
+                report.append("❌ CORRUPTION FOUND: QRMemcpy corrupted data!\n")
+                report.append("   Bytes changed during copy from ROM to wQRCodewords.\n")
+            elif after_ecc_bytes != expected:
+                report.append("❌ CORRUPTION FOUND: GenerateECC corrupted first 4 bytes!\n")
+                report.append("   GenerateECC modified wQRCodewords[0-3] (should be read-only).\n")
+            elif direct_bytes != expected:
+                report.append("❌ CORRUPTION FOUND: Data corrupted after GenerateECC!\n")
+                report.append("   Something between GenerateECC and now modified wQRCodewords.\n")
+            else:
+                report.append("✅ All checks passed - no corruption detected!\n")
+
+            # Print report
+            print("\n" + "".join(report))
+
+            # Fail if any corruption detected
+            if direct_bytes != expected:
+                pytest.fail("".join(report) + "\nwQRCodewords first 4 bytes corrupted!")
+
+    @pytest.mark.timeout(60)
+    @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
     def test_matrix_first_bytes(self, symbols, test_matrix_data):
         """
         Test first few bytes of matrix are correct

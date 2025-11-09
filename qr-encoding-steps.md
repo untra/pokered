@@ -8,7 +8,6 @@
     - Takes Pokédex number (1-151)
     - Takes Trainer ID (2 bytes / 4 hex chars)
     - Constructs URL like: "HTTP://GBQR.US/987601/ABCD/123456FDECBA"
-    - Stores in wQRURLBuffer (47 bytes max for V3)
 
   Phase 2: Data Encoding (qr_encode.asm)
 

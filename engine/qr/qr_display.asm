@@ -49,44 +49,13 @@ DisplayQRCode::
 	; 0. Load current version descriptor
 	call LoadCurrentVersion
 
-	; 1. Get tilemap position from descriptor
-	call GetTilemapRow       ; a = tilemap_row
-	cp $FF
-	jr z, .auto_center_row
-	ld b, a                  ; b = row from descriptor
-	jr .got_row
-
-.auto_center_row:
-	; Auto-center: (SCREEN_HEIGHT - tile_height) / 2
-	call GetTileHeight       ; a = tile_height
-	ld c, a
-	ld a, SCREEN_HEIGHT
-	sub c
-	srl a                    ; a = (SCREEN_HEIGHT - tile_height) / 2
-	ld b, a                  ; b = centered row
-
-.got_row:
-	call GetTilemapCol       ; a = tilemap_col
-	cp $FF
-	jr z, .auto_center_col
-	ld c, a                  ; c = col from descriptor
-	jr .got_col
-
-.auto_center_col:
-	; Auto-center: (SCREEN_WIDTH - tile_width) / 2
-	push bc                  ; Save row
-	call GetTileWidth        ; a = tile_width
-	ld c, a
-	ld a, SCREEN_WIDTH
-	sub c
-	srl a                    ; a = (SCREEN_WIDTH - tile_width) / 2
-	pop bc                   ; Restore row
-	ld c, a                  ; c = centered col
-
-.got_col:
+	; 1. Get tilemap position from configuration constants
+	; Use QR_DISPLAY_ROW and QR_DISPLAY_COL directly (no auto-centering)
+	ld b, QR_DISPLAY_ROW     ; b = configured row
+	ld c, QR_DISPLAY_COL     ; c = configured column
 	; Now b = row, c = col
-	; 2. Set up tilemap (vBGMap0)
-	; Calculate tilemap address: vBGMap0 + (row * 32 + col) * 1
+	; 2. Set up tilemap (configurable base address)
+	; Calculate tilemap address: {tilemap_base} + (row * 32 + col)
 	push bc
 	call GetTileWidth        ; a = tile_width
 	ld [wQRCharCount], a     ; Store tile_width temporarily
@@ -108,7 +77,7 @@ DisplayQRCode::
 	cp h
 	jr z, .tilemap_done      ; If current_row == end_row, done
 
-	; Calculate row start address: vBGMap0 + row * 32
+	; Calculate row start address: {tilemap_base} + row * 32
 	push bc
 	push de
 	ld a, h                  ; a = row
@@ -119,8 +88,8 @@ DisplayQRCode::
 	add hl, hl               ; * 8
 	add hl, hl               ; * 16
 	add hl, hl               ; * 32
-	ld de, vBGMap0
-	add hl, de               ; hl = vBGMap0 + row * 32
+	ld de, QR_VRAM_TILEMAP_BASE  ; Configurable tilemap address
+	add hl, de               ; hl = {tilemap_base} + row * 32
 	pop de
 	pop bc
 
@@ -226,9 +195,9 @@ QRWriteStagingTileToVRAM::
 	swap a                      ; multiply by 16 for indices 0-15
 	and $F0
 
-	; Use vChars0 ($8000) when LCDCF_BG8000 is set (standard mode)
-	; The tilemap references tiles 0-15, which map to $8000-$80F0
-	ld hl, vChars0
+	; Use configurable VRAM tile base address
+	; The tilemap references tiles 0-15, which map to {tile_base}+$00 to {tile_base}+$F0
+	ld hl, QR_VRAM_TILE_BASE  ; Configurable tile data address
 	ld e, a
 	ld d, 0
 	add hl, de

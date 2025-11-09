@@ -32,14 +32,54 @@ SECTION "QR Matrix Generator", ROMX
 ; Destroys: all registers
 GenerateQRMatrix::
 	; 0. Load current version descriptor (Phase 2.5)
-	call LoadCurrentVersion
+	; COMMENTED OUT: LoadCurrentVersion should only be called once at startup
+	; call LoadCurrentVersion
+
+	; CRITICAL DEBUG: Mark entry to GenerateQRMatrix
+	ld a, $DE
+	ld [$D010], a  ; Marker: entered GenerateQRMatrix
 
 	; 1. Initialize matrix to all light (0) - use descriptor matrix_bytes
 	ld a, QR_VERSION_FIELD_MATRIX_BYTES
 	call GetVersionWord  ; bc = matrix_bytes (GetVersionWord destroys HL, so don't use push/pop)
 
+	; CRITICAL DEBUG: Mark return from GetVersionWord
+	push af
+	ld a, $AD
+	ld [$D011], a  ; Marker: GetVersionWord returned
+	pop af
+
+	; CRITICAL DEBUG: Capture matrix_bytes value returned by GetVersionWord
+	push af
+	ld a, b
+	ld [$C790], a  ; High byte of matrix_bytes
+	ld a, c
+	ld [$C791], a  ; Low byte of matrix_bytes (should be 106 = 0x6A for V3)
+	pop af
+
 	; Reload HL with wQRMatrix address (since GetVersionWord destroyed it)
 	ld hl, wQRMatrix
+
+	; CRITICAL DEBUG: Capture wQRMatrix starting address
+	push af
+	ld a, h
+	ld [$C792], a  ; High byte of wQRMatrix address
+	ld a, l
+	ld [$C793], a  ; Low byte of wQRMatrix address (should be 0x86)
+	pop af
+
+	; CRITICAL DEBUG: Capture HL IMMEDIATELY before clear loop
+	; Use 0xD000+ which is OUTSIDE all QR buffers
+	push af
+	ld a, h
+	ld [$D000], a  ; HL before loop (high byte)
+	ld a, l
+	ld [$D001], a  ; HL before loop (low byte)
+	ld a, b
+	ld [$D002], a  ; BC before loop (high byte)
+	ld a, c
+	ld [$D003], a  ; BC before loop (low byte)
+	pop af
 
 	; CRITICAL FIX: The clear loop was overwriting 'a' during the loop check!
 	; Save the value to write (0x00) in 'd', and use 'a' only for the loop condition
@@ -51,6 +91,14 @@ GenerateQRMatrix::
 	ld a, b
 	or c
 	jr nz, .clear_loop
+
+	; CRITICAL DEBUG: Capture HL AFTER clear loop
+	push af
+	ld a, h
+	ld [$D004], a  ; HL after loop (high byte)
+	ld a, l
+	ld [$D005], a  ; HL after loop (low byte)
+	pop af
 
 	; 2. Place finder patterns (3 corners)
 	call PlaceFinderPatterns
@@ -71,25 +119,97 @@ GenerateQRMatrix::
 	ld [wQRCharCount], a    ; Store for PlaceDataModules
 
 	; Store module_count for later use in wQRPairCount (temp storage)
+	; DEBUG: Capture descriptor pointer IMMEDIATELY before calling GetModuleCount
+	push af
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	ld a, $BE
+	ld [wQRDebugInstrumentationMarker], a
+
+	; Capture the CURRENT value of wCurrentQRVersionPtr (not what it was at LoadCurrentVersion)
+	ld a, [wCurrentQRVersionPtr]
+	ld [wQRDebugDescriptorPtr], a
+	ld a, [wCurrentQRVersionPtr + 1]
+	ld [wQRDebugDescriptorPtr + 1], a
+
+	; Sequence marker: PlaceDataModules instrumentation scheduled
+	ld a, $01
+	ld [wQRDebugSequenceStart], a
+ENDC
+
+	; Also capture what's at the beginning of wQRMatrix (in case it's corrupted)
+	ld hl, wQRMatrix
+	ld a, [hl]
+	ld [$C750], a  ; First byte of matrix before GetModuleCount
+	pop af
+
 	call GetModuleCount     ; a = module_count
 	ld [wQRPairCount], a    ; Store for ApplyMask
+
+	; DEBUG: Capture wQRPairCount right after setting
+	ld [wQRDebugPairCountAfterSet], a
+
+	; DEBUG: Also capture what GetModuleCount actually read from the descriptor
+	push hl
+	push af
+	; Manually reproduce what GetVersionByte does
+	push bc
+	push de
+	ld c, 1  ; QR_VERSION_FIELD_MODULE_COUNT offset
+	ldh a, [hLoadedROMBank]
+	ld d, a
+	ld a, [wCurrentQRVersionBank]
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
+	ld a, [wCurrentQRVersionPtr]
+	ld l, a
+	ld a, [wCurrentQRVersionPtr + 1]
+	ld h, a
+	ld b, 0
+	add hl, bc
+	ld a, [hl]  ; This is what we read from descriptor[1]
+	ld [$C751], a  ; Store the raw byte read
+	ld a, d
+	ldh [hLoadedROMBank], a
+	ld [rROMB], a
+	pop de
+	pop bc
+	pop af
+	pop hl
 
 	; Clear the byte index tracker
 	xor a
 	ld [wQRBitPosition], a
 	ld [wQRRowBuffer], a
+
+	; DEBUG: Capture wQRPairCount right before PlaceDataModules
+	push af
+	ld a, [wQRPairCount]
+	ld [wQRDebugPairCountBeforeCall], a
+	pop af
+
 	call PlaceDataModules
 
+	; STEP 1 TEST: Snapshot matrix BEFORE applying mask
+	; Copy wQRMatrix (106 bytes) to backup buffer at 0xC800
+	push hl
+	push de
+	push bc
+	ld hl, wQRMatrix
+	ld de, $C800  ; Backup buffer
+	ld bc, 106
+	call CopyData
+	pop bc
+	pop de
+	pop hl
+
 	; 7. Apply mask pattern 0 (checkerboard)
-	; DISABLED FOR TESTING - comparing raw data without mask
-	; ld a, 0                          ; Use mask 0: (row + col) % 2 == 0
-	; call ApplyFixedMask              ; Apply mask, returns validated mask index in a
-	; push af              ; Save for format info
+	ld a, 0                          ; Use mask 0: (row + col) % 2 == 0
+	call ApplyFixedMask              ; Apply mask, returns validated mask index in a
+	push af                          ; Save for format info
 
 	; 8. Write format information
-	; DISABLED FOR TESTING - requires mask index
-	; pop af               ; Restore best mask
-	; call WriteFormatInfo
+	pop af                           ; Restore best mask
+	call WriteFormatInfo
 
 	; Success
 	scf

@@ -8,47 +8,63 @@ This document tracks all known bugs, workarounds, and compatibility issues for t
 
 ## 🚨 Current/Active Bugs (BLOCKING RELEASE)
 
-### 1. Matrix Generation - Corrupted QR Code Output
+### 1. Zigzag Data Placement - Completely Wrong Coordinates
 **Status**: 🔴 **CRITICAL** - Blocking all downstream work
 **Severity**: High - QR codes do not scan
-**Discovered**: November 6, 2025
-**File**: `engine/qr/qr_matrix_data.asm`, `engine/qr/qr_matrix.asm`
+**Discovered**: November 9, 2025 (root cause identified)
+**File**: `engine/qr/qr_matrix_data.asm` lines 51-215
 
 **Symptoms**:
-- Generated QR codes look visually different from Python reference
+- **All 20 test placements produce wrong coordinates**
+- First placement: Expected `(28, 28)` → Actual `(18, 2)`
+- Consistent offset: ~10 rows low, ~26 columns low
+- Pattern persists for all subsequent placements
 - QR codes do NOT scan with smartphone apps
-- ASM matrix output does not match Python reference bytes (64/106 bytes differ)
-- Generated matrix has corrupted data despite using same mask (mask 0)
+- ASM matrix output does not match Python reference bytes
 
-**Expected**:
-- First byte of matrix: `0xFE 0xFC 0xC3...` (using mask 0 - checkerboard pattern)
-- Both Python and ASM use **fixed mask 0** (no mask selection)
-- QR code should scan to `HTTP://GBQR.US/GAME01/AB/001C4EX`
+**Root Cause** (confirmed via instrumentation - Nov 9):
+- **Zigzag coordinate calculation broken** in `.row_index_loop`
+- Initialization is **100% correct**:
+  - Module count: 29 ✅
+  - Initial column: 28 ✅
+  - Initial row: 28 ✅ (calculated correctly at `.row_calculated`)
+- Bug occurs **between calculation and actual placement**
+- Shape of zigzag is correct (alternation works), but starting position wrong
 
-**Actual**:
-- First byte: `0xFE 0xEA 0x43...` (corrupted despite correct mask)
-- Both implementations use mask 0, but output differs
-- QR code does not scan (60.4% of bytes incorrect)
+**Instrumentation Evidence** (see `INSTRUMENTATION_COMPLETE.md`):
+- Extended debug buffer from 8 → 13 bytes
+- All initialization values verified correct
+- Sequence markers working (stage 0x06 reached)
+- Module count cached correctly: `e = 29` ✅
+- First calculated row: `b = 28` ✅
+- First loaded column: `c = 28` ✅
+- **BUT**: First actual placement coordinate: `(18, 2)` ❌
 
-**Root Cause Hypotheses**:
-1. **Data Placement Bug**: Zigzag column iteration may have errors
-2. **Register Corruption**: BC register clobbering in `IsModuleReserved` (known issue)
-3. **Memory Corruption**: Matrix may be overwritten after generation
-4. **Mask Application Bug**: Mask 0 formula may have implementation errors
-5. **Timing/Reserved Module Bug**: Reserved area checks may be incorrect
+**Suspected Issues** (ranked by confidence):
+1. **Column decrementation timing** (lines 52-75) - 80%
+   - Timing column check may execute when it shouldn't
+   - Extra decrements before first placement
+2. **Direction flag initialization** (line ~40) - 60%
+   - If wQRTempBank not initialized to 0, uses wrong formula
+3. **Register clobber in call setup** (lines 146-175) - 40%
+   - Registers may corrupt between calculation and `try_place_bit` call
+4. **IsModuleReserved side effects** - 20%
+   - May clobber registers it shouldn't touch
 
-**Debug Strategy**:
-1. Capture unmasked matrix (before ApplyFixedMask) and compare with Python
-2. Verify BC register preservation in IsModuleReserved calls
-3. Add breadcrumbs in PlaceDataModules to identify corruption point
-4. Binary search: compare matrix after each stage (fixed patterns → data → mask → format)
+**Debug Strategy** (see `DEBUGGING_ZIGZAG.md` for full details):
+1. Add row/col capture immediately after `.row_calculated` (before calls)
+2. Add row/col capture at `try_place_bit` entry point
+3. Add direction flag capture at initialization
+4. Compare captured values to identify exact corruption point
+5. Fix the specific line causing the issue
 
-**Workaround**: None currently - must be fixed
+**Workaround**: Use precomputed Python matrix data (Oct 24 milestone used this)
 
 **References**:
-- Debug Session: `docs/archive/debug-sessions/QR_MASK_SELECTION_DEBUG.md` (Nov 6)
-- Analysis: `docs/archive/debug-sessions/FINAL_ANALYSIS.md`
-- Test: `tests/qr/test_matrix_integrity.py`
+- Comprehensive Analysis: `DEBUGGING_ZIGZAG.md` (Nov 9)
+- Instrumentation Complete: `INSTRUMENTATION_COMPLETE.md` (Nov 9)
+- Test: `tests/qr/test_debug_trace.py` (shows 20/20 placements wrong)
+- Python Reference: `tests/qr/test_zigzag_reference.py`
 
 ---
 

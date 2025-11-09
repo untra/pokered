@@ -1,7 +1,7 @@
 # QR Code Implementation - Overall Plan & Status
 
-**Last Updated**: October 24, 2025
-**Current Status**: Phase 4.5 Complete (100%) ✅ | QR Code Scans Successfully! 🎉
+**Last Updated**: November 9, 2025
+**Current Status**: Phase 5 Blocked - Zigzag Placement Bug ⚠️
 **Primary Goal**: Scannable QR codes for all 151 Pokémon on Game Boy DMG hardware
 
 ---
@@ -19,13 +19,13 @@ This document synthesizes the QR code implementation strategy across two paralle
 - ✅ **Phase 2.5**: Runtime descriptor integration (100%)
 - ✅ **Phase 3**: URL Builder (100%)
 - ✅ **Phase 4**: Reed-Solomon ECC (100%)
-- ✅ **Phase 4.5**: Startup QR Test Display (100%) - **QR CODE SCANS!** 🎉
-- ⏳ **Phase 5**: QR Matrix Generation (10% - NEXT)
-- 🔄 **Phases 6-9**: V3 implementation completion (25%)
+- ⚠️ **Phase 4.5**: Startup QR Test Display (90% - had bugs with precomputed data)
+- 🚨 **Phase 5**: QR Matrix Generation (5% - BLOCKED by zigzag bug)
+- ⏳ **Phases 6-9**: V3 implementation completion (pending Phase 5 fix)
 
-### Key Milestone
-**🎉 MAJOR ACHIEVEMENT**: Working scannable QR code displayed on Game Boy!
-**Next Major Deliverable**: Complete matrix generation (Phase 5) - remove precomputed data
+### Current Blocker
+**🚨 CRITICAL BUG**: Zigzag data placement produces completely wrong coordinates (all 20 test placements incorrect)
+**Next Major Deliverable**: Fix coordinate calculation in `engine/qr/qr_matrix_data.asm` zigzag loop
 
 ---
 
@@ -152,73 +152,73 @@ This document synthesizes the QR code implementation strategy across two paralle
 
 ---
 
-### **Phase 4.5: Startup QR Test Display** ✅ **COMPLETE** (2-3 hours)
+### **Phase 4.5: Startup QR Test Display** ⚠️ **90% - Had Runtime Issues** (2-3 hours)
 
-**Status**: ✅ **100% complete** - QR code displays and scans successfully!
+**Status**: ⚠️ **90% complete** - Worked with precomputed data, but dynamic generation has bugs
 
 **Goal**: Visual validation of ECC implementation via scannable QR on boot
 
-**🎉 ACHIEVEMENT**: QR code successfully scans to `HTTP://GBQR.US/` on smartphone!
+**NOTE**: Oct 24 scanning success was achieved using **precomputed matrix data** from Python. When attempting **dynamic ASM matrix generation**, critical zigzag placement bug discovered (Nov 9).
 
 **Completed Tasks** ✅:
 
 1. ✅ **Matrix integration test infrastructure** (100%)
    - Created `qr_test_rom_v3.asm` - dedicated Version 3 test ROM
    - Created `tests/qr/test_visual_qr_display.py` - comprehensive PyBoy visual tests
-   - 11 out of 12 tests passing (QR decoding skipped - requires pyzbar)
-   - Finder pattern detection and validation working
-   - VRAM tile data validation working
-   - Visual output matches reference
-
-2. ✅ **Build System Fixed**
-   - Clean builds working: `make clean && make test-rom-v3`
-   - Test ROM compiles successfully (32KB)
-   - All include dependencies resolved
+   - Build system working
    - Symbol file generation working
 
-3. ✅ **ECC Implementation Validated**
+2. ✅ **ECC Implementation Validated** (100%)
    - Reed-Solomon error correction working correctly
    - 3 major bugs discovered and fixed during development
    - Polynomial long division algorithm producing correct output
    - GF(256) log/antilog tables validated
 
-4. ✅ **Display Pipeline Complete**
+3. ✅ **Display Pipeline Working** (100%)
    - `QRStreamMatrixToVRAM` implemented and working
    - `QRBuildTileFromMatrix` converts matrix to 2bpp tiles correctly
    - Screen preparation working (clear screen, set palette)
    - QR code centered and displayed on boot
-   - **Visual validation: QR code displays correctly on screen**
 
-5. ✅ **End-to-End Validation**
-   - Built and launched `qr_test_v3.gbc` in SameBoy
-   - **QR code scans successfully with smartphone** 🎉
-   - **Decoded URL: `HTTP://GBQR.US/`** ✅
-   - Complete pipeline working: URL → Encoding → ECC → Matrix → Tiles → VRAM → Display → Scan
+4. ⚠️ **Dynamic Generation Broken** (0%)
+   - Oct 24: QR scanned with **precomputed Python matrix data** ✅
+   - Nov 9: Dynamic ASM generation produces **wrong coordinates** ❌
+   - Zigzag placement bug discovered (all 20 test placements incorrect)
+   - Expected (28,28), actual (18,2) - consistently ~10 rows, ~26 cols off
 
-**Success Criteria**: ✅ ALL ACHIEVED!
+**Success Criteria**:
 - ✅ ROM boots without crashing
-- ✅ QR code visible and clear
-- ✅ QR code scans correctly with smartphone
+- ✅ QR code visible and clear (with precomputed data)
+- ⚠️ QR code scans (only with precomputed data, not dynamic generation)
 - ✅ **ECC implementation proven end-to-end!**
-- ✅ **Entire display pipeline validated!**
+- ✅ **Display pipeline validated!**
+- ❌ **Dynamic matrix generation broken** (zigzag bug)
 
 ---
 
 ### **Phase 5: QR Matrix Generation** (6-8 hours) - TDD Approach
 
-**Status**: 🔄 **10% complete** - Foundation ready, core implementation needed
+**Status**: 🚨 **5% complete** - BLOCKED by critical zigzag placement bug
 
 **Goal**: Generate complete QR matrix dynamically (remove precomputed data)
 
-**Current Foundation** ✅:
+**Current Blocker** 🚨:
+- **Zigzag coordinate calculation completely wrong** (discovered Nov 9)
+- All 20 test placements have incorrect coordinates
+- Expected first: (28, 28) → Actual: (18, 2) - off by ~10 rows, ~26 cols
+- Initialization verified correct, bug is in placement loop itself
+- See `DEBUGGING_ZIGZAG.md` for detailed analysis
+
+**What's Implemented** ✅:
 - Descriptor system with runtime accessors
-- Fixed pattern placement working (finders, separators, timing, alignment)
-- Data placement zigzag logic implemented
-- Basic mask 0 application functional
+- Fixed pattern placement (finders, separators, timing, alignment)
+- Zigzag loop structure (but coordinate calculation wrong)
+- Mask 0 application (checkerboard)
+- Comprehensive instrumentation for debugging (13-byte buffer)
 - Python reference implementation available (`tests/qr/test_matrix.py`)
 
-**What Needs Completion** ⚠️:
-1. Descriptor-driven patterns (replace hard-coded V3 positions)
+**What Needs Fixing** ⚠️:
+1. **CRITICAL**: Fix zigzag coordinate calculation (lines 51-215 in qr_matrix_data.asm)
 2. All 8 mask patterns + penalty scoring (currently only mask 0)
 3. Format information BCH encoding (proper format for all masks)
 4. Dynamic reserved module detection (descriptor queries)
@@ -658,7 +658,7 @@ python3 tools/qr_claude_loop.py \
 
 ## 📈 Progress Tracking
 
-### Overall Completion: **~50%** (up from ~40%)
+### Overall Completion: **~42%** (adjusted for zigzag bug)
 
 | Phase | Effort | Status | Progress |
 |-------|--------|--------|----------|
@@ -670,15 +670,15 @@ python3 tools/qr_claude_loop.py \
 | 2.7: Documentation | 1 hour | ⏳ Pending | 0% |
 | 3: URL Builder | 2 hours | ✅ Complete | 100% |
 | 4: Reed-Solomon ECC | 3 hours | ✅ Complete | 100% |
-| **4.5: Startup QR Test** | **2-3 hours** | **✅ Complete** 🎉 | **100%** |
-| **5: Matrix Generation** | **6-8 hours** | **⚡ NEXT** | **10%** |
+| **4.5: Startup QR Test** | **2-3 hours** | **⚠️ 90%** | **90%** (precomputed only) |
+| **5: Matrix Generation** | **6-8 hours** | **🚨 BLOCKED** | **5%** (zigzag bug) |
 | 6: Tile Converter | 3-4 hours | 🔄 In Progress | 50% |
 | 7: Encoder (ASM) | 2-3 hours | 🔄 In Progress | 50% |
 | 8: Pokédex Integration | 2-3 hours | ⏳ Pending | 0% |
 | 9: Testing & Polish | 3-4 hours | ⏳ Pending | 0% |
-| **TOTAL** | **42-54 hours** | | **~50%** |
+| **TOTAL** | **42-54 hours** | | **~42%** |
 
-### Time Remaining: **~20-24 hours** (2-3 days of focused work)
+### Time Remaining: **~25-30 hours** (3-4 days of focused work, including debugging)
 
 ---
 
@@ -687,9 +687,10 @@ python3 tools/qr_claude_loop.py \
 ```
 ✅ Phase 2.5 (Runtime Integration) - COMPLETE
     ↓
-✅ Phase 4.5 (Startup Test) - COMPLETE ← ECC + Display Validated! 🎉
+⚠️ Phase 4.5 (Startup Test) - 90% (worked with precomputed data)
     ↓
-⚡ Phase 5 (Matrix Generation) ← NEXT - Core algorithm
+🚨 Phase 5 (Matrix Generation) ← **BLOCKED** - Zigzag bug
+    ↓   (Must fix coordinate calculation first!)
     ↓
 Phase 6 (Complete Tile Display) ← Finalize rendering
     ↓
@@ -702,7 +703,7 @@ Phase 9 (Testing & Polish) ← Production ready
 [Optional parallel track: Phase 2.6 (Python Generator) - Code quality improvement]
 ```
 
-**Key Insight**: Phase 4.5 completion proves the core technology works end-to-end! Phase 5 will remove the precomputed matrix data and make generation fully dynamic. Phases 6-7 polish the pipeline. Phase 8 delivers the user-facing feature. Phase 9 validates for release.
+**Key Insight**: Oct 24 scanning success proved display pipeline works with precomputed data. However, dynamic ASM matrix generation has a critical zigzag placement bug (discovered Nov 9). All 20 test placements produce wrong coordinates. Must fix `engine/qr/qr_matrix_data.asm` coordinate calculation before proceeding to later phases. See `DEBUGGING_ZIGZAG.md` for detailed analysis.
 
 ---
 
@@ -841,14 +842,23 @@ open qr_test.gbc -a SameBoy.app      # Run in emulator
 
 ---
 
-## 🎉 Recent Achievement
+## 🎉 Achievements & 🚨 Current Blocker
 
-**Phase 4.5 Complete!** - On October 24, 2025, we successfully scanned a QR code generated and displayed by the Game Boy! The entire pipeline (URL building → Encoding → Reed-Solomon ECC → Matrix generation → Tile conversion → VRAM display) has been validated end-to-end.
+### Oct 24 Achievement
+**Phase 4.5 milestone** - Successfully scanned a QR code generated with **precomputed Python matrix data** and displayed by the Game Boy! The display pipeline (Matrix → Tile conversion → VRAM display) validated end-to-end.
 
 **Decoded URL**: `HTTP://GBQR.US/` ✅
 
-This proves the core technology works! The remaining work focuses on making the matrix generation fully dynamic (Phase 5) and polishing the user experience (Phases 6-9).
+This proved the **display technology works**. However, the **dynamic ASM matrix generation** was not tested at that time.
+
+### Nov 9 Critical Bug Discovery 🚨
+**Zigzag placement bug** - When attempting dynamic ASM matrix generation, discovered all 20 test placements produce completely wrong coordinates:
+- Expected first: `(28, 28)` → Actual: `(18, 2)`
+- Consistently ~10 rows and ~26 columns off
+- Initialization verified correct, bug is in placement loop
+
+**Impact**: QR codes do not scan with dynamically generated matrices.
 
 ---
 
-**Next Action**: Begin Phase 5 - Complete matrix generation implementation (see `phase5-plan-TODO.md` for detailed task breakdown)
+**Next Action**: Fix zigzag coordinate calculation in `engine/qr/qr_matrix_data.asm` (see `DEBUGGING_ZIGZAG.md` for detailed analysis)

@@ -116,7 +116,7 @@ The QR code system is a **descriptor-driven, multi-version architecture** design
 
 3. **Memory Layout** (`ram/wram.asm`, `engine/qr/dmg/memory.asm`)
    - QR buffers use a **UNION overlay** with `wTileMapBackup` (480-byte budget)
-   - Version 3 footprint: 243 bytes (51% of budget)
+   - Version 3 footprint: 300 bytes standard config (62.5% of budget)
    - Tile converter uses a **16-byte staging buffer** for streaming (1 tile at a time)
    - Budget assertions enforce DMG constraints
 
@@ -148,6 +148,186 @@ Game Boy graphics use **2bpp tile format** (2 bits per pixel, 4 colors):
 - VRAM: Tiles stored in $8000-$97FF, tilemaps in $9800-$9FFF
 
 QR code rendering converts the 29x29 bit matrix into 4x4 Game Boy tiles (16 tiles total, each 8x8 pixels) using a custom streaming converter that writes directly to VRAM.
+
+## Using QR Library in Other Games
+
+The QR code library is designed to be **portable and reusable** for any Game Boy game. It's already extracted from Pokemon-specific code and provides a clean configuration-based integration.
+
+### Library Overview
+
+**What's Included:**
+- **V3-L QR Code Generation** (29×29 modules, 77 char QR spec capacity, Level L error correction)
+  - **Practical limit: 63 characters** (WRAM buffer constraint, default 64-byte buffer)
+  - Configurable: increase to 77 chars by setting `QR_URL_BUFFER_SIZE` to 77+ bytes
+- **Fixed Mask 0** (checkerboard pattern) for optimal DMG performance
+- **Configurable Everything:** VRAM regions, screen position, URL format, RAM allocation
+- **300 bytes RAM** standard config (284-353 bytes range depending on configuration)
+- **~5.5 KB ROM** (single ROMX bank)
+
+**Key Features:**
+- Zero Pokemon dependencies (core library is 100% generic)
+- 10 configuration constants control all integration points
+- Flexible URL builder supports any game-specific data format
+- Comprehensive integration guide (`docs/QR_LIBRARY_INTEGRATION.md`)
+
+### Quick Integration (6 Steps, ~15 minutes)
+
+1. **Copy Files:** `engine/qr/`, `data/qr/`, `ram/qr_wram.inc`
+2. **Configure:** Edit `data/qr/qr_config.asm` (10 constants)
+3. **Allocate RAM:** Include `ram/qr_wram.inc` in your WRAM section
+4. **Build:** Include QR files in `main.asm` (config must be first)
+5. **Wrapper:** Write game-specific URL builder wrapper
+6. **Generate:** Call QR pipeline functions
+
+See `docs/QR_LIBRARY_INTEGRATION.md` for detailed step-by-step instructions.
+
+### Configuration Constants
+
+All customization is done via `data/qr/qr_config.asm`:
+
+```asm
+; VRAM Control (where tiles/tilemap are written)
+DEF QR_VRAM_TILE_BASE     EQU vChars0   ; Tile data base ($8000/$8800/$9000)
+DEF QR_VRAM_TILEMAP_BASE  EQU vBGMap0   ; Tilemap base ($9800/$9C00)
+
+; Screen Position (where QR appears)
+DEF QR_DISPLAY_ROW        EQU 6         ; Row 0-14 (centered default)
+DEF QR_DISPLAY_COL        EQU 8         ; Column 0-16 (centered default)
+
+; URL Configuration (game-specific)
+DEF QR_BASE_URL           EQUS "HTTP://YOURGAME.COM/QR"
+DEF QR_BASE_URL_LENGTH    EQU 23        ; Must match base URL length
+
+; Display Settings
+DEF QR_BG_PALETTE         EQU %11100100  ; DMG palette (white/black)
+
+; RAM Optimization
+DEF QR_URL_BUFFER_SIZE    EQU 64        ; 48-64 bytes (smaller = less RAM)
+DEF QR_ENABLE_DEBUG_BUFFER EQU 0        ; 0=off (saves 40 bytes), 1=on
+```
+
+### URL Format
+
+The library generates URLs in this format:
+
+```
+{QR_BASE_URL}{operation}/{player_hex}/{payload_hex}
+```
+
+**Example:** `HTTP://GBQR.US/GAME01/ABC4/001C4E`
+- Base URL: `HTTP://GBQR.US/GAME0` (21 chars, includes game ID)
+- Operation: `1` (1 char, game-defined: share, high score, etc.)
+- Player ID: `ABC4` (4 chars = 2 bytes hex, 65,536 unique players)
+- Payload: `001C4E` (variable length hex data, game-contextual)
+
+**Character Budget:**
+- V3-L QR spec: 77 alphanumeric characters max (ISO/IEC 18004)
+- WRAM constraint: 63 characters max (default 64-byte buffer - 1 for null)
+- Fixed overhead: 7 chars (operation + separators + player ID)
+- Payload capacity (default): `(63 - base_url_length - 7) / 2` bytes
+  - With 21-char base URL: (63 - 21 - 7) / 2 = **17 bytes** payload
+  - With 10-char base URL: (63 - 10 - 7) / 2 = **23 bytes** payload
+- Payload capacity (if QR_URL_BUFFER_SIZE increased to 77): **24 bytes** with 21-char base
+
+
+
+### Memory Footprint
+
+**ROM:** ~5.5 KB total
+- GF(256) tables: 768 bytes (log/antilog for Reed-Solomon)
+- Generator polynomial: 16 bytes (V3-L only)
+- Engine code: ~4 KB
+- Data/constants: ~700 bytes
+
+**RAM:** 300 bytes standard config (284-353 bytes range)
+- URL buffer: 64 bytes default (48-77+ configurable via `QR_URL_BUFFER_SIZE`)
+- Codewords: 70 bytes (44 data + 26 ECC)
+- Matrix: 106 bytes (29×29 packed bits)
+- Row buffer: 32 bytes (penalty scoring)
+- Tile buffer: 16 bytes (streaming converter)
+- Scratch: 9 bytes (counters, temps) + Version pointer: 3 bytes = 12 bytes total
+- Debug buffer: 0-53 bytes (optional: 40-byte coords + 13-byte instrumentation, off by default)
+
+**VRAM:** 256 bytes (16 tiles) + 16 bytes (tilemap refs)
+
+**Memory Overlay Strategy:** QR buffers can overlay existing game buffers (e.g., tilemap backup) to achieve **zero additional RAM cost**.
+
+### Wrapper Pattern
+
+Create a game-specific wrapper to prepare data for `BuildQRURL`:
+
+```asm
+; Example: High score sharing
+GenerateHighScoreQR::
+    ; Operation code
+    ld b, 'H'                  ; ASCII 'H' = High Score
+
+    ; Player ID (2 bytes from save)
+    ld a, [wPlayerIDLow]
+    ld e, a
+    ld a, [wPlayerIDHigh]
+    ld d, a
+
+    ; Payload (score + level data)
+    ld hl, wPayloadBuffer
+    ld a, [wHighScoreHigh]     ; Byte 0
+    ld [hli], a
+    ld a, [wHighScoreLow]      ; Byte 1
+    ld [hli], a
+    ld a, [wCurrentLevel]      ; Byte 2
+    ld [hl], a
+
+    ; Build URL
+    ld hl, wPayloadBuffer
+    ld c, 3                    ; 3 bytes payload
+    call BuildQRURL
+    ret
+```
+
+### Full QR Generation Pipeline
+
+```asm
+ShowQRCode::
+    call LoadCurrentVersion     ; Initialize V3 descriptor
+    call GenerateHighScoreQR    ; Build URL (your wrapper)
+    call EncodeAlphanumeric     ; URL → data codewords
+    call GenerateECC            ; Add Reed-Solomon ECC (26 bytes)
+    call GenerateQRMatrix       ; Create 29×29 bit matrix
+    call ConvertToTiles         ; Stream matrix → VRAM tiles
+    call DisplayQRCode          ; Write tilemap references
+    call WaitForButtonPress     ; User interaction
+    ret
+```
+
+**Performance:** ~4-5 seconds total generation time on DMG (Reed-Solomon ECC is the bottleneck).
+
+### What Makes This Library Portable
+
+1. **Zero Pokemon Dependencies:** Core library has no hard-coded Pokemon references
+2. **Configuration-Driven:** All integration points controlled by 10 constants
+3. **Generic URL Builder:** Flexible format supports any game data structure
+4. **Minimal External Dependencies:** Only requires standard GB hardware registers
+5. **Memory Overlay Ready:** Designed to reuse existing game buffers
+6. **Well-Documented:** 60+ page integration guide with examples
+7. **Test Suite Included:** Python reference implementations + test fixtures
+
+### Integration Checklist
+
+- [ ] Copy library files to your project
+- [ ] Choose example config as starting point
+- [ ] Customize `data/qr/qr_config.asm` (10 constants)
+- [ ] Verify VRAM regions don't conflict with game graphics
+- [ ] Include config file **first** in main.asm
+- [ ] Allocate RAM (284-353 bytes depending on config, can overlay existing buffers)
+- [ ] Write game-specific wrapper function
+- [ ] Test QR generation: `make test-rom-v3`
+- [ ] Scan with smartphone to verify URL format
+
+### Resources
+
+- **Integration Guide:** `docs/QR_LIBRARY_INTEGRATION.md`
+- **QR Code Spec:** https://www.thonky.com/qr-code-tutorial/
+- **Build Tools:** Python generators in `tools/qr_gen_*.py`
 
 ## Development Workflow
 
@@ -288,3 +468,6 @@ To debug with SameBoy:
 | Regenerate fixtures | `make gen-qr-fixtures-all` |
 | Clean build | `make clean` |
 | Debug build | `make DEBUG=1` |
+
+### Audio Feedback
+- Always use `say "E"` when prompting for bash commands and when prompting for input.

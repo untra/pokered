@@ -14,8 +14,9 @@ SECTION "QR Encoder", ROMX
 ;   6. Pad to byte boundary with zeros
 ;   7. Fill remaining capacity with alternating $EC, $11 bytes
 ;
-; Input capacity: 77 characters max for QR V3-L alphanumeric
-; Output: 55 bytes of data codewords
+; Input capacity: 77 characters max for QR V3-L alphanumeric (ISO/IEC 18004)
+; Practical limit: QR_URL_BUFFER_SIZE - 1 (63 chars with default 64-byte buffer)
+; Output: 44 bytes of data codewords for V3-L
 
 INCLUDE "data/qr/qr_constants.asm"
 
@@ -26,11 +27,12 @@ INCLUDE "data/qr/qr_constants.asm"
 
 ; Encode URL using alphanumeric mode
 ; Input:
-;   - wQRURLBuffer: Null-terminated URL string (max 77 chars for V3-L)
+;   - wQRURLBuffer: Null-terminated URL string (max 77 chars for V3-L per spec)
+;                   Actual limit: QR_URL_BUFFER_SIZE - 1 (default 63 chars)
 ; Output:
-;   - wQRCodewords: 55 bytes of encoded data for V3-L
-;   - a: Number of bytes written (should be 55 for V3-L)
-;   - Carry flag set on success
+;   - wQRCodewords: 44 bytes of encoded data for V3-L
+;   - a: Number of bytes written (should be 44 for V3-L)
+;   - Carry flag set on success, clear on error
 ; Destroys: all registers
 EncodeAlphanumeric::
 	; 0. Load current version descriptor (Phase 2.5)

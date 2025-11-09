@@ -19,8 +19,11 @@ DEF LCDCF_BGON EQU %00000001
 DEF rROMB EQU $2000
 DEF _VRAM EQU $8000
 DEF _SCRN0 EQU $9800
+DEF vChars0 EQU $8000
+DEF vChars1 EQU $8800
+DEF vChars2 EQU $9000
 DEF vBGMap0 EQU $9800
-DEF vChars2 EQU $8800
+DEF vBGMap1 EQU $9C00
 DEF SCRN_VX_B EQU 32
 DEF SCRN_VY_B EQU 32
 
@@ -247,6 +250,9 @@ FailStatusText:
 ; Test Fixtures for Version 3
 ; ============================================================================
 
+; QR Configuration (must be included first)
+INCLUDE "data/qr/qr_config.asm"
+
 INCLUDE "data/qr/qr_constants.asm"
 INCLUDE "data/qr/test_fixtures_v3.asm"
 INCLUDE "data/qr/test_matrix_fixtures.asm"
@@ -293,10 +299,8 @@ INCLUDE "macros/qr.asm"
 INCLUDE "engine/qr/qr_version.asm"
 
 ; QR Matrix Generation (split into subsystems)
-INCLUDE "engine/qr/qr_math.asm"
 INCLUDE "engine/qr/qr_matrix_helpers.asm"
 INCLUDE "engine/qr/qr_matrix_data.asm"
-; REMOVED: qr_matrix_penalty.asm - Using fixed mask strategy (10x faster)
 INCLUDE "engine/qr/qr_matrix_mask.asm"
 INCLUDE "engine/qr/qr_matrix_format.asm"
 INCLUDE "engine/qr/qr_matrix.asm"

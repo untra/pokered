@@ -58,7 +58,7 @@ DisplayIntroQR::
 	; jr nc, .display_failure
 
 	; Set up palette (white on black for QR code)
-	ld a, %11100100  ; BGP: 3=black, 2=dark, 1=light, 0=white
+	ld a, QR_BG_PALETTE  ; Use configurable palette constant
 	ldh [rBGP], a
 
 	; Convert QR matrix to Game Boy tiles and stream to VRAM

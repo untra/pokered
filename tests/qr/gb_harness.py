@@ -80,7 +80,7 @@ class GameBoyTestHarness:
         self.rom_path = rom_path
         self._ticks = 0
 
-    def read_memory(self, address: int, length: int = 1) -> Union[int, List[int]]:
+    def read_memory(self, address: int, length: int = 1) -> List[int]:
         """
         Read byte(s) from Game Boy memory
 
@@ -89,15 +89,12 @@ class GameBoyTestHarness:
             length: Number of bytes to read (default: 1)
 
         Returns:
-            Single byte if length=1, list of bytes otherwise
+            List of bytes (always a list, even for length=1)
 
         Example:
-            >>> value = harness.read_memory(0xC000)  # Read 1 byte
+            >>> value = harness.read_memory(0xC000)  # Read 1 byte -> [0xXX]
             >>> data = harness.read_memory(0xC000, 44)  # Read 44 bytes
         """
-        if length == 1:
-            return self.pyboy.memory[address]
-
         return [self.pyboy.memory[addr] for addr in range(address, address + length)]
 
     def write_memory(self, address: int, data: Union[int, List[int], bytes]) -> None:

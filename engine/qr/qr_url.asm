@@ -5,18 +5,25 @@ SECTION "QR URL Builder", ROMX
 ;
 ; Builds QR code URLs from generic game data
 ;
-; URL Format: HTTP://GBQR.US/GAME{op}/{trainerID_high}/{hexdata}
-; Example:    HTTP://GBQR.US/GAME01/AB/001C4E
+; URL Format: {QR_BASE_URL}{op}/{playerID_hex}/{hexdata}
+; Example:    HTTP://GBQR.US/GAME01/ABC4/001C4E
 ;
-; Character Budget (47 char max):
-;   HTTP://GBQR.US/  = 16 chars | Base URL
-;   GAME0            =  5 chars | Game prefix
-;   {op}             =  1 char  | Operation byte (0-9)
+; Character Budget:
+;   QR Spec V3-L:    77 chars max (ISO/IEC 18004)
+;   WRAM Constraint: QR_URL_BUFFER_SIZE - 1 (null terminator)
+;   Default Config:  64 bytes buffer = 63 chars max
+;
+;   {QR_BASE_URL}    = 21 chars (configurable, includes game ID)
+;   {op}             =  1 char  | Operation character (ASCII 0-9, A-F)
 ;   /                =  1 char  | Separator
-;   {trainerID_high} =  2 chars | Trainer ID high byte (hex)
+;   {playerID}       =  4 chars | Player ID (2 bytes, full hex encoding)
 ;   /                =  1 char  | Separator
-;   {hexdata}        = variable | Hex-encoded byte sequence
-;   Total: 26 + hexdata length (21 chars remaining for hex data)
+;   {hexdata}        = variable | Hex-encoded payload byte sequence
+;   Total: 28 + hexdata length
+;
+;   With default 64-byte buffer: 63 - 28 = 35 chars payload = 17 bytes max
+;
+; Configuration: Base URL defined in data/qr/qr_config.asm
 
 
 ; ============================================================
@@ -25,9 +32,9 @@ SECTION "QR URL Builder", ROMX
 
 ; Build QR code URL from game data
 ; Input:
-;   - b: Operation byte (encoded in URL as GAME0{b})
-;   - de: Trainer ID (2 bytes, little-endian: e=low, d=high)
-;   - hl: Pointer to byte sequence to encode as hex
+;   - b: Operation byte (ASCII character: 0x30-0x46 = '0'-'9','A'-'F')
+;   - de: Player ID (2 bytes, little-endian: e=low, d=high)
+;   - hl: Pointer to byte sequence to encode as hex (payload data)
 ;   - c: Length of byte sequence (in bytes)
 ; Output:
 ;   - wQRURLBuffer: Null-terminated URL string
@@ -35,31 +42,45 @@ SECTION "QR URL Builder", ROMX
 ;   - Carry flag set on success
 ; Destroys: bc, de, hl
 ;
-; URL Format: HTTP://GBQR.US/GAME{op}/{trainerID_high}/{hexdata}
-; Example: b=1, de=$ABC4, hl->[$00,$1C,$4E] generates:
-;          HTTP://GBQR.US/GAME01/AB/001C4EX
+; URL Format: {QR_BASE_URL}{op}/{playerID_full}/{hexdata}
+; Example: b='1', de=$ABC4, hl->[$00,$1C,$4E], c=3 generates:
+;          HTTP://GBQR.US/GAME01/ABC4/001C4E
 BuildQRURL::
 	; Save input parameters in scratch memory (can't use stack efficiently)
-	; Store: operation byte, trainer ID, hex data pointer, hex data length
+	; Store: operation byte, player ID, hex data pointer, hex data length
 	ld a, b
 	ld [wQRRowBuffer], a     ; Save operation byte
 	ld a, c
 	ld [wQRRowBuffer + 1], a ; Save hex data length
 	ld a, e
-	ld [wQRRowBuffer + 2], a ; Save trainer ID low
+	ld [wQRRowBuffer + 2], a ; Save player ID low
 	ld a, d
-	ld [wQRRowBuffer + 3], a ; Save trainer ID high
+	ld [wQRRowBuffer + 3], a ; Save player ID high
 	ld a, l
 	ld [wQRRowBuffer + 4], a ; Save hex data pointer low
 	ld a, h
 	ld [wQRRowBuffer + 5], a ; Save hex data pointer high
+
+	; Buffer overflow check: Calculate total URL length before building
+	; total_len = base_len + 1 (op) + 1 (/) + 4 (player) + 1 (/) + (payload*2)
+	ld a, c                  ; Get payload length in bytes
+	sla a                    ; Multiply by 2 (hex encoding: 2 chars per byte)
+	add a, QR_BASE_URL_LENGTH + 7  ; Add fixed overhead
+
+	; Check against buffer capacity (QR_URL_BUFFER_SIZE - 1 for null terminator)
+	cp QR_URL_BUFFER_SIZE
+	jr nc, .bufferOverflow   ; If total_len >= buffer_size, overflow
+
+	; Check against QR spec limit (77 chars for V3-L)
+	cp 77 + 1
+	jr nc, .urlExceedsSpec   ; If total_len > 77, exceeds QR capacity
 
 	; Set up destination pointer
 	ld hl, wQRURLBuffer
 	ld de, wQRURLBuffer
 	push de                ; Save start address for length calculation
 
-	; 1. Copy base URL "HTTP://GBQR.US/" (16 bytes)
+	; 1. Copy base URL (configurable, includes game identifier)
 	push hl
 	ld de, BaseURL
 	ld bc, BaseURLLength
@@ -68,26 +89,20 @@ BuildQRURL::
 	ld de, BaseURLLength
 	add hl, de             ; Advance hl by BaseURLLength
 
-	; 2. Append game constant "GAME0" (5 bytes)
-	push hl
-	ld de, GameConstant
-	ld bc, GameConstantLength
-	call CopyData
-	pop hl
-	ld de, GameConstantLength
-	add hl, de
+	; 2. Append operation byte (already ASCII character, write directly)
+	ld a, [wQRRowBuffer]   ; Get operation byte (ASCII '0'-'9','A'-'F')
+	ld [hli], a            ; Write operation character
 
-	; 3. Append operation byte as single hex digit
-	ld a, [wQRRowBuffer]   ; Get operation byte
-	add "0"                ; Convert to ASCII digit (assumes 0-9)
-	ld [hli], a            ; Write operation digit
-
-	; 4. Append separator "/"
+	; 3. Append separator "/"
 	ld a, "/"
 	ld [hli], a
 
-	; 5. Convert Trainer ID high byte to 2-char hex
-	ld a, [wQRRowBuffer + 3]  ; Get trainer ID high byte
+	; 4. Convert Player ID high byte to 2-char hex
+	ld a, [wQRRowBuffer + 3]  ; Get player ID high byte
+	call ByteToHex            ; Converts to hex and advances hl
+
+	; 5. Convert Player ID low byte to 2-char hex (full 4-char player ID)
+	ld a, [wQRRowBuffer + 2]  ; Get player ID low byte
 	call ByteToHex            ; Converts to hex and advances hl
 
 	; 6. Append separator "/"
@@ -140,6 +155,20 @@ BuildQRURL::
 	; Set carry flag for success
 	scf
 
+	ret
+
+.bufferOverflow:
+	; URL exceeds wQRURLBuffer capacity
+	; Return carry clear to indicate error
+	pop de                    ; Clean up stack (start address)
+	xor a                     ; Clear carry flag
+	ret
+
+.urlExceedsSpec:
+	; URL exceeds V3-L QR code capacity (77 chars)
+	; Return carry clear to indicate error
+	pop de                    ; Clean up stack (start address)
+	xor a                     ; Clear carry flag
 	ret
 
 
@@ -264,18 +293,12 @@ ByteToDec3::
 ; CONSTANTS
 ; ============================================================
 
-; Base URL (16 characters)
+; Base URL (configurable in data/qr/qr_config.asm)
+; Includes game identifier (e.g., "HTTP://GBQR.US/GAME0")
 BaseURL:
-	db "HTTP://GBQR.US/"
+	db QR_BASE_URL
 BaseURLEnd:
-DEF BaseURLLength EQU BaseURLEnd - BaseURL
-
-; Game prefix constant (5 characters)
-; The operation byte is appended as a single digit
-GameConstant:
-	db "GAME0"
-GameConstantEnd:
-DEF GameConstantLength EQU GameConstantEnd - GameConstant
+DEF BaseURLLength EQU QR_BASE_URL_LENGTH
 
 
 
@@ -292,45 +315,50 @@ HexChars:
 ; USAGE EXAMPLE
 ; ============================================================
 ;
-; Example: Build URL for operation 1 with Trainer ID $ABC4 and hex data
+; Example: Build URL for operation '1' with Player ID $ABC4 and payload data
 ;
-;   ld b, 1                    ; Operation byte
-;   ld de, $ABC4               ; Trainer ID (e=$C4 low, d=$AB high)
-;   ld hl, HexDataBuffer       ; Pointer to hex data bytes
-;   ld c, 3                    ; Length of hex data (3 bytes)
+;   ld b, '1'                  ; Operation character (ASCII '1' = 0x31)
+;   ld de, $ABC4               ; Player ID (e=$C4 low, d=$AB high)
+;   ld hl, PayloadBuffer       ; Pointer to payload bytes
+;   ld c, 3                    ; Length of payload (3 bytes)
 ;
-;   ; HexDataBuffer contains: $00, $1C, $4E
+;   ; PayloadBuffer contains: $00, $1C, $4E
 ;
 ;   call BuildQRURL
 ;   jr nc, .error
 ;
 ;   ; wQRURLBuffer now contains:
-;   ; "HTTP://GBQR.US/GAME01/AB/001C4E\0"
-;   ;  H  T  T  P  :  /  /  G  B  Q  R  .  U  S  /
-;   ;  G  A  M  E  0  1  /  A  B  /  0  0  1  C  4  E \0
+;   ; "HTTP://GBQR.US/GAME01/ABC4/001C4E\0"
+;   ;  H  T  T  P  :  /  /  G  B  Q  R  .  U  S  /  G  A  M  E  0  1  /
+;   ;  A  B  C  4  /  0  0  1  C  4  E \0
 ;
-;   ; a contains length (32)
+;   ; a contains length (34)
 ;
 ; ============================================================
 
 
 ; ============================================================
-; TEST VECTORS
+; TEST VECTORS (with default config: QR_BASE_URL = "HTTP://GBQR.US/GAME0")
 ; ============================================================
 ;
-; Test Case 1: Operation 1, TID $ABC4, hex data [$00, $1C, $4E]
-;   Input:  b=1, de=$ABC4, hl->[$00,$1C,$4E], c=3
-;   Output: "HTTP://GBQR.US/GAME01/AB/001C4E"
+; Test Case 1: Operation '1', Player ID $ABC4, payload [$00, $1C, $4E]
+;   Input:  b='1' (0x31), de=$ABC4, hl->[$00,$1C,$4E], c=3
+;   Output: "HTTP://GBQR.US/GAME01/ABC4/001C4E"
+;   Length: 34
+;
+; Test Case 2: Operation '2', Player ID $4242, payload [$15, $14, $2E]
+;   Input:  b='2' (0x32), de=$4242, hl->[$15,$14,$2E], c=3
+;   Output: "HTTP://GBQR.US/GAME02/4242/15142E"
+;   Length: 34
+;
+; Test Case 3: Operation 'H', Player ID $0096, payload [$09, $C4]
+;   Input:  b='H' (0x48), de=$0096, hl->[$09,$C4], c=2
+;   Output: "HTTP://GBQR.US/GAME0H/0096/09C4"
 ;   Length: 32
 ;
-; Test Case 2: Operation 2, TID $4242, hex data [$15, $14, $2E]
-;   Input:  b=2, de=$4242, hl->[$15,$14,$2E], c=3
-;   Output: "HTTP://GBQR.US/GAME02/42/15142E"
-;   Length: 32
-;
-; Test Case 3: Operation 0, TID $0096, hex data [$00, $49, $6E]
-;   Input:  b=0, de=$0096, hl->[$00,$49,$6E], c=3
-;   Output: "HTTP://GBQR.US/GAME00/00/00496E"
-;   Length: 32
+; Test Case 4: Operation '5', Player ID $FFFF, payload [$DE, $AD, $BE, $EF]
+;   Input:  b='5' (0x35), de=$FFFF, hl->[$DE,$AD,$BE,$EF], c=4
+;   Output: "HTTP://GBQR.US/GAME05/FFFF/DEADBEEF"
+;   Length: 36
 ;
 ; ============================================================
