@@ -76,8 +76,8 @@ GenerateECC::
 	jr nz, .append_zeros
 
 	; Step 2: Polynomial long division
-	; Outer loop: process positions 0-43
-	ld e, 0                  ; E = outer loop index (0-43)
+	; Outer loop: process positions 0-54 (55 data bytes)
+	ld e, 0                  ; E = outer loop index (0-54)
 
 .outer_loop:
 	; Save outer loop index to memory (will be clobbered by inner loop)
@@ -98,8 +98,8 @@ GenerateECC::
 	; B = coef (for GF multiplication)
 	ld b, a
 
-	; Inner loop: XOR generator polynomial (27 coefficients)
-	ld c, 0                 ; C = inner loop index (0-26)
+	; Inner loop: XOR generator polynomial (16 coefficients for V3-L)
+	ld c, 0                 ; C = inner loop index (0-15)
 
 .inner_loop:
 	; Calculate msg_out[i+j] address
@@ -135,7 +135,7 @@ GenerateECC::
 	; Next inner iteration
 	inc c
 	ld a, c
-	cp 27
+	cp QRGeneratorPoly_V3_LLength  ; 16 for V3-L (degree 15 polynomial)
 	jr nz, .inner_loop
 
 .next_outer:
@@ -153,6 +153,27 @@ GenerateECC::
 	jr nz, .outer_loop
 
 	; Step 3: Copy ECC bytes to output
+	; INSTRUMENTATION: Snapshot wQRMatrix[55-69] before copy-back
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	push hl
+	push de
+	push bc
+	ld hl, wQRMatrix
+	ld de, 55
+	add hl, de              ; hl = wQRMatrix + 55
+	ld de, wQRMatrixSnapshot1
+	ld b, 15                ; Copy 15 ECC bytes
+.debug_copy_ecc:
+	ld a, [hli]
+	ld [de], a
+	inc de
+	dec b
+	jr nz, .debug_copy_ecc
+	pop bc
+	pop de
+	pop hl
+ENDC
+
 	; b = ecc_bytes count
 	ld a, [wQRECCTotalBytes]
 	ld b, a
@@ -163,19 +184,18 @@ GenerateECC::
 	ld d, 0
 	ld e, a
 	add hl, de                  ; hl = wQRMatrix + data_bytes
+	push hl                     ; CRITICAL: Save source pointer!
 
 	; de = wQRCodewords + data_bytes (destination for ECC bytes)
-	ld de, wQRCodewords
-	ld a, [wQRECCDataBytes]         ; data_bytes
+	ld a, [wQRECCDataBytes]         ; data_bytes = 55
 	ld c, a
-	ld b, 0
-	; Move DE to HL for addition
-	ld h, d
-	ld l, e
-	add hl, bc
-	; Move result back to DE
+	ld b, 0                     ; bc = 55
+	ld hl, wQRCodewords         ; hl = base address
+	add hl, bc                  ; hl = wQRCodewords + 55
 	ld d, h
 	ld e, l                     ; de = wQRCodewords + data_bytes
+
+	pop hl                      ; Restore HL = wQRMatrix + data_bytes (source)
 
 	; Reload ECC byte count for loop
 	ld a, [wQRECCTotalBytes]
