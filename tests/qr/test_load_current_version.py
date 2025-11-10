@@ -41,6 +41,25 @@ def test_load_current_version_debug():
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found: {ROM_PATH}")
 
+    # Read symbol file to get wCurrentQRVersionPtr address
+    sym_file = ROM_PATH.with_suffix('.sym')
+    if not sym_file.exists():
+        pytest.skip(f"Symbol file not found: {sym_file}")
+
+    ptr_addr = None
+    with open(sym_file) as f:
+        for line in f:
+            if 'wCurrentQRVersionPtr' in line:
+                # Format: "00:c1e0 wCurrentQRVersionPtr"
+                parts = line.strip().split()
+                if len(parts) >= 2:
+                    addr_str = parts[0].split(':')[1]  # Get "c1e0" from "00:c1e0"
+                    ptr_addr = int(addr_str, 16)
+                    break
+
+    if ptr_addr is None:
+        pytest.fail("Could not find wCurrentQRVersionPtr in symbol file")
+
     with GameBoyTestHarness(ROM_PATH) as harness:
         # Run for enough frames to ensure LoadCurrentVersion is called
         harness.tick(frames=200)
@@ -59,11 +78,11 @@ def test_load_current_version_debug():
         print(f"  HL register loaded:      0x{hl_high:02X}{hl_low:02X}")
         print(f"  wCurrentQRVersionPtr:    0x{readback_high:02X}{readback_low:02X}")
 
-        # Also read wCurrentQRVersionPtr directly
-        ptr_data = harness.read_memory(0xC129, 2)
+        # Also read wCurrentQRVersionPtr directly using address from symbol file
+        ptr_data = harness.read_memory(ptr_addr, 2)
         ptr_low = ptr_data[0]
         ptr_high = ptr_data[1]
-        print(f"  Direct read from 0xC129: 0x{ptr_high:02X}{ptr_low:02X}")
+        print(f"  Direct read from 0x{ptr_addr:04X}: 0x{ptr_high:02X}{ptr_low:02X}")
 
         # Check if any of the values are zero (not initialized)
         if hl_low == 0 and hl_high == 0:

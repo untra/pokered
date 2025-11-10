@@ -1,6 +1,17 @@
-; QR Code Startup Test Display
-; ============================
-; This routine displays a test QR code on startup to validate the ECC implementation.
+; =============================================================================
+; QR Startup Test - Diagnostic Test Harness
+; =============================================================================
+; This file is a specialized test ROM that validates QR code generation.
+; Unlike production code, this file intentionally contains extensive
+; instrumentation and diagnostic writes for debugging purposes.
+;
+; Debug marker ranges:
+; - $C600-$C609: Entry markers and version pointer captures
+; - $C43X: Descriptor field reads (module count, codewords)
+; - $C75X-$C79X: Matrix generation markers
+; - $D000-$D005: HL/BC register captures around clear loop
+; - $D010-$D011: GenerateQRMatrix entry/exit markers
+; - $D100+: GetModuleAddress call trace (first 10 calls, 2 bytes each)
 ;
 ; Flow:
 ; 1. Copy precomputed test URL to wQRURLBuffer
@@ -11,6 +22,7 @@
 ; 6. Display QR tilemap on screen
 ; 7. Wait 3 seconds
 ; 8. Return to normal boot sequence
+; =============================================================================
 
 SECTION "QR Startup Test", ROMX
 
@@ -25,6 +37,25 @@ DisplayStartupQRTest::
 	ld [$c603], a
 	ld [$c604], a
 	ld [$c605], a
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	; Initialize debug counters
+	xor a
+	ld [wQRDebugGetModuleAddressCounter], a
+	ld [wQRDebugSetModuleDarkCounter], a
+	ld [wQRDebugSetModuleLightCounter], a
+
+	; Clear trace buffer ($D100, 80 bytes)
+	ld hl, $D100
+	ld bc, 80
+.clear_trace:
+	xor a
+	ld [hli], a
+	dec bc
+	ld a, b
+	or c
+	jr nz, .clear_trace
+ENDC
 
 	; Save any critical state if needed
 	push af

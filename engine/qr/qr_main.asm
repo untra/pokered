@@ -7,7 +7,8 @@ SECTION "QR Main Pipeline", ROMX
 ; It coordinates the various subsystems to generate a complete QR code
 ; from Pokédex and trainer data.
 ;
-; Author: Generated for Pokémon Red QR Code Implementation
+; Author: UNTRA <sam@untra.io> + Claude Code
+; Generated for Pokémon Red QR Code Implementation
 ; Version: QR Code Version 3, Error Correction Level L
 ;
 ; Flow:

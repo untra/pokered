@@ -79,9 +79,11 @@ tidy:
 	$(RM) $(roms) \
 	      $(roms:.gbc=.sym) \
 	      $(roms:.gbc=.map) \
+	      $(roms:.gbc=.ram) \
 	      $(test_roms) \
 	      $(test_roms:.gbc=.sym) \
 	      $(test_roms:.gbc=.map) \
+	      $(test_roms:.gbc=.ram) \
 	      $(patches) \
 	      $(patches:.patch=_vc.gbc) \
 	      $(patches:.patch=_vc.sym) \
@@ -93,6 +95,8 @@ tidy:
 	      $(pokeblue_vc_obj) \
 	      $(pokeblue_debug_obj) \
 	      $(qr_test_obj) \
+	      $(qr_test_v3_obj) \
+	      $(qr_test_matrix_obj) \
 	      rgbdscheck.o
 	$(MAKE) clean -C tools/
 

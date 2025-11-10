@@ -196,9 +196,25 @@ def test_zigzag_debug_trace():
         bc_before_try_place = harness.read_memory(0xC7F5, 2)
         bc_after_try_place = harness.read_memory(0xC7F7, 2)
 
+        # NEW DEBUG: Read BC after pop at line 456
+        bc_after_pop_456 = harness.read_memory(0xC7FA, 2)
+
+        # NEW DEBUG: Read BC before/after IsModuleReserved
+        bc_before_reserved = harness.read_memory(0xC7F1, 2)
+        bc_after_reserved = harness.read_memory(0xC7FD, 2)
+
         # Read wQRTempCol value
         temp_col_mem = harness.read_memory(symbols['wQRDataTempCol'], 1)[0]
         pair_count_final = harness.read_memory(symbols['wQRPairCount'], 1)[0]
+
+        # NEW DEBUG: Read BC immediately before store to wQRDebugCoords
+        bc_before_any_instr = harness.read_memory(0xC7F5, 2)  # Immediately after pop at line 501 (NEW)
+        bc_in_first_instr = harness.read_memory(0xC7FA, 2)  # Inside first instrumentation block (line 512-514)
+        bc_after_instr_pop = harness.read_memory(0xC7ED, 2)  # Capture point 1 (line 526-529)
+        bc_after_counter_increment = harness.read_memory(0xC7E6, 2)  # Capture point 2 (line 550-553)
+        bc_at_log_start = harness.read_memory(0xC7E9, 2)  # Capture point 3 (line 568-571)
+        bc_before_store = harness.read_memory(0xC7E2, 2)  # Capture before store (line 602-605)
+        dest_addr = harness.read_memory(0xC7E4, 2)
 
         print(f"\n=== Sequence Markers ===")
         print(f"Start: 0x{seq_start:02X}  StartStrip: 0x{seq_start_strip:02X}  Cache: 0x{seq_module_cache:02X}")
@@ -235,8 +251,17 @@ def test_zigzag_debug_trace():
             print(f"✅ No corruption detected in coordinate pipeline")
 
         print(f"\n=== BC Register Debugging ===")
-        print(f"BC before first try_place_bit call (caller): ({bc_before_try_place[0]}, {bc_before_try_place[1]})")
         print(f"BC at first try_place_bit entry (callee): ({first_try_place_row}, {first_try_place_col})")
+        print(f"BC BEFORE IsModuleReserved: ({bc_before_reserved[0]}, {bc_before_reserved[1]})")
+        print(f"BC AFTER IsModuleReserved: ({bc_after_reserved[0]}, {bc_after_reserved[1]})")
+        print(f"BC after pop at line 456 (after Set functions): ({bc_after_pop_456[0]}, {bc_after_pop_456[1]})")
+        print(f"BC immediately after pop at line 501: ({bc_before_any_instr[0]}, {bc_before_any_instr[1]}) ← NEW")
+        print(f"BC in first instrumentation block (line 512): ({bc_in_first_instr[0]}, {bc_in_first_instr[1]}) ← After push at 514")
+        print(f"BC after instrumentation pop (line 526): ({bc_after_instr_pop[0]}, {bc_after_instr_pop[1]}) ← After pop at 527")
+        print(f"BC after counter increment (line 550): ({bc_after_counter_increment[0]}, {bc_after_counter_increment[1]})")
+        print(f"BC at log section start (line 568): ({bc_at_log_start[0]}, {bc_at_log_start[1]})")
+        print(f"BC immediately before store (line 602): ({bc_before_store[0]}, {bc_before_store[1]}) ← CRITICAL")
+        print(f"Destination address for store: 0x{dest_addr[1]:02X}{dest_addr[0]:02X} (expect wQRDebugCoords base)")
         print(f"BC after first try_place_bit return (caller): ({bc_after_try_place[0]}, {bc_after_try_place[1]})")
 
         print(f"\n=== First 10 IsModuleReserved Calls (total: {reserve_trace_counter}) ===")

@@ -278,6 +278,12 @@ NEXTU
 INCLUDE "ram/qr_wram.inc"
 ENDU
 
+; QR version descriptor pointer (placed outside UNION to prevent corruption)
+; CRITICAL: These must be outside the wTileMapBackup UNION to prevent ClearQRMatrix
+; from overwriting them. Per ram/qr_wram.inc lines 5-7, these MUST be defined here.
+wCurrentQRVersionPtr:: ds 2    ; Address of descriptor (16-bit)
+wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor
+
 ; Bankswitch helper variables (must match ram/wram.asm lines 1025-1028)
 wBankswitchHomeSavedROMBank:: db
 wBankswitchHomeTemp:: db
@@ -297,13 +303,25 @@ hLoadedROMBank:: db
 INCLUDE "macros/qr.asm"
 
 INCLUDE "engine/qr/qr_version.asm"
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+INCLUDE "engine/qr/qr_version_debug.asm"
+ENDC
 
 ; QR Matrix Generation (split into subsystems)
 INCLUDE "engine/qr/qr_matrix_helpers.asm"
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+INCLUDE "engine/qr/qr_matrix_helpers_debug.asm"
+ENDC
+
 INCLUDE "engine/qr/qr_matrix_data.asm"
+; Note: qr_matrix_data_debug.asm is conditionally included within qr_matrix_data.asm
+
 INCLUDE "engine/qr/qr_matrix_mask.asm"
 INCLUDE "engine/qr/qr_matrix_format.asm"
 INCLUDE "engine/qr/qr_matrix.asm"
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+INCLUDE "engine/qr/qr_matrix_debug.asm"
+ENDC
 
 INCLUDE "engine/qr/qr_ecc.asm"
 INCLUDE "engine/qr/qr_ecc_test.asm"

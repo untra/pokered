@@ -111,47 +111,6 @@ This document synthesizes the QR code implementation strategy across two paralle
 - ⚠️ No bank tracking for cross-bank descriptor access
 - ⚠️ wCurrentQRVersionPtr missing in extended builds
 
----
-
-### **Phase 2.6: Python Descriptor Generator** (2-3 hours)
-
-**Goal**: Single source of truth for version metadata (Python → ASM)
-
-**Problem**: Descriptors in `qr_versions.asm` manually maintained, can drift from `qr_version_metadata.py`
-
-**Tasks**:
-
-1. **Create Generator Script** (2 hours)
-   - [ ] Create `tools/qr_gen_descriptors.py`
-   - [ ] Read `QR_VERSION_METADATA` from `qr_version_metadata.py`
-   - [ ] Emit alignment tables (`QRAlignment_V3`, etc.)
-   - [ ] Emit RAM footprint tables (`QRV3RamFootprint`, etc.)
-   - [ ] Emit descriptor table (`QRVersionTable`)
-   - [ ] Emit size assertions (same as current manual version)
-   - [ ] Preserve SECTION directives and comments
-
-2. **Integrate with Build** (30 min)
-   - [ ] Add Makefile rule: `data/qr/qr_versions.asm` depends on Python sources
-   - [ ] Regenerate descriptor file
-   - [ ] Verify ROM builds and tests pass
-
-3. **Validate Round-Trip** (30 min)
-   - [ ] Compare generated ASM with hand-written version
-   - [ ] Ensure byte-for-byte ROM match
-   - [ ] Document regeneration workflow in README
-
-**Deliverables**:
-- `tools/qr_gen_descriptors.py` - Automated descriptor generator
-- Updated Makefile with generation rule
-- **Python is source of truth** for metadata
-
-**Benefits**:
-- No manual sync between Python and ASM
-- Version changes update both test fixtures and runtime tables
-- Easier to add V5/V11 in future (just update Python dict)
-
----
-
 ### **Phase 4.5: Startup QR Test Display** ⚠️ **90% - Had Runtime Issues** (2-3 hours)
 
 **Status**: ⚠️ **90% complete** - Worked with precomputed data, but dynamic generation has bugs

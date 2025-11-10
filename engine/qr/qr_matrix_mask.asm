@@ -80,12 +80,12 @@ ApplyMask::
 
 .skip_module:
 	inc c
-	ld a, [wQRPairCount]  ; Get module_count
+	ld a, [wQRModuleCount]  ; Get module_count
 	cp c
 	jr nz, .col_loop
 
 	inc b
-	ld a, [wQRPairCount]  ; Get module_count
+	ld a, [wQRModuleCount]  ; Get module_count
 	cp b
 	jr nz, .row_loop
 

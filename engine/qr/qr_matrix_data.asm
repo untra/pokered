@@ -8,11 +8,15 @@ SECTION "QR Matrix Data Placement", ROMX
 ; and uses existing helpers (IsModuleReserved, SetModuleDark/Light).
 ; ---------------------------------------------------------------------------
 PlaceDataModules::
-	; DEBUG: Store wQRPairCount at ENTRY (VERY FIRST INSTRUCTION)
-	push af
-	ld a, [wQRPairCount]
-	ld [wQRDebugPairCountAtEntry], a
-	pop af
+	; CRITICAL FIX: Cache wQRModuleCount at entry to prevent corruption
+	; Load into fixed register (e) and NEVER read from memory again
+	ld a, [wQRModuleCount]
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_PlaceDataModules_Entry
+ENDC
+
+	push af  ; Save on stack as backup
 
 	; Reset byte/bit trackers
 	xor a
@@ -25,16 +29,8 @@ PlaceDataModules::
 	ld a, $80
 	ld [wQRBitPosition], a
 
-	; DEBUG: Initialize placement counter (counts successful data writes)
-	xor a
-	ld [wQRRowBuffer], a      ; Reuse as debug counter (0-255)
-
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Sequence marker - Entry to PlaceDataModules
-	push af
-	ld a, $01
-	ld [wQRDebugSequenceStart], a
-	pop af
+	call Debug_InitCountersAndFlags
 ENDC
 
 	; Start moving upward from the bottom-right corner
@@ -42,26 +38,30 @@ ENDC
 	ld [wQRTempBank], a       ; reuse as direction scratch
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Capture initial direction flag (DEBUGGING_ZIGZAG.md Step 3)
-	push af
-	ld a, [wQRTempBank]
-	ld [wQRDebugInitialDirection], a
-	pop af
+	call Debug_CaptureInitialDirection
 ENDC
 
-	; DEBUG: Store initial wQRPairCount value
-	ld a, [wQRPairCount]
-	ld [wQRDebugModuleCount], a
+	; Restore cached wQRModuleCount from stack
+	pop af  ; a = cached wQRModuleCount (29)
 
-	ld a, [wQRPairCount]
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_StoreInitialModuleCount
+ENDC
+
 	dec a
 	ld c, a                   ; column 28 (right column of first pair)
 	; Ensure zigzag column temp is initialized before any other routine touches it
 	ld [wQRDataTempCol], a
 
-	; DEBUG: Store initial column value
+	; CRITICAL: Store cached module_count back to memory for IsModuleReserved
+	inc a  ; Restore to 29
+	ld [wQRModuleCount], a
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	; Store initial column value
 	ld a, c
-	ld [wQRDebugInitialColumn], a
+	call Debug_StoreInitialColumn
+ENDC
 
 .column_pair_loop:
 	; Skip timing column (column 6) if we land on it
@@ -74,15 +74,7 @@ ENDC
 
 .start_strip:
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Sequence marker - First start_strip execution
-	push af
-	ld a, [wQRDebugSequenceStartStrip]
-	or a
-	jr nz, .skip_first_strip_mark
-	ld a, $02
-	ld [wQRDebugSequenceStartStrip], a
-.skip_first_strip_mark:
-	pop af
+	call Debug_MarkFirstStripStart
 ENDC
 
 	; Store current column for this strip
@@ -90,22 +82,16 @@ ENDC
 	ld [wQRDataTempCol], a
 
 	; Cache module_count in register e to avoid repeated memory reads
-	; This prevents corruption issues if wQRPairCount is modified elsewhere
-	ld a, [wQRPairCount]      ; module_count = 29
+	; This prevents corruption issues if wQRModuleCount is modified elsewhere
+	ld a, [wQRModuleCount]    ; module_count = 29
 	ld e, a                   ; e = module_count (cached)
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Capture cached count (once)
-	push af
-	ld a, [wQRDebugFirstModuleCache]
-	or a
-	jr nz, .skip_cache_log
+	; DIAGNOSTIC: Store E right after caching
 	ld a, e
-	ld [wQRDebugFirstModuleCache], a
-	ld a, $03
-	ld [wQRDebugSequenceModuleCache], a
-.skip_cache_log:
-	pop af
+	ld [$C7F2], a              ; Store E at strip start
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_CaptureCachedCount
 ENDC
 
 	ld d, 0                   ; iteration index within the strip (0-28)
@@ -149,17 +135,7 @@ ENDC
 	ld c, a
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Capture wQRTempCol value on first load
-	push af
-	push bc
-	ld a, [wQRDebugTempColValue]
-	or a
-	jr nz, .skip_temp_col_capture
-	ld a, [wQRDataTempCol]
-	ld [wQRDebugTempColValue], a
-.skip_temp_col_capture:
-	pop bc
-	pop af
+	call Debug_CaptureTempColValue
 ENDC
 
 	; ASSERTION: Ensure col (c) is in range [0, 28]
@@ -177,95 +153,21 @@ ENDC
 	pop af
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Record row/column initialization and capture first state
-	push af
-	ld a, [wQRDebugSequenceRowInit]
-	or a
-	jr nz, .skip_row_init_mark
-	ld a, $04
-	ld [wQRDebugSequenceRowInit], a
-.skip_row_init_mark:
-	pop af
-
-	push af
-	ld a, [wQRDebugFirstCaptureMarker]
-	or a
-	jr nz, .skip_first_capture
-	ld a, b
-	ld [wQRDebugFirstRow], a
-	ld a, c
-	ld [wQRDebugFirstCol], a
-	ld a, d
-	ld [wQRDebugFirstIter], a
-	ld a, e
-	ld [wQRDebugFirstModuleCache], a
-	ld a, [wQRRowBuffer]
-	ld [wQRDebugFirstRowBuffer], a
-	ld a, $A5
-	ld [wQRDebugFirstCaptureMarker], a
-.skip_first_capture:
-	pop af
-ENDC
-
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Capture row/col AFTER full calculation (DEBUGGING_ZIGZAG.md Step 1)
-	; This captures b and c after .row_calculated but before try_place_bit
-	; Piggyback on wQRDebugFirstCaptureMarker which is set by earlier block
-	push af
-	ld a, [wQRDebugFirstCaptureMarker]
-	cp $A5                    ; Check if first capture marker is set
-	jr nz, .skip_after_calc_capture  ; Skip if not yet set (shouldn't happen) or if 0
-	; Marker is $A5, meaning this IS the first iteration (set by block above)
-	; Check if we already captured (use wQRDebugRowAfterCalc as secondary flag)
-	ld a, [wQRDebugRowAfterCalc]
-	or a
-	jr nz, .skip_after_calc_capture  ; Already captured, skip
-	ld a, b                   ; Row value
-	ld [wQRDebugRowAfterCalc], a
-	ld a, c                   ; Column value
-	ld [wQRDebugColAfterCalc], a
-.skip_after_calc_capture:
-	pop af
+	call Debug_RecordRowInit
+	call Debug_CaptureRowColAfterCalc
 ENDC
 
 	; Try placing bit at RIGHT column (col = zigzag temp column)
 	push de                   ; preserve iteration index
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Mark first right-column attempt
-	push af
-	ld a, [wQRDebugSequenceRightAttempt]
-	or a
-	jr nz, .skip_right_attempt_mark
-	ld a, $05
-	ld [wQRDebugSequenceRightAttempt], a
-	; Also capture BC before first right attempt
-	ld a, b
-	ld [$C7F5], a
-	ld a, c
-	ld [$C7F6], a
-.skip_right_attempt_mark:
-	pop af
+	call Debug_MarkRightColumnAttempt
 ENDC
 
 	call .try_place_bit
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Capture BC after first right attempt
-	push af
-	ld a, [$C7F5]     ; Check if this is first call
-	or a
-	jr z, .skip_bc_after_right
-	cp $FF            ; Check if already captured
-	jr z, .skip_bc_after_right
-	ld a, b
-	ld [$C7F7], a
-	ld a, c
-	ld [$C7F8], a
-	ld a, $FF         ; Mark as captured
-	ld [$C7F5], a
-.skip_bc_after_right:
-	pop af
+	call Debug_CaptureBCAfterRight
 ENDC
 
 	pop de
@@ -280,15 +182,7 @@ ENDC
 
 	push de
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Mark first left-column attempt
-	push af
-	ld a, [wQRDebugSequenceLeftAttempt]
-	or a
-	jr nz, .skip_left_attempt_mark
-	ld a, $06
-	ld [wQRDebugSequenceLeftAttempt], a
-.skip_left_attempt_mark:
-	pop af
+	call Debug_MarkLeftColumnAttempt
 ENDC
 	call .try_place_bit
 	pop de
@@ -299,20 +193,18 @@ ENDC
 	inc d
 
 	; Check if we've completed all rows in this strip (d == module_count)
+	; DIAGNOSTIC: Capture D and E before comparison
+	ld a, d
+	ld [$C7F0], a              ; Store D (iteration index)
+	ld a, e
+	ld [$C7F1], a              ; Store E (cached module_count)
+
 	ld a, d
 	cp e                       ; compare d with cached module_count in e
 	jp nz, .row_index_loop     ; continue if d < module_count
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Mark first strip completion
-	push af
-	ld a, [wQRDebugSequenceStripComplete]
-	or a
-	jr nz, .skip_strip_complete_mark
-	ld a, $07
-	ld [wQRDebugSequenceStripComplete], a
-.skip_strip_complete_mark:
-	pop af
+	call Debug_MarkStripComplete
 ENDC
 
 	; Strip complete, flip direction for next column pair
@@ -326,15 +218,9 @@ ENDC
 	sub 2
 	ld c, a
 
-	; DEBUG: Log if we just hit column 6 (will be skipped on next iteration)
-	push af
-	ld a, c
-	cp 6
-	jr nz, .no_timing_skip_needed
-	ld a, $01
-	ld [$C740], a             ; Flag that timing skip will occur
-.no_timing_skip_needed:
-	pop af
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_LogTimingColumnCheck
+ENDC
 
 	; Check if we've gone past column 0 (underflow)
 	bit 7, c
@@ -351,7 +237,7 @@ ENDC
 ; ---------------------------------------------------------------------------
 ; .fetch_next_byte
 ; Loads the next codeword byte into wQRCurrentByte and resets the bit mask.
-; Carry set when no codewords remain (index >= wQRCharCount).
+; Carry set when no codewords remain (index >= wQRTotalCodewords).
 ; CRITICAL: Preserves DE to avoid corrupting caller's module_count cache!
 ; ---------------------------------------------------------------------------
 .fetch_next_byte:
@@ -362,7 +248,7 @@ ENDC
 	push de                   ; Save DE (caller may have module_count cached in e)
 	ld e, a                   ; Use e as temp for comparison
 
-	ld a, [wQRCharCount]
+	ld a, [wQRTotalCodewords] ; CRITICAL FIX: Use dedicated variable (not wQRCharCount!)
 	cp e
 	jr c, .no_data_pop
 	jr z, .no_data_pop
@@ -381,6 +267,17 @@ ENDC
 	ret
 
 .no_data_pop:
+	; DIAGNOSTIC: Log that we're returning with carry set
+	; E contains byte_index+1, A contains wQRTotalCodewords from line 251
+	push af
+	ld a, $FF
+	ld [$C7F5], a             ; Marker: returned with carry
+	ld a, e
+	ld [$C7F6], a             ; Store byte_index+1 that failed (from E)
+	ld a, [wQRTotalCodewords]
+	ld [$C7F7], a             ; Store wQRTotalCodewords at failure
+	pop af
+
 	pop de                    ; Restore DE even on error path
 	scf
 	ret
@@ -393,36 +290,12 @@ ENDC
 ; CRITICAL FIX: Only advance bitstream AFTER successful write!
 ; ---------------------------------------------------------------------------
 .try_place_bit:
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Capture first try_place_bit call (DEBUGGING_ZIGZAG.md Step 2)
-	push af
-	ld a, [wQRDebugTryPlaceBitCounter]
-	or a                      ; Check if already captured
-	jr nz, .skip_first_try_place_capture
-	inc a
-	ld [wQRDebugTryPlaceBitCounter], a  ; Mark as captured
-	ld a, b
-	ld [wQRDebugFirstTryPlaceBitRow], a
-	ld a, c
-	ld [wQRDebugFirstTryPlaceBitCol], a
-	; Also capture BC for debugging (should be same as above)
-	ld a, $AB         ; Marker to verify write happens
-	ld [$C7F4], a
-	ld a, b
-	ld [$C7F2], a
-	ld a, c
-	ld [$C7F3], a
-.skip_first_try_place_capture:
-	pop af
-ENDC
-
-	; TEMPORARILY DISABLED: IsModuleReserved logging (suspected to corrupt registers)
-	; Just call IsModuleReserved directly
 	call IsModuleReserved
-	jr c, .skip_module
+	jp c, .skip_module  ; If reserved, skip this module (changed to JP due to distance)
 
 	push bc
 	push hl
+	push de  ; CRITICAL FIX: Save caller's DE (including cached module_count in E)
 
 	; Extract bit using current mask (DON'T advance yet!)
 	ld a, [wQRCurrentByte]
@@ -434,73 +307,44 @@ ENDC
 	ld e, 1
 .bit_is_zero:
 
+	; Save the dark/light flag before restoring caller's registers
+	ld a, e  ; A = dark/light flag (0 or 1)
+
 	; Write the module BEFORE advancing bitstream
+	pop de   ; CRITICAL FIX: Restore caller's DE first (restores cached module_count)
 	pop hl
 	pop bc
 
-	; DEBUG: Save coordinates BEFORE calling Set functions
-	; (Set functions preserve BC, but let's be explicit)
-	push bc                   ; Save for logging after write
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_CaptureBCAfterPop
+ENDC
 
-	ld a, e
+	; Call Set function (BC is preserved by GetModuleAddress)
+	; A already contains dark/light flag from above
 	or a
 	jr z, .set_light
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_MarkSetModuleDark
+ENDC
+
 	call SetModuleDark
 	jr .advance_bitstream
 
 .set_light:
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_MarkSetModuleLight
+ENDC
+
 	call SetModuleLight
 
 .advance_bitstream:
-	; DEBUG: Pop saved coordinates for logging
-	pop bc                    ; Restore coordinates we just wrote
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
-	; DEBUG: Increment placement counter
-	push bc
-	push af
-	ld a, [wQRRowBuffer]
-	inc a
-	ld [wQRRowBuffer], a
-	pop af
-	pop bc
-
-	; DEBUG: Store coordinate of this placement
-	; For first 20 placements, store row,col in wQRDebugCoords
-	push bc
-	push af
-
-	; CRITICAL DEBUG: Capture BC before any calculations to verify it's correct here
-	ld a, [wQRRowBuffer]
-	cp 1
-	jr nz, .not_first_placement_log
-	; First placement: store BC at dedicated location for verification
-	ld a, b
-	ld [$C7E0], a   ; First placement row (should be 28)
-	ld a, c
-	ld [$C7E1], a   ; First placement col (should be 28)
-.not_first_placement_log:
-
-	ld a, [wQRRowBuffer]
-	cp 21                     ; Only log first 20 placements
-	jr nc, .skip_debug_log
-
-	; Calculate offset: (counter - 1) * 2
-	dec a                     ; counter - 1 (since we just incremented)
-	add a, a                  ; * 2
-	ld e, a
-	ld d, 0
-	ld hl, wQRDebugCoords
-	add hl, de
-
-	; Store row at offset, col at offset+1
-	ld [hl], b                ; row
-	inc hl
-	ld [hl], c                ; col
-
-.skip_debug_log:
-	pop af
-	pop bc
+	call Debug_CaptureBCAtAdvance
+	call Debug_IncrementPlacementCounter
+	call Debug_LogPlacementCoordinates
 ENDC
 
 	; NOW advance mask after successful write
@@ -520,3 +364,7 @@ ENDC
 .skip_module:
 	xor a  ; Clear carry (not an error, just skipped)
 	ret
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+INCLUDE "engine/qr/qr_matrix_data_debug.asm"
+ENDC

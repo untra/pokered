@@ -32,11 +32,9 @@ LoadCurrentVersion::
 	; Load V3 descriptor address using linker symbol
 	ld hl, QRVersionDescriptor_V3
 
-	; DEBUG: Store the HL value before saving to wCurrentQRVersionPtr
-	ld a, l
-	ld [$C606], a  ; Debug: LOW byte of HL
-	ld a, h
-	ld [$C607], a  ; Debug: HIGH byte of HL
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_LoadCurrentVersionCapture
+ENDC
 
 	ld a, l
 	ld [wCurrentQRVersionPtr], a
@@ -47,11 +45,9 @@ LoadCurrentVersion::
 	ld a, BANK(QRVersionDescriptor_V3)
 	ld [wCurrentQRVersionBank], a
 
-	; DEBUG: Verify what was actually written
-	ld a, [wCurrentQRVersionPtr]
-	ld [$C608], a  ; Debug: LOW byte read back
-	ld a, [wCurrentQRVersionPtr + 1]
-	ld [$C609], a  ; Debug: HIGH byte read back
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_LoadCurrentVersionVerify
+ENDC
 	ret
 
 
@@ -155,6 +151,7 @@ GetVersionWord::
 ;   - hl: Pointer value (16-bit address)
 ; Destroys: a, bc
 GetVersionPointer::
+	push bc                          ; CRITICAL FIX: Save BC (caller may rely on it)
 	push de
 	; Save offset in e
 	ld e, a
@@ -198,6 +195,7 @@ GetVersionPointer::
 	ld [rROMB], a
 
 	pop de
+	pop bc                           ; CRITICAL FIX: Restore BC
 	ret
 
 

@@ -359,7 +359,7 @@ INCLUDE "engine/items/tm_prices.asm"
 SECTION "QR Code Bank", ROMX
 
 ; QR Configuration (must be included first - defines constants used by all QR code)
-INCLUDE "data/qr/qr_config.asm"
+INCLUDE "data/qr/qr_pokered_config.asm"
 
 ; QR Version Descriptors (must be in same bank as accessor code for Option B)
 INCLUDE "data/qr/qr_version_data.asm"
@@ -368,19 +368,32 @@ INCLUDE "data/qr/qr_format_info.asm"
 ; QR Engine Modules (each declares its own SECTION internally)
 ; These will be linked into separate ROMX sections but accessible via farcall
 INCLUDE "engine/qr/qr_version.asm"
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+INCLUDE "engine/qr/qr_version_debug.asm"
+ENDC
+
 INCLUDE "engine/qr/qr_url.asm"
 INCLUDE "engine/qr/qr_encode.asm"
 INCLUDE "engine/qr/qr_ecc.asm"
 
 ; QR Matrix Generation (split into subsystems for maintainability)
 INCLUDE "engine/qr/qr_matrix_helpers.asm" ; Low-level helpers (GetModuleAddress, etc.)
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+INCLUDE "engine/qr/qr_matrix_helpers_debug.asm"
+ENDC
+
 INCLUDE "engine/qr/qr_matrix_data.asm"    ; Data placement (zigzag pattern)
+; Note: qr_matrix_data_debug.asm is conditionally included within qr_matrix_data.asm
+
 INCLUDE "engine/qr/qr_matrix_mask.asm"    ; Mask selection and application
 INCLUDE "engine/qr/qr_matrix_format.asm"  ; Format information encoding
 INCLUDE "engine/qr/qr_matrix.asm"         ; Main orchestration and pattern placement
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+INCLUDE "engine/qr/qr_matrix_debug.asm"
+ENDC
 
 INCLUDE "engine/qr/qr_display.asm"
-INCLUDE "engine/qr/qr_intro.asm"
+INCLUDE "engine/movie/qr_intro.asm"
 INCLUDE "engine/qr/qr_main.asm"
 
 ; Pokemon-specific QR URL wrapper (uses generic BuildQRURL from qr_url.asm)
@@ -389,5 +402,6 @@ INCLUDE "examples/qr/qr_url_pokemon.asm"
 ; Test fixtures (data only, no code duplication)
 INCLUDE "data/qr/test_fixtures.asm"
 
+; Note: qr_intro.asm is in engine/movie/ for execution-time grouping with intro.asm
 ; Note: qr_ecc_test.asm and qr_startup_test.asm are only for test ROMs
 ; qr_startup_test.asm duplicates symbols from qr_display.asm with instrumentation

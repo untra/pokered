@@ -10,7 +10,7 @@ This is a **disassembly of Pokémon Red and Blue** for the Game Boy, written in 
 
 ## Build Commands
 
-remember to `make clean` and rebuild test roms after making any changes to /engine/qr code.
+remember to `make clean && make test-rom-v3` clean and rebuild test roms after making any changes to /engine/qr code.
 
 ### Building the ROMs
 
