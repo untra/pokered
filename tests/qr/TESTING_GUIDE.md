@@ -48,28 +48,22 @@ python3 tools/qr_gen_fixtures.py
 
 ### Test Data Examples
 
-#### Bulbasaur Test Case
+#### Bulbasaur Test Case (V3-L)
 ```
-Data (44 bytes):
-21 03 1A A6 5F 9F CF A0 99 D3 58 BC F9 D8 4E C1
-60 E6 F8 F0 02 88 14 B8 EC 11 EC 11 EC 11 EC 11
-EC 11 EC 11 EC 11 EC 11 EC 11 EC 11
+Data (55 bytes):
+[See tests/qr/fixtures/bulbasaur_v3_data.bin]
 
-Expected ECC (26 bytes):
-91 6F 40 E2 9B 5C C9 0A BE 04 9B BF 86 49 FC F4
-1E 90 2C 27 2B EB 43 9A FB FF
+Expected ECC (15 bytes):
+BB EB 50 D0 38 C8 78 D0 2B 16 51 EF 00 88 0B
 ```
 
-#### Charmander Test Case
+#### Charmander Test Case (V3-L)
 ```
-Data (44 bytes):
-21 03 1A A6 5F 9F CF A0 99 D3 58 BC F9 D8 4E C1
-60 00 78 F0 08 66 D4 B8 EC 11 EC 11 EC 11 EC 11
-EC 11 EC 11 EC 11 EC 11 EC 11 EC 11
+Data (55 bytes):
+[See tests/qr/fixtures/charmander_v3_data.bin]
 
-Expected ECC (26 bytes):
-16 DB 8E F4 89 55 16 97 86 32 D5 56 C2 AC E5 ED
-97 BF C7 3C 60 23 33 81 50 12
+Expected ECC (15 bytes):
+89 40 5E E2 47 59 B9 A1 4A 54 78 F1 EB 4E 0A
 ```
 
 ## Memory Locations
@@ -77,12 +71,12 @@ Expected ECC (26 bytes):
 Find these addresses in `pokered.sym`:
 
 ```
-wQRCodewords       ; 70 bytes: [0-43]=data, [44-69]=ECC
+wQRCodewords       ; 70 bytes: [0-54]=data (55 bytes), [55-69]=ECC (15 bytes) - V3-L
 GenerateECC        ; Function entry point
 GF256Multiply      ; GF multiplication function
 GFLog              ; 256-byte log table
 GFExp              ; 512-byte exp table
-GeneratorPolynomial ; 27-byte generator polynomial
+GeneratorPolynomial ; Generator polynomial for V3-L
 ```
 
 ## Verifying Implementation
@@ -135,8 +129,8 @@ python3 tests/qr/test_ecc_asm.py
    - Last byte should be $5E
 
 4. **Test with all-zeros**:
-   - Input: 44 bytes of $00
-   - Expected output: 26 bytes of $00
+   - Input: 55 bytes of $00 (V3-L data size)
+   - Expected output: 15 bytes of $00 (V3-L ECC size)
    - This is the simplest test case
 
 5. **Use debugger to step through**:
@@ -182,8 +176,8 @@ If testing on real Game Boy:
 Current test coverage:
 - ✅ GF(256) table generation
 - ✅ GF multiplication (5 test cases)
-- ✅ ECC generation (13 test cases)
-- ✅ Test fixtures (5 Pokémon)
+- ✅ ECC generation for V3-L (55 data + 15 ECC)
+- ✅ Test fixtures (5 Pokémon, V3/V5/V11 versions)
 - ⏳ Assembly validation (pending emulator)
 - ⏳ Performance measurement (pending hardware)
 

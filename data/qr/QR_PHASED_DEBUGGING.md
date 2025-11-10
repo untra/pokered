@@ -4,43 +4,7 @@
 
   We implemented phase-by-phase visual debugging to identify and fix QR
   code matrix generation bugs by stopping at each major phase and
-  displaying the partial matrix.
-
-  ---
-  Bugs Found & Fixed
-
-  Bug #1: Finder Pattern 3×3 Interior Shift ✅ FIXED
-
-  - Location: engine/qr/qr_matrix.asm lines 361, 366, 385, 390
-  (PlaceSingleFinder)
-  - Root Cause: wQRTempRow + 1 and wQRTempCol are adjacent in RAM, so
-  writing to wQRTempRow + 1 was actually overwriting wQRTempCol with
-  base_col + 1
-  - Symptom: 3×3 black interior of finder patterns shifted right by 1 pixel
-   (touching right border)
-  - Fix: Replaced all wQRTempRow + 1 references with wQRTempBank (dedicated
-   temp variable)
-  - Files Modified:
-    - engine/qr/qr_matrix.asm (4 locations)
-
-  Bug #2: Alignment Pattern 3×3 Interior Overcrowding ✅ FIXED
-
-  - Location: engine/qr/qr_matrix.asm lines 578-592 (PlaceAlignmentPattern
-  inner loop)
-  - Root Cause #1: Loop termination was using ld a, e (column) instead of
-  ld a, d (row)
-  - Root Cause #2: pop de was overwriting E register (light/dark flag=0)
-  with column value, causing subsequent iterations to draw dark instead of
-  light
-  - Symptom: Alignment pattern had 6 black modules in center instead of 1
-  - Fix:
-    a. Changed to use wQRTempBank for starting column (consistency with
-  finder fix)
-    b. Changed to use wQRTempRow for starting row (stored in WRAM instead
-  of stack)
-    c. Removed push/pop operations that corrupted E register
-  - Files Modified:
-    - engine/qr/qr_matrix.asm (lines 578-592)
+  displaying the partial matrix. we are generating a v3 QR code with L compression and bitmask 0 (checkerboard).
 
   ---
   Phase-by-Phase Testing Results
@@ -68,35 +32,11 @@
 
   Phase 2: Finder Patterns ✅ PASS
 
-  - Expected: Three 7×7 finder patterns in corners with centered 3×3 black
-  interiors
-  - Initial Result: ❌ 3×3 interiors shifted right by 1 pixel
-  - Fix Applied: wQRTempRow+1 → wQRTempBank substitution
-  - Final Result: ✅ All three finders display correctly with proper
-  bullseye pattern
-
   Phase 3: Separators ✅ PASS
-
-  - Expected: White strips around each finder pattern
-  - Result: ✅ Separators display correctly
-  - No bugs found
 
   Phase 4: Timing Patterns ✅ PASS
 
-  - Expected: Alternating dark/light lines at row 6 and col 6
-  - Result: ✅ Timing patterns display correctly
-  - No bugs found
-
-  Phase 5: Alignment Pattern ✅ PASS (after fixes)
-
-  - Expected: 5×5 pattern at (20,20) with single black center dot
-  - Initial Result: ❌ 6 black modules in center instead of 1
-  - Fixes Applied:
-    a. Use wQRTempBank for column storage
-    b. Use wQRTempRow for row storage
-    c. Remove stack operations that corrupted E register
-  - Final Result: ✅ Alignment pattern displays correctly with single
-  center dot
+  Phase 5: Alignment Pattern ✅ PASS 
 
   ---
   Remaining Phases to Test
@@ -198,9 +138,7 @@
   - ✅ Alignment: 25/25 modules correct (100%)
   - ✅ Format: 30/30 bits correct (100%)
   - ✅ Data: >95% correct
-  - ✅ QR code scans successfully with smartphone
-
-  Scan test URL: HTTP://GBQR.US/001-12345
+  - ✅ QR code is scannable
 
   ---
   Files Modified This Session
@@ -226,17 +164,5 @@
   that byte-by-byte comparison couldn't
   4. Similar bugs replicate: Finder and alignment patterns had analogous
   issues (both use nested loops with temp storage)
-
-  ---
-  Next Steps
-
-  1. Test Phase 6 - Data placement (most complex, likely has bugs)
-  2. Test Phase 7 - Mask application (known 50% inversion issue from
-  original tests)
-  3. Test Phase 8 - Format info (minor issues expected)
-  4. Final validation - Run complete QR code generation and scan test
-  5. Clean up - Set QR_DEBUG_STOP_AFTER_PHASE EQU 0 for production
-  6. Document - Update status files with final results
-
-  Current Status: Phases 2-5 complete and verified ✅Next Phase: Phase 6
-  (Data Module Placement)
+  5. Ask for post-generation memory inspection; you can build a clean rom and start sameboy,
+  and I can run `x/16 $AAFF` commands to inspect memory after QR generation 

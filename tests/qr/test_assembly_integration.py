@@ -38,7 +38,7 @@ except ImportError:
 # TODO: Get actual addresses from symbol file once ROM is built
 ADDR_QR_URL_BUFFER = 0xC0A3  # 64 bytes - Input URL (wQRURLBuffer)
 QR_URL_BUFFER_LEN = 64
-ADDR_QR_CODEWORDS = 0xC0D2   # 70 bytes - Data (44) + ECC (26) (wQRCodewords)
+ADDR_QR_CODEWORDS = 0xC0D2   # 70 bytes - Data (55) + ECC (15) (wQRCodewords)
 ADDR_QR_TILE_BUFFER = 0xC118 # 256 bytes - Tiles for VRAM (wQRTileBuffer)
 ADDR_QR_ROW_BUFFER = 0xC218  # 32 bytes - Temp row buffer (wQRRowBuffer)
 
@@ -297,8 +297,8 @@ class TestAlphanumericEncoding:
         # (actual timing will depend on implementation)
         harness.tick(frames=100)
 
-        # Read result from memory
-        actual = harness.read_memory(ADDR_QR_CODEWORDS, length=44)
+        # Read result from memory (55 data bytes for V3-L)
+        actual = harness.read_memory(ADDR_QR_CODEWORDS, length=55)
 
         # Compare with expected
         assert actual == expected, (
@@ -325,8 +325,8 @@ class TestAlphanumericEncoding:
             # Execute
             harness.tick(frames=100)
 
-            # Verify
-            actual = harness.read_memory(ADDR_QR_CODEWORDS, length=44)
+            # Verify (55 data bytes for V3-L)
+            actual = harness.read_memory(ADDR_QR_CODEWORDS, length=55)
             assert actual == expected, f"Encoding mismatch for URL: {url}"
 
     def test_encode_uses_test_fixtures(self, harness):
@@ -356,8 +356,8 @@ class TestAlphanumericEncoding:
 
         harness.tick(frames=100)
 
-        # Verify
-        actual = harness.read_memory(ADDR_QR_CODEWORDS, length=44)
+        # Verify (55 data bytes for V3-L)
+        actual = harness.read_memory(ADDR_QR_CODEWORDS, length=55)
         assert actual == expected
 
 
@@ -368,8 +368,8 @@ class TestReedSolomonECC:
 
     def test_generate_ecc_basic(self, harness):
         """Test ECC generation with known data"""
-        # Use sequential data pattern
-        data = list(range(44))
+        # Use sequential data pattern (55 bytes for V3-L)
+        data = list(range(55))
 
         # Generate expected ECC using Python reference
         rs = QRReedSolomon()
@@ -384,13 +384,13 @@ class TestReedSolomonECC:
         # Execute ECC generation
         harness.tick(frames=500)  # ECC might take longer
 
-        # Read ECC result (should be in bytes 44-69 of wQRCodewords)
-        actual_ecc = harness.read_memory(ADDR_QR_CODEWORDS + 44, length=26)
+        # Read ECC result (should be in bytes 55-69 of wQRCodewords, 15 bytes for V3-L)
+        actual_ecc = harness.read_memory(ADDR_QR_CODEWORDS + 55, length=15)
 
         assert actual_ecc == expected_ecc, (
             f"ECC mismatch!\n"
-            f"Expected: {' '.join(f'{b:02X}' for b in expected_ecc[:16])}...\n"
-            f"Actual:   {' '.join(f'{b:02X}' for b in actual_ecc[:16])}..."
+            f"Expected: {' '.join(f'{b:02X}' for b in expected_ecc[:15])}...\n"
+            f"Actual:   {' '.join(f'{b:02X}' for b in actual_ecc[:15])}..."
         )
 
     def test_generate_ecc_from_encoded_url(self, harness, sample_urls):
@@ -414,15 +414,15 @@ class TestReedSolomonECC:
         # Encode URL
         harness.tick(frames=100)
 
-        # Verify data was encoded correctly
-        actual_data = harness.read_memory(ADDR_QR_CODEWORDS, length=44)
+        # Verify data was encoded correctly (55 data bytes for V3-L)
+        actual_data = harness.read_memory(ADDR_QR_CODEWORDS, length=55)
         assert actual_data == expected_data, "Encoding step failed"
 
         # Generate ECC
         harness.tick(frames=500)
 
-        # Verify ECC
-        actual_ecc = harness.read_memory(ADDR_QR_CODEWORDS + 44, length=26)
+        # Verify ECC (15 ECC bytes for V3-L)
+        actual_ecc = harness.read_memory(ADDR_QR_CODEWORDS + 55, length=15)
         assert actual_ecc == expected_ecc, "ECC generation failed"
 
     def test_ecc_uses_test_fixtures(self, harness):
@@ -445,8 +445,8 @@ class TestReedSolomonECC:
         # Generate ECC
         harness.tick(frames=500)
 
-        # Verify
-        actual_ecc = harness.read_memory(ADDR_QR_CODEWORDS + 44, length=26)
+        # Verify (15 ECC bytes for V3-L)
+        actual_ecc = harness.read_memory(ADDR_QR_CODEWORDS + 55, length=15)
         assert actual_ecc == expected_ecc
 
 

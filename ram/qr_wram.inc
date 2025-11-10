@@ -124,6 +124,17 @@ EXPORT wQRDebugTempColValue
 wQRDebugTempColValue:: ds 1      ; Value of wQRTempCol when first loaded (line 146)
 EXPORT wQRDebugPlacementCounter
 wQRDebugPlacementCounter:: ds 1  ; Counter for successful data module placements (0-255)
+; Strip progression tracking (for Phase 6 debugging)
+EXPORT wQRDebugStripCounter
+wQRDebugStripCounter:: ds 1      ; Total number of strips completed (should be ~15)
+EXPORT wQRDebugLastStripColumn
+wQRDebugLastStripColumn:: ds 1   ; Column value at last strip completion
+EXPORT wQRDebugColumnAfterSub
+wQRDebugColumnAfterSub:: ds 1    ; Column value after 'sub 2' (before underflow check)
+EXPORT wQRDebugUnderflowDetected
+wQRDebugUnderflowDetected:: ds 1 ; $FF if bit 7 underflow detected, $00 otherwise
+EXPORT wQRDebugRowIterationCount
+wQRDebugRowIterationCount:: ds 1 ; Number of row iterations in current/last strip (should be 29)
 ; Matrix corruption debugging - snapshots at key phases
 EXPORT wQRMatrixSnapshot1
 wQRMatrixSnapshot1:: ds 16  ; After ECC, before clear (should show garbage)

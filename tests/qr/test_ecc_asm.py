@@ -40,11 +40,11 @@ def test_validate_fixtures_exist():
     """Verify all test fixtures are present"""
     fixture_dir = Path(__file__).parent / "fixtures"
     expected_fixtures = [
-        "bulbasaur_data.bin", "bulbasaur_ecc.bin", "bulbasaur_full.bin",
-        "charmander_data.bin", "charmander_ecc.bin", "charmander_full.bin",
-        "squirtle_data.bin", "squirtle_ecc.bin", "squirtle_full.bin",
-        "pikachu_data.bin", "pikachu_ecc.bin", "pikachu_full.bin",
-        "mew_data.bin", "mew_ecc.bin", "mew_full.bin",
+        "bulbasaur_v3_data.bin", "bulbasaur_v3_ecc.bin", "bulbasaur_v3_full.bin",
+        "charmander_v3_data.bin", "charmander_v3_ecc.bin", "charmander_v3_full.bin",
+        "squirtle_v3_data.bin", "squirtle_v3_ecc.bin", "squirtle_v3_full.bin",
+        "pikachu_v3_data.bin", "pikachu_v3_ecc.bin", "pikachu_v3_full.bin",
+        "mew_v3_data.bin", "mew_v3_ecc.bin", "mew_v3_full.bin",
     ]
 
     for fixture in expected_fixtures:
@@ -125,22 +125,22 @@ def print_test_case_details(fixture_prefix, name):
     print(f"Test Case: {name}")
     print(f"{'='*70}")
 
-    print(f"\nData (44 bytes):")
-    for i in range(0, 44, 16):
+    print(f"\nData (55 bytes for V3-L):")
+    for i in range(0, 55, 16):
         chunk = data[i:i+16]
         hex_str = " ".join(f"{b:02X}" for b in chunk)
         print(f"  {i:02d}: {hex_str}")
 
-    print(f"\nExpected ECC (26 bytes):")
-    for i in range(0, 26, 16):
+    print(f"\nExpected ECC (15 bytes for V3-L):")
+    for i in range(0, 15, 16):
         chunk = ecc[i:i+16]
         hex_str = " ".join(f"{b:02X}" for b in chunk)
         print(f"  {i:02d}: {hex_str}")
 
     print(f"\nAssembly test setup:")
-    print(f"  1. Copy data to wQRCodewords[0-43]")
+    print(f"  1. Copy data to wQRCodewords[0-54]")
     print(f"  2. Call GenerateECC")
-    print(f"  3. Read wQRCodewords[44-69]")
+    print(f"  3. Read wQRCodewords[55-69]")
     print(f"  4. Compare with expected ECC above")
 
 
@@ -151,11 +151,11 @@ def test_print_all_test_cases():
     Run this test to get detailed output for debugging assembly code.
     """
     test_cases = [
-        ("bulbasaur", "Bulbasaur"),
-        ("charmander", "Charmander"),
-        ("squirtle", "Squirtle"),
-        ("pikachu", "Pikachu"),
-        ("mew", "Mew"),
+        ("bulbasaur_v3", "Bulbasaur"),
+        ("charmander_v3", "Charmander"),
+        ("squirtle_v3", "Squirtle"),
+        ("pikachu_v3", "Pikachu"),
+        ("mew_v3", "Mew"),
     ]
 
     for fixture_prefix, name in test_cases:
@@ -169,11 +169,11 @@ if __name__ == "__main__":
 
     # Print all test cases
     test_cases = [
-        ("bulbasaur", "Bulbasaur"),
-        ("charmander", "Charmander"),
-        ("squirtle", "Squirtle"),
-        ("pikachu", "Pikachu"),
-        ("mew", "Mew"),
+        ("bulbasaur_v3", "Bulbasaur"),
+        ("charmander_v3", "Charmander"),
+        ("squirtle_v3", "Squirtle"),
+        ("pikachu_v3", "Pikachu"),
+        ("mew_v3", "Mew"),
     ]
 
     for fixture_prefix, name in test_cases:

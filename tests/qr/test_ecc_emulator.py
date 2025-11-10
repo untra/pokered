@@ -111,16 +111,16 @@ class SameBoyTester:
         print("   For each test (Bulbasaur, Charmander, etc.):")
         if qr_codewords:
             print(f"   a. Set breakpoint after GenerateECC")
-            print(f"   b. Examine wQRCodewords[44-69]:")
-            print(f"      examine ${qr_codewords + 44:04X} 26")
-            print(f"   c. Compare with expected ECC from test_fixtures.asm")
+            print(f"   b. Examine wQRCodewords[55-69] (15 ECC bytes for V3-L):")
+            print(f"      examine ${qr_codewords + 55:04X} 15")
+            print(f"   c. Compare with expected ECC from test_fixtures_v3.asm")
 
-        print("\n6. Expected Results:")
-        print("   Bulbasaur ECC[0-9]: 91 6F 40 E2 9B 5C C9 0A BE 04")
-        print("   Charmander ECC[0-9]: 16 DB 8E F4 89 55 16 97 86 32")
-        print("   Squirtle ECC[0-9]: 54 4F 6D E7 B6 3D 8B 42 A8 50")
-        print("   Pikachu ECC[0-9]: EE CF 7D 87 6C 98 FC 35 9C E9")
-        print("   Mew ECC[0-9]: 45 F8 2E 37 83 5D 45 BB C7 53")
+        print("\n6. Expected Results (V3-L: 15 ECC bytes):")
+        print("   Bulbasaur ECC[0-9]: BB EB 50 D0 38 C8 78 D0 2B 16")
+        print("   Charmander ECC[0-9]: 89 40 5E E2 47 59 B9 A1 4A 54")
+        print("   Squirtle ECC[0-9]: 22 6E 25 9E E4 63 4A 73 2C 3E")
+        print("   Pikachu ECC[0-9]: 98 D6 28 80 33 91 1F 65 78 46")
+        print("   Mew ECC[0-9]: 5C BB 58 73 9A 8A A5 4A 70 18")
 
         print("\n7. Debugging Failed Tests:")
         if test_results:
