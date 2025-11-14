@@ -136,8 +136,8 @@ TestMew::
 
 ; Test ECC generation with given data
 ; Input:
-;   HL = pointer to test data (44 bytes)
-;   DE = pointer to expected ECC (26 bytes)
+;   HL = pointer to test data (55 bytes)
+;   DE = pointer to expected ECC (15 bytes)
 ; Output:
 ;   Zero flag set if test passed, clear if failed
 ; Destroys: all registers
@@ -146,7 +146,7 @@ TestECCWithData::
 
 	; Copy test data to wQRCodewords
 	ld de, wQRCodewords
-	ld bc, 44
+	ld bc, 55
 	call QRTestCopyData
 
 	; Generate ECC
@@ -154,8 +154,8 @@ TestECCWithData::
 
 	; Compare generated ECC with expected
 	pop hl                      ; HL = expected ECC pointer
-	ld de, wQRCodewords + 44    ; DE = generated ECC
-	ld b, 26                    ; 26 bytes to compare
+	ld de, wQRCodewords + 55    ; DE = generated ECC (start of ECC region)
+	ld b, 15                    ; 15 bytes to compare
 
 .compare_loop:
 	ld a, [de]

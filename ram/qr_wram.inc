@@ -9,7 +9,7 @@
 ; Default DMG footprint: 298 bytes (64-byte URL buffer + fixed buffers + 1 byte wQRTotalCodewords, excludes 3-byte version ptr)
 ; URL buffer size is configurable (default 64 bytes, minimum 48, maximum 77+ for V3-L)
 wQRURLBuffer:: ds QR_URL_BUFFER_SIZE  ; Input URL string (configurable size)
-wQRCodewords:: ds 70           ; Data (44 bytes) + ECC (26 bytes)
+wQRCodewords:: ds 70           ; Data (55 bytes) + ECC (15 bytes)
 wQRTotalCodewords:: ds 1       ; Total codewords for data placement (70 for V3-L) - ISOLATED from scratch vars
 wQRMatrix:: ds 106             ; QR code matrix (29×29 modules = 106 bytes packed)
 wQRRowBuffer:: ds 32           ; Row buffer for matrix penalty scoring operations
@@ -29,6 +29,7 @@ wQRPairCount:: ds 1            ; Number of character pairs (temporary, encoding 
 wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across matrix operations
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
 wQRByteIndex:: ds 1            ; Current byte being read (0-69) during data placement
+wQRFinderGuardEnabled:: ds 1   ; Finder-protection flag (non-zero blocks writes in finder boxes)
 wQRECCDataBytes:: ds 1         ; ECC scratch: data byte count (GenerateECC only)
 wQRECCTotalBytes:: ds 1        ; ECC scratch: total ECC byte count (GenerateECC only)
 

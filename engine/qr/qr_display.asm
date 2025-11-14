@@ -47,7 +47,7 @@ ConvertToTiles::
 ; Destroys: all registers
 DisplayQRCode::
 	; 0. Load current version descriptor
-	call LoadCurrentVersion
+	call EnsureQRVersionLoaded
 
 	; 1. Get tilemap position from configuration constants
 	; Use QR_DISPLAY_ROW and QR_DISPLAY_COL directly (no auto-centering)

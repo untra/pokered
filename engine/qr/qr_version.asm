@@ -50,6 +50,30 @@ IF DEF(QR_ENABLE_DEBUG_BUFFER)
 ENDC
 	ret
 
+; Ensure the current version descriptor pointer is initialized exactly once.
+; Subsequent callers reuse the cached pointer/bank instead of reloading it.
+EnsureQRVersionLoaded::
+	ld a, [wCurrentQRVersionPtr]
+	or a
+	jr nz, .check_high
+	ld a, [wCurrentQRVersionPtr + 1]
+	or a
+	jr z, .needs_load
+	jr .check_bank
+
+.check_high:
+	ld a, [wCurrentQRVersionPtr + 1]
+	or a
+	jr z, .needs_load
+
+.check_bank:
+	ld a, [wCurrentQRVersionBank]
+	or a
+	ret nz
+
+.needs_load:
+	jp LoadCurrentVersion
+
 
 ; Get single-byte field from current version descriptor
 ; Input:
@@ -211,14 +235,14 @@ GetModuleCount::
 	call GetVersionByte
 	ret
 
-; Get total data bytes (44 for V3)
+; Get total data bytes (55 for V3)
 ; Output: bc = total_data_bytes
 GetTotalDataBytes::
 	ld a, QR_VERSION_FIELD_TOTAL_DATA
 	call GetVersionWord
 	ret
 
-; Get total ECC bytes (26 for V3)
+; Get total ECC bytes (15 for V3)
 ; Output: bc = total_ecc_bytes
 GetTotalECCBytes::
 	ld a, QR_VERSION_FIELD_TOTAL_ECC
@@ -295,7 +319,7 @@ GetAlignmentTablePtr::
 ;   call GetModuleCount      ; a = 29 (for V3)
 ;
 ;   ; Get total data bytes
-;   call GetTotalDataBytes   ; bc = 44 (for V3)
+;   call GetTotalDataBytes   ; bc = 55 (for V3)
 ;
 ;   ; Get alignment table
 ;   call GetAlignmentTablePtr ; hl = QRAlignment_V3

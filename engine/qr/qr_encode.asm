@@ -16,7 +16,7 @@ SECTION "QR Encoder", ROMX
 ;
 ; Input capacity: 77 characters max for QR V3-L alphanumeric (ISO/IEC 18004)
 ; Practical limit: QR_URL_BUFFER_SIZE - 1 (63 chars with default 64-byte buffer)
-; Output: 44 bytes of data codewords for V3-L
+; Output: 55 bytes of data codewords for V3-L
 
 INCLUDE "data/qr/qr_constants.asm"
 
@@ -30,13 +30,13 @@ INCLUDE "data/qr/qr_constants.asm"
 ;   - wQRURLBuffer: Null-terminated URL string (max 77 chars for V3-L per spec)
 ;                   Actual limit: QR_URL_BUFFER_SIZE - 1 (default 63 chars)
 ; Output:
-;   - wQRCodewords: 44 bytes of encoded data for V3-L
-;   - a: Number of bytes written (should be 44 for V3-L)
+;   - wQRCodewords: 55 bytes of encoded data for V3-L
+;   - a: Number of bytes written (should be 55 for V3-L)
 ;   - Carry flag set on success, clear on error
 ; Destroys: all registers
 EncodeAlphanumeric::
-	; 0. Load current version descriptor (Phase 2.5)
-	call LoadCurrentVersion
+	; 0. Ensure the current version descriptor pointer is initialized
+	call EnsureQRVersionLoaded
 
 	; 1. Count characters in URL
 	ld hl, wQRURLBuffer
@@ -209,7 +209,7 @@ EncodeAlphanumeric::
 	; We need to fill to total_data bytes (use descriptor)
 	push hl
 	push bc            ; Save bytes written
-	call GetTotalDataBytes  ; bc = total_data (44 for V3)
+	call GetTotalDataBytes  ; bc = total_data (55 for V3)
 	ld a, c            ; a = total_data (assumes < 256)
 	pop bc             ; Restore bytes written
 	sub c              ; a = bytes remaining
@@ -460,7 +460,7 @@ QRStrLen::
 ;   Pair AB: A=10, B=11 -> 10*45+11 = 461 = 0b00111001101 (11 bits)
 ;   Terminator: 0000 (4 bits)
 ;   Total bits: 4 + 9 + 11 + 4 = 28 bits = 3.5 bytes
-;   Padded to 4 bytes, then filled to 44 bytes with $EC/$11
+;   Padded to 4 bytes, then filled to 55 bytes with $EC/$11
 ;
 ;   Expected bytes:
 ;     Byte 0: 0010_0000 = $20 (mode + count high)

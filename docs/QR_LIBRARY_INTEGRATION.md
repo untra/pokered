@@ -511,7 +511,7 @@ BuildSaveExportQR::
 #### Standard Configuration (Pokemon)
 ```
 wQRURLBuffer:     64 bytes   (URL input, configurable)
-wQRCodewords:     70 bytes   (44 data + 26 ECC)
+wQRCodewords:     70 bytes   (55 data + 15 ECC)
 wQRMatrix:       106 bytes   (29×29 packed bits)
 wQRRowBuffer:     32 bytes   (matrix penalty scoring)
 wQRTileBuffer:    16 bytes   (streaming tile converter)
@@ -547,7 +547,7 @@ TOTAL:           284 bytes
 
 #### `wQRCodewords` (Fixed: 70 bytes)
 - **Purpose:** QR codewords (data + ECC)
-- **Format:** 44 data bytes + 26 ECC bytes
+- **Format:** 55 data bytes + 15 ECC bytes
 - **Usage:** Written by `EncodeAlphanumeric`, read by `GenerateECC`
 
 #### `wQRMatrix` (Fixed: 106 bytes)

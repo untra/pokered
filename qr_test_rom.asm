@@ -245,5 +245,5 @@ INCLUDE "engine/qr/qr_ecc_test.asm"
 SECTION "QR Code WRAM", WRAM0
 
 ; QR Code buffers (minimal set needed for testing)
-wQRCodewords:: ds 70  ; 44 data + 26 ECC bytes
+wQRCodewords:: ds 70  ; 55 data + 15 ECC bytes
 ; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm

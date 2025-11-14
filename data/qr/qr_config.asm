@@ -107,7 +107,7 @@ DEF QR_DEBUG_STOP_AFTER_PHASE EQU 6    ; Testing: stop after alignment pattern
 ; ==============================================================================
 ; Standard configuration (debug off, 64-byte URL buffer):
 ;   wQRURLBuffer:     64 bytes  (input URL, 63 chars + null)
-;   wQRCodewords:     70 bytes  (44 data + 26 ECC)
+;   wQRCodewords:     70 bytes  (55 data + 15 ECC)
 ;   wQRMatrix:       106 bytes  (29x29 packed bits)
 ;   wQRRowBuffer:     32 bytes  (penalty scoring, V3 only)
 ;   wQRTileBuffer:    16 bytes  (streaming tile converter)

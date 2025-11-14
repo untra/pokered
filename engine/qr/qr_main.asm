@@ -21,13 +21,14 @@ SECTION "QR Main Pipeline", ROMX
 ;
 ; Memory Usage:
 ;   wQRURLBuffer:     ?? bytes  - Input URL string
-;   wQRCodewords:     70 bytes  - Data (44) + ECC (26)
+;   wQRCodewords:     70 bytes  - Data (55) + ECC (15)
 ;   wQRMatrix:        106 bytes - 29×29 packed bits
 ;   wQRTileBuffer:    16 bytes  - Streaming staging buffer (1 tile)
 ;
 ; Total RAM: ~479 bytes (uses UNION overlay with wTileMapBackup)
 
 INCLUDE "engine/qr/dmg/memory.asm"
+INCLUDE "data/qr/qr_constants.asm"
 INCLUDE "constants/hardware.inc"
 
 
@@ -42,26 +43,63 @@ INCLUDE "constants/hardware.inc"
 ; Output:
 ;   - QR code displayed on screen
 ;   - Returns carry flag on success
+;   - a = QR error code (QR_ERROR_NONE on success)
 ; Destroys: all registers, uses ~479 bytes RAM
 GenerateQRCode::
-	; TODO: Implement QR code generation
-	;
-	; Steps:
-	;   1. Call BuildQRURL to create URL string
-	;   2. Call EncodeAlphanumeric to convert to data codewords
-	;   3. Call GenerateECC to create error correction
-	;   4. Call GenerateQRMatrix to create 29×29 matrix
-	;   5. Call ConvertToTiles to create Game Boy tiles
-	;   6. Call DisplayQRCode to show on screen
-	;
-	; Test:
-	;   Compare wQRCodewords with Python reference output
-	;   Compare wQRTileBuffer with expected tiles
-	;   Verify QR code is scannable
+	; Descriptor pointer must survive buffer clears
+	call EnsureQRVersionLoaded
 
-	; Placeholder: return failure
-	; Clear carry flag (failure)
-	and a
+	; Reset URL/codeword/tile buffers
+	call _InitBuffers
+
+	; 1. Build Pokemon-specific URL that feeds the generic encoder
+	call BuildPokemonQRURL
+	jr nc, .error_buffer_overflow
+
+	; 2. Encode URL into 55-byte payload
+	call EncodeAlphanumeric
+	jr nc, .error_encoding_failed
+
+	; 3. Append 15 ECC bytes so wQRCodewords holds all 70 codewords
+	call GenerateECC
+	jr nc, .error_ecc_failed
+
+	; 4. Produce the 29×29 module matrix
+	call GenerateQRMatrix
+	jr nc, .error_matrix_failed
+
+	; 5. Stream the packed matrix into VRAM tiles
+	call ConvertToTiles
+	jr nc, .error_display_failed
+
+	; 6. Draw the tilemap on screen
+	call DisplayQRCode
+
+	ld a, QR_ERROR_NONE
+	scf
+	ret
+
+.error_buffer_overflow:
+	ld a, QR_ERROR_BUFFER_OVERFLOW
+	jr .return_failure
+
+.error_encoding_failed:
+	ld a, QR_ERROR_ENCODING_FAILED
+	jr .return_failure
+
+.error_ecc_failed:
+	ld a, QR_ERROR_ECC_FAILED
+	jr .return_failure
+
+.error_matrix_failed:
+	ld a, QR_ERROR_MATRIX_FAILED
+	jr .return_failure
+
+.error_display_failed:
+	ld a, QR_ERROR_DISPLAY_FAILED
+
+.return_failure:
+	or a
 	ret
 
 
@@ -161,7 +199,7 @@ _InitBuffers:
 ;   call EncodeAlphanumeric
 ;   ld hl, wQRCodewords
 ;   ld de, TestData_Bulbasaur
-;   ld bc, 44
+;   ld bc, 55
 ;   call CompareMemory
 ;   ; If z flag set, encoding matches test fixture
 ;

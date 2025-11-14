@@ -25,7 +25,7 @@ SECTION "QR Matrix Generator", ROMX
 
 ; Generate complete QR code matrix
 ; Input:
-;   - wQRCodewords: 70 bytes (44 data + 26 ECC)
+;   - wQRCodewords: 70 bytes (55 data + 15 ECC)
 ; Output:
 ;   - wQRMatrix: 106 bytes (29x29 bits packed into bytes)
 ;   - Carry flag set on success
@@ -99,6 +99,10 @@ GenerateQRMatrix::
 	ld a, l
 	ld [$D005], a  ; HL after loop (low byte)
 	pop af
+
+	; Allow subsequent fixed patterns to write freely
+	xor a
+	ld [wQRFinderGuardEnabled], a
 
 IF QR_DEBUG_STOP_AFTER_PHASE == 1
 	jp .debug_display_and_stop
@@ -230,6 +234,10 @@ ENDC
 	ld [$D100], a  ; Store wQRCharCount at fixed debug address
 	pop af
 
+	; Enable finder protection during data placement
+	ld a, 1
+	ld [wQRFinderGuardEnabled], a
+
 	call PlaceDataModules
 
 	; DEBUG: Capture wQRCharCount after PlaceDataModules
@@ -241,6 +249,12 @@ ENDC
 	ld [$D102], a  ; Store wQRByteIndex (should be 69 if all bytes used)
 	pop af
 
+	; Disable guard and refresh finder/separator patterns to undo any stray writes
+	xor a
+	ld [wQRFinderGuardEnabled], a
+	call PlaceFinderPatterns
+	call PlaceSeparators
+
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_CaptureMatrixAfterDataPlacement
 ENDC
@@ -248,6 +262,7 @@ ENDC
 IF QR_DEBUG_STOP_AFTER_PHASE == 6
 	jp .debug_display_and_stop
 ENDC
+
 
 	; 7. Apply mask pattern 0 (checkerboard)
 	ld a, 0                          ; Use mask 0: (row + col) % 2 == 0
@@ -631,6 +646,50 @@ SetModuleDark::
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_SetModuleDark
 ENDC
+	ld a, [wQRFinderGuardEnabled]
+	or a
+	jr z, .skip_guard_dark
+
+	push af
+	ld a, b
+	cp 9
+	jr nc, .check_top_right_guard_dark
+	ld a, c
+	cp 9
+	jr nc, .check_top_right_guard_dark
+	pop af
+	ret
+
+.check_top_right_guard_dark:
+	ld a, b
+	cp 9
+	jr nc, .check_bottom_left_guard_dark
+	ld a, [wQRModuleCount]
+	sub 8
+	ld d, a
+	ld a, c
+	cp d
+	jr c, .check_bottom_left_guard_dark
+	pop af
+	ret
+
+.check_bottom_left_guard_dark:
+	ld a, [wQRModuleCount]
+	sub 8
+	ld d, a
+	ld a, b
+	cp d
+	jr c, .guard_passed_dark
+	ld a, c
+	cp 9
+	jr nc, .guard_passed_dark
+	pop af
+	ret
+
+.guard_passed_dark:
+	pop af
+
+.skip_guard_dark:
 	push de
 	call GetModuleAddress
 	or [hl]  ; Set bit
@@ -649,6 +708,50 @@ SetModuleLight::
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_SetModuleLight
 ENDC
+	ld a, [wQRFinderGuardEnabled]
+	or a
+	jr z, .skip_guard_light
+
+	push af
+	ld a, b
+	cp 9
+	jr nc, .check_top_right_guard
+	ld a, c
+	cp 9
+	jr nc, .check_top_right_guard
+	pop af
+	ret
+
+.check_top_right_guard:
+	ld a, b
+	cp 9
+	jr nc, .check_bottom_left_guard
+	ld a, [wQRModuleCount]
+	sub 8
+	ld d, a
+	ld a, c
+	cp d
+	jr c, .check_bottom_left_guard
+	pop af
+	ret
+
+.check_bottom_left_guard:
+	ld a, [wQRModuleCount]
+	sub 8
+	ld d, a
+	ld a, b
+	cp d
+	jr c, .guard_passed_light
+	ld a, c
+	cp 9
+	jr nc, .guard_passed_light
+	pop af
+	ret
+
+.guard_passed_light:
+	pop af
+
+.skip_guard_light:
 	push de
 	call GetModuleAddress
 	cpl      ; Invert mask

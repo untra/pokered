@@ -146,7 +146,7 @@ HTTP://GBQR.US/GAME01/ABCD/0123456789ABCDEF01234567ABCDEF01\0
 
 **V3-L (Version 3, Level L error correction):**
 - Module size: 29×29
-- Total codewords: 70 (44 data + 26 ECC)
+- Total codewords: 70 (55 data + 15 ECC)
 - **Alphanumeric capacity: 77 characters**
 
 ### Implementation Constraint

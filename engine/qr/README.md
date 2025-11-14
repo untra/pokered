@@ -158,7 +158,7 @@ HTTP://GBQR.US/GAME01/AB/001C4EX
 EncodeAlphanumeric::
 ; Input:  wQRURLBuffer          - Null-terminated alphanumeric string
 ;         wCurrentQRVersionPtr  - Descriptor pointer (for character limit)
-; Output: wQRCodewords[0-43]    - 44 bytes of data codewords
+; Output: wQRCodewords[0-54]    - 55 bytes of data codewords
 ;         a                     - Number of bytes written
 ;         carry flag            - Set on success, clear on error
 ```
@@ -185,15 +185,15 @@ EncodeAlphanumeric::
 **Public API**:
 ```asm
 GenerateECC::
-; Input:  wQRCodewords[0-43]    - 44 data bytes
+; Input:  wQRCodewords[0-54]    - 55 data bytes
 ;         wCurrentQRVersionPtr  - Descriptor pointer (for ECC count)
-; Output: wQRCodewords[44-69]   - 26 ECC bytes appended
-;         Total: 70 bytes (44 data + 26 ECC)
+; Output: wQRCodewords[55-69]   - 15 ECC bytes appended
+;         Total: 70 bytes (55 data + 15 ECC)
 ```
 
 **Algorithm**: Polynomial long division in GF(256) using **log/antilog lookup tables**:
-1. Treat data as polynomial coefficients (degree 43)
-2. Divide by generator polynomial (degree 26, from `QRGeneratorPoly_V3_L`)
+1. Treat data as polynomial coefficients (degree 54)
+2. Divide by generator polynomial (degree 15, from `QRGeneratorPoly_V3_L`)
 3. Remainder becomes ECC codewords
 4. Uses `GFLog` + `GFExp` tables for fast GF multiplication (~50 cycles vs. 200 for shift-and-XOR)
 
@@ -483,7 +483,7 @@ SECTION "QR Code Buffers", WRAM0
 
 ; QR Generation Buffers (243 bytes total)
 wQRURLBuffer::           ds 47   ; Input URL buffer (max 47 chars for V3)
-wQRCodewords::           ds 70   ; Data (44 bytes) + ECC (26 bytes)
+wQRCodewords::           ds 70   ; Data (55 bytes) + ECC (15 bytes)
 wQRMatrix::              ds 106  ; 29×29 bit matrix (packed MSB-first)
 wQRTileBuffer::          ds 16   ; Tile staging buffer (1 tile, 8×8px, 2bpp)
 
@@ -780,15 +780,15 @@ GetVersionWord::
 ```asm
 ld c, QR_DESC_TOTAL_CODEWORDS
 call GetVersionWord
-; bc now contains 70 (44 data + 26 ECC for V3)
+; bc now contains 70 (55 data + 15 ECC for V3)
 ```
 
 #### Convenience Accessors
 
 ```asm
 GetModuleCount::       ; a = 29 (for V3)
-GetTotalDataBytes::    ; bc = 44
-GetTotalECCBytes::     ; bc = 26
+GetTotalDataBytes::    ; bc = 55
+GetTotalECCBytes::     ; bc = 15
 GetMaxChars::          ; bc = 47
 GetTileWidth::         ; a = 4
 GetTileHeight::        ; a = 4
@@ -847,7 +847,7 @@ Encode a URL string to QR data codewords (Mode 2: Alphanumeric).
 EncodeAlphanumeric::
 ; Input:  wQRURLBuffer           - Null-terminated alphanumeric string
 ;         wCurrentQRVersionPtr   - Descriptor pointer (for char limit)
-; Output: wQRCodewords[0-43]     - 44 bytes of data codewords (for V3)
+; Output: wQRCodewords[0-54]     - 55 bytes of data codewords (for V3)
 ;         a                      - Number of bytes written
 ;         carry flag             - Set = success, clear = error (string too long, invalid char)
 ; Side effects: Overwrites wQRCodewords, uses wQRBitPosition scratch variable
@@ -882,9 +882,9 @@ Generate Reed-Solomon error correction codewords and append to data.
 
 ```asm
 GenerateECC::
-; Input:  wQRCodewords[0-43]     - 44 data bytes
+; Input:  wQRCodewords[0-54]     - 55 data bytes
 ;         wCurrentQRVersionPtr   - Descriptor pointer (for ECC count)
-; Output: wQRCodewords[44-69]    - 26 ECC bytes appended (V3 Level L)
+; Output: wQRCodewords[55-69]    - 15 ECC bytes appended (V3 Level L)
 ;         Total: 70 bytes in wQRCodewords
 ; Side effects: Uses wQRMatrix as temporary workspace (overwrites first 70 bytes)
 ; Cycles: ~44,000 (~2.6s)
@@ -892,13 +892,13 @@ GenerateECC::
 
 **Algorithm**: Polynomial long division in GF(256) using log/antilog tables
 - **Error Correction Level**: L (Low) - 7% recovery
-- **Generator Polynomial**: Degree 26 (from `QRGeneratorPoly_V3_L`)
+- **Generator Polynomial**: Degree 15 (from `QRGeneratorPoly_V3_L`)
 
 **Usage**:
 ```asm
-; Assume wQRCodewords[0-43] contains data from EncodeAlphanumeric
+; Assume wQRCodewords[0-54] contains data from EncodeAlphanumeric
 call GenerateECC
-; wQRCodewords[0-69] now contains 44 data + 26 ECC bytes
+; wQRCodewords[0-69] now contains 55 data + 15 ECC bytes
 ```
 
 **Dependencies**:
@@ -916,7 +916,7 @@ Generate complete 29×29 QR code bit matrix.
 
 ```asm
 GenerateQRMatrix::
-; Input:  wQRCodewords[0-69]     - 70 bytes (44 data + 26 ECC)
+; Input:  wQRCodewords[0-69]     - 70 bytes (55 data + 15 ECC)
 ;         wCurrentQRVersionPtr   - Descriptor pointer
 ; Output: wQRMatrix[0-105]       - 106 bytes (29×29 bits packed MSB-first)
 ; Side effects: Uses wQRBitPosition, wQRCurrentByte scratch variables
@@ -1306,7 +1306,7 @@ STATIC_ASSERT wQRMatrix - wQRURLBuffer <= 480, "QR buffers exceed DMG budget"
 # Python reference (tests/qr/test_alphanumeric.py)
 def encode_alphanumeric(url, version=3):
     # ... implementation ...
-    return data_codewords  # 44 bytes for V3
+    return data_codewords  # 55 bytes for V3
 
 # Generate fixture
 expected = encode_alphanumeric("HTTP://GBQR.US/")

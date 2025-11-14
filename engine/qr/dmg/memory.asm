@@ -6,7 +6,7 @@
 ; wTileMapBackup union so the overworld tilemap can be restored cleanly.
 
 DEF QR_DMG_URL_BYTES      EQU 64   ; Expanded headroom for compressed URLs
-DEF QR_DMG_CODEWORD_BYTES EQU 70  ; 44 data + 26 ECC bytes
+DEF QR_DMG_CODEWORD_BYTES EQU 70  ; 55 data + 15 ECC bytes
 DEF QR_DMG_MATRIX_BYTES   EQU 106 ; 29×29 = 841 bits = 106 bytes
 DEF QR_DMG_TILE_BYTES     EQU 16  ; Staging buffer for tile conversion
 DEF QR_DMG_SCRATCH_BYTES  EQU 4   ; Encoder state variables

@@ -241,7 +241,7 @@ The library generates URLs in this format:
 
 **RAM:** 300 bytes standard config (284-353 bytes range)
 - URL buffer: 64 bytes default (48-77+ configurable via `QR_URL_BUFFER_SIZE`)
-- Codewords: 70 bytes (44 data + 26 ECC)
+- Codewords: 70 bytes (55 data + 15 ECC)
 - Matrix: 106 bytes (29×29 packed bits)
 - Row buffer: 32 bytes (penalty scoring)
 - Tile buffer: 16 bytes (streaming converter)
@@ -291,7 +291,7 @@ ShowQRCode::
     call LoadCurrentVersion     ; Initialize V3 descriptor
     call GenerateHighScoreQR    ; Build URL (your wrapper)
     call EncodeAlphanumeric     ; URL → data codewords
-    call GenerateECC            ; Add Reed-Solomon ECC (26 bytes)
+    call GenerateECC            ; Add Reed-Solomon ECC (15 bytes)
     call GenerateQRMatrix       ; Create 29×29 bit matrix
     call ConvertToTiles         ; Stream matrix → VRAM tiles
     call DisplayQRCode          ; Write tilemap references
