@@ -72,9 +72,10 @@ ApplyMask::
 	; Flip this module
 	push bc
 	call GetModuleAddress
-	ld d, a  ; Save mask
-	ld a, [hl]
-	xor d    ; Flip bit
+	; a = bit mask (e.g., 0x80 for bit 7)
+	; [hl] = current byte value
+	; To flip the specific bit: [hl] = [hl] XOR mask
+	xor [hl]  ; XOR mask with current byte value
 	ld [hl], a
 	pop bc
 
@@ -93,7 +94,7 @@ ApplyMask::
 
 
 ; Check if module should be inverted for given mask pattern
-; SIMPLIFIED: Supports only masks 0-1 (no expensive mod3 operations)
+; SIMPLIFIED: Supports only masks 0 (no expensive mod3 operations)
 ; Input:
 ;   - a: mask pattern index (0 or 1)
 ;   - b: row

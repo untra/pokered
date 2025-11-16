@@ -100,7 +100,7 @@ DEF QR_ENABLE_DEBUG_BUFFER EQU 1        ; Debug buffer (0=off, 1=on) - Re-enable
 ;   6 = Stop after PlaceDataModules (should show + data bits)
 ;   7 = Stop after ApplyFixedMask (should show + mask applied)
 ;   8 = Stop after PlaceFormatInfo (should show complete QR code)
-DEF QR_DEBUG_STOP_AFTER_PHASE EQU 6    ; Testing: stop after alignment pattern
+DEF QR_DEBUG_STOP_AFTER_PHASE EQU 0    ; Run full pipeline (no debug halt)
 
 ; ==============================================================================
 ; RAM Footprint Summary (V3-L DMG)

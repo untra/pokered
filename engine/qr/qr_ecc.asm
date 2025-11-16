@@ -30,7 +30,7 @@ INCLUDE "data/qr/qr_ecc_tables.asm"
 ;   - wQRCodewords[data_bytes..69]: ECC bytes (15 for V3-L)
 ;   - Carry flag set on success
 ; Destroys: all registers
-; Uses: wQRMatrix[0-69] as temporary workspace (70 bytes)
+; Uses: wQRECCWorkspace[0-69] as temporary workspace (70 bytes)
 ; Uses: wQRECCDataBytes, wQRECCTotalBytes for storing data/ECC byte counts (safe to reuse after URL encoding)
 ; Time: ~55,000 cycles (~52ms at 1.05MHz for V3-L)
 ;
@@ -52,12 +52,12 @@ GenerateECC::
 	ld a, c
 	ld [wQRECCTotalBytes], a         ; Save ecc_bytes in wQRECCTotalBytes
 
-	; Step 1: Copy data to wQRMatrix and zero-extend
+	; Step 1: Copy data to wQRECCWorkspace and zero-extend
 	; Copy data_bytes data bytes
 	ld a, [wQRECCDataBytes]
 	ld b, a
 	ld hl, wQRCodewords
-	ld de, wQRMatrix
+	ld de, wQRECCWorkspace
 .copy_data:
 	ld a, [hli]
 	ld [de], a
@@ -85,7 +85,7 @@ GenerateECC::
 	ld [wQRECCLoopCounter], a
 
 	; Calculate address of msg_out[i]
-	ld hl, wQRMatrix
+	ld hl, wQRECCWorkspace
 	ld d, 0
 	add hl, de              ; HL = &msg_out[i]
 
@@ -104,7 +104,7 @@ GenerateECC::
 .inner_loop:
 	; Calculate msg_out[i+j] address
 	; Load i from memory (not from E which will be clobbered)
-	ld hl, wQRMatrix
+	ld hl, wQRECCWorkspace
 	ld a, [wQRECCLoopCounter]  ; A = i (loaded from memory)
 	add c                   ; A = i + j
 	ld d, 0
@@ -153,14 +153,14 @@ GenerateECC::
 	jr nz, .outer_loop
 
 	; Step 3: Copy ECC bytes to output
-	; INSTRUMENTATION: Snapshot wQRMatrix[55-69] before copy-back
+	; INSTRUMENTATION: Snapshot wQRECCWorkspace[55-69] before copy-back
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	push hl
 	push de
 	push bc
-	ld hl, wQRMatrix
+	ld hl, wQRECCWorkspace
 	ld de, 55
-	add hl, de              ; hl = wQRMatrix + 55
+	add hl, de              ; hl = wQRECCWorkspace + 55
 	ld de, wQRMatrixSnapshot1
 	ld b, 15                ; Copy 15 ECC bytes
 .debug_copy_ecc:
@@ -178,12 +178,12 @@ ENDC
 	ld a, [wQRECCTotalBytes]
 	ld b, a
 
-	; hl = wQRMatrix + data_bytes (source of ECC bytes)
-	ld hl, wQRMatrix
+	; hl = wQRECCWorkspace + data_bytes (source of ECC bytes)
+	ld hl, wQRECCWorkspace
 	ld a, [wQRECCDataBytes]         ; data_bytes
 	ld d, 0
 	ld e, a
-	add hl, de                  ; hl = wQRMatrix + data_bytes
+	add hl, de                  ; hl = wQRECCWorkspace + data_bytes
 	push hl                     ; CRITICAL: Save source pointer!
 
 	; de = wQRCodewords + data_bytes (destination for ECC bytes)
@@ -195,7 +195,7 @@ ENDC
 	ld d, h
 	ld e, l                     ; de = wQRCodewords + data_bytes
 
-	pop hl                      ; Restore HL = wQRMatrix + data_bytes (source)
+	pop hl                      ; Restore HL = wQRECCWorkspace + data_bytes (source)
 
 	; Reload ECC byte count for loop
 	ld a, [wQRECCTotalBytes]

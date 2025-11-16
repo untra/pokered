@@ -11,6 +11,7 @@
 wQRURLBuffer:: ds QR_URL_BUFFER_SIZE  ; Input URL string (configurable size)
 wQRCodewords:: ds 70           ; Data (55 bytes) + ECC (15 bytes)
 wQRTotalCodewords:: ds 1       ; Total codewords for data placement (70 for V3-L) - ISOLATED from scratch vars
+wQRECCWorkspace:: ds 70        ; Temporary workspace for ECC polynomial division (ISOLATED from wQRMatrix)
 wQRMatrix:: ds 106             ; QR code matrix (29×29 modules = 106 bytes packed)
 wQRRowBuffer:: ds 32           ; Row buffer for matrix penalty scoring operations
 
@@ -26,6 +27,7 @@ wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
 wQRECCLoopCounter:: ds 1       ; ECC outer loop counter (GenerateECC only)
 wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary, encoding only)
+wQRCachedModuleCount:: ds 1    ; Cached module count for data placement zigzag (isolated from wQRPairCount)
 wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across matrix operations
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
 wQRByteIndex:: ds 1            ; Current byte being read (0-69) during data placement

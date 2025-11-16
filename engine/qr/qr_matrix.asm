@@ -161,7 +161,7 @@ ENDC
 	; DEBUG: Capture wQRTotalCodewords immediately after setting
 	ld [$D0FF], a  ; Store at $D0FF (should be 70 for V3)
 
-	; Store module_count for later use in wQRPairCount (temp storage)
+	; Store module_count for later use in wQRModuleCount and wQRCachedModuleCount
 	; DEBUG: Capture descriptor pointer IMMEDIATELY before calling GetModuleCount
 	push af
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
@@ -186,6 +186,8 @@ ENDC
 	pop af
 
 	call GetModuleCount     ; a = module_count
+	; DEBUG: Capture module count returned by GetModuleCount
+	ld [$C7F0], a
 	ld [wQRModuleCount], a  ; Store for ApplyMask and bounds checking
 
 	; DEBUG: Capture wQRPairCount right after setting
@@ -224,9 +226,9 @@ ENDC
 	ld [wQRBitPosition], a
 	ld [wQRRowBuffer], a
 
-	; DEBUG: Capture wQRPairCount right before PlaceDataModules
+	; DEBUG: Capture wQRModuleCount right before PlaceDataModules
 	push af
-	ld a, [wQRPairCount]
+	ld a, [wQRModuleCount]
 	ld [wQRDebugPairCountBeforeCall], a
 
 	; DEBUG: Capture wQRCharCount before PlaceDataModules

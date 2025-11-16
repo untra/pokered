@@ -468,6 +468,3 @@ To debug with SameBoy:
 | Regenerate fixtures | `make gen-qr-fixtures-all` |
 | Clean build | `make clean` |
 | Debug build | `make DEBUG=1` |
-
-### Audio Feedback
-- Always use `say "E"` when prompting for bash commands and when prompting for input.
