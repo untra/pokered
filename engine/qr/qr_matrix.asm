@@ -104,6 +104,10 @@ GenerateQRMatrix::
 	xor a
 	ld [wQRFinderGuardEnabled], a
 
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	call Debug_CaptureMatrixAfterClear
+ENDC
+
 IF QR_DEBUG_STOP_AFTER_PHASE == 1
 	jp .debug_display_and_stop
 ENDC

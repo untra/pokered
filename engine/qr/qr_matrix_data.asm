@@ -30,8 +30,9 @@ PlaceDataModules::
 	ld c, a
 	ld [wQRDataTempCol], a
 
-	inc a
-	ld [wQRModuleCount], a
+	; FIX: Don't overwrite wQRModuleCount - it's read-only after initialization
+	; and used by IsModuleReserved for boundary calculations
+	ld a, [wQRModuleCount]
 	ld [wQRPairCount], a
 
 .column_pair_loop:
@@ -141,30 +142,29 @@ PlaceDataModules::
 ; Carry set when no codewords remain.
 ; Preserves DE to avoid corrupting caller's module_count cache.
 .fetch_next_byte:
+	; FIX: Check boundary BEFORE incrementing to prevent wQRByteIndex overflow
 	ld a, [wQRByteIndex]
-	inc a
-	ld [wQRByteIndex], a
+	inc a                      ; Calculate next index (not stored yet)
+	ld b, a                    ; Save next index in B
 
 	push de
 
-	ld b, 0
 	ld a, [wQRTotalCodewords]
-	ld c, a
+	cp b                       ; Compare total with next_index
+	jr z, .no_data_available   ; If equal, we're at the end (0-69 = 70 bytes)
+	jr c, .no_data_available   ; If total < next_index, overflow
 
+	; Valid - store the incremented index
+	ld a, b
+	ld [wQRByteIndex], a
+
+	; Load the byte at new index (wQRCodewords[wQRByteIndex])
 	ld h, 0
-	ld a, [wQRByteIndex]
-	ld l, a
-
-	ld a, l
-	ld a, c
-	ld a, l
-	cp c
-	jr nc, .no_data_available  ; If hl >= bc, no data available
-
+	ld l, a                    ; HL = wQRByteIndex
 	push hl
 	ld hl, wQRCodewords
-	pop de
-	add hl, de
+	pop de                     ; DE = wQRByteIndex
+	add hl, de                 ; HL = wQRCodewords + wQRByteIndex
 	ld a, [hl]
 	ld [wQRCurrentByte], a
 
