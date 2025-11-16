@@ -3,9 +3,19 @@ SECTION "QR Matrix Data Placement", ROMX
 ; Places the 70 data/ECC codeword bytes into the QR matrix using the QR spec's
 ; bottom-right zigzag traversal. Relies on fixed patterns already being drawn.
 PlaceDataModules::
-	ld a, [wQRModuleCount]
-	; DEBUG: Capture wQRModuleCount at entry
+	; DEBUG: Capture wQRCachedModuleCount at function entry (before read)
+	push af
+	ld a, [wQRCachedModuleCount]
+	ld [$D122], a  ; Should be 29
+	pop af
+
+	; Load cached module count (isolated from wQRPairCount to prevent corruption)
+	ld a, [wQRModuleCount]          ; Read authoritative module count
+	; DEBUG: Capture module count at entry (after read)
 	ld [$C7F1], a
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	ld [wQRDebugPairCountAtEntry], a
+ENDC
 	push af
 
 	xor a
@@ -19,7 +29,7 @@ PlaceDataModules::
 	ld [wQRBitPosition], a
 
 	xor a
-	ld [wQRTempBank], a
+	ld [wQRZigzagDirection], a
 
 	pop af
 	; DEBUG: Capture value popped from stack
@@ -27,13 +37,22 @@ PlaceDataModules::
 	dec a
 	; DEBUG: Capture starting column (should be 28 for V3)
 	ld [$C7F3], a
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	ld [wQRDebugInitialColumn], a
+ENDC
 	ld c, a
 	ld [wQRDataTempCol], a
 
-	; FIX: Don't overwrite wQRModuleCount - it's read-only after initialization
-	; and used by IsModuleReserved for boundary calculations
+	; Cache the module count in register E for the entire zigzag traversal.
+	; Use wQRModuleCount directly to avoid stale cached values.
 	ld a, [wQRModuleCount]
-	ld [wQRPairCount], a
+	ld e, a
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	; DEBUG: Capture register E (cached module count) for test verification
+	ld a, e
+	ld [wQRDebugFirstModuleCache], a
+ENDC
 
 .column_pair_loop:
 	ld a, c
@@ -45,12 +64,12 @@ PlaceDataModules::
 	ld a, c
 	ld [wQRDataTempCol], a
 
-	ld a, [wQRPairCount]
-	ld e, a
+	; Register E already contains wQRCachedModuleCount (set at function entry)
+	; Just reset D to 0 for the row iteration counter
 	ld d, 0
 
 .row_index_loop:
-	ld a, [wQRTempBank]
+	ld a, [wQRZigzagDirection]
 	or a
 	jr z, .going_up
 
@@ -60,7 +79,8 @@ PlaceDataModules::
 	jr .row_calculated
 
 .going_up:
-	ld a, [wQRPairCount]
+	; Use cached module count from register E
+	ld a, e
 	dec a
 	sub d
 	ld b, a
@@ -110,19 +130,14 @@ PlaceDataModules::
 .skip_left_col:
 	inc d
 
+	; Compare row iteration counter (d) with cached module count (e)
 	ld a, d
-	push bc
-	ld b, a
-	ld a, [wQRPairCount]
-	ld c, a
-	ld a, b
-	cp c
-	pop bc
+	cp e
 	jp nz, .row_index_loop
 
-	ld a, [wQRTempBank]
+	ld a, [wQRZigzagDirection]
 	xor 1
-	ld [wQRTempBank], a
+	ld [wQRZigzagDirection], a
 
 	ld a, [wQRDataTempCol]
 	sub 2
@@ -177,6 +192,12 @@ PlaceDataModules::
 	ret
 
 .no_data_available:
+	; DEBUG: Capture stop reason (reached end of codewords)
+	push af
+	ld a, [wQRByteIndex]
+	ld [$D103], a  ; Store final wQRByteIndex (should be 69 if all bytes used)
+	pop af
+
 	pop de
 	scf
 	ret
@@ -186,15 +207,14 @@ PlaceDataModules::
 ; Inputs: B = row (0-28), C = col (0-28)
 ; Outputs: carry=0 success, carry=1 data exhausted
 .try_place_bit:
-	; DEBUG: Capture first 3 row/col coordinates
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	; Capture coordinates to wQRDebugCoords buffer (first 20 placements = 40 bytes)
 	push af
-	ld a, [$C7F4]  ; Check if we've captured 3 coords yet
-	cp 6
+	ld a, [$C7F4]  ; Counter: how many coords captured so far
+	cp 40  ; Stop after 40 bytes (20 placements)
 	jr nc, .skip_coord_capture
-	ld a, b
-	ld hl, $C7F5
+	ld hl, wQRDebugCoords
 	ld d, 0
-	ld a, [$C7F4]
 	ld e, a
 	add hl, de
 	ld [hl], b  ; Store row
@@ -205,6 +225,7 @@ PlaceDataModules::
 	ld [$C7F4], a
 .skip_coord_capture:
 	pop af
+ENDC
 
 	call .guard_finder_zone
 	jr nc, .check_reserved

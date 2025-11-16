@@ -193,6 +193,13 @@ ENDC
 	; DEBUG: Capture module count returned by GetModuleCount
 	ld [$C7F0], a
 	ld [wQRModuleCount], a  ; Store for ApplyMask and bounds checking
+	ld [wQRCachedModuleCount], a  ; Store cached copy for PlaceDataModules zigzag loop
+
+	; DEBUG: Verify write succeeded immediately
+	push af
+	ld a, [wQRCachedModuleCount]
+	ld [$D120], a  ; Should be 29
+	pop af
 
 	; DEBUG: Capture wQRPairCount right after setting
 	ld [wQRDebugPairCountAfterSet], a
@@ -243,6 +250,12 @@ ENDC
 	; Enable finder protection during data placement
 	ld a, 1
 	ld [wQRFinderGuardEnabled], a
+
+	; DEBUG: Verify wQRCachedModuleCount before PlaceDataModules call
+	push af
+	ld a, [wQRCachedModuleCount]
+	ld [$D121], a  ; Should still be 29
+	pop af
 
 	call PlaceDataModules
 

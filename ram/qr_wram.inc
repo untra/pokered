@@ -32,6 +32,10 @@ wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across ma
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
 wQRByteIndex:: ds 1            ; Current byte being read (0-69) during data placement
 wQRFinderGuardEnabled:: ds 1   ; Finder-protection flag (non-zero blocks writes in finder boxes)
+
+wQRDataTempRow:: ds 1          ; Zigzag-specific temp row (isolated from finder usage)
+wQRDataTempCol:: ds 1          ; Zigzag-specific temp column
+wQRZigzagDirection:: ds 1      ; Zigzag direction flag (0=up, 1=down, isolated from wQRTempBank)
 wQRECCDataBytes:: ds 1         ; ECC scratch: data byte count (GenerateECC only)
 wQRECCTotalBytes:: ds 1        ; ECC scratch: total ECC byte count (GenerateECC only)
 
@@ -39,10 +43,6 @@ wQRECCTotalBytes:: ds 1        ; ECC scratch: total ECC byte count (GenerateECC 
 wQRTempRow:: ds 1              ; Temp storage for row during pattern placement
 wQRTempCol:: ds 1              ; Temp storage for col during pattern placement
 wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
-EXPORT wQRDataTempRow
-EXPORT wQRDataTempCol
-wQRDataTempRow:: ds 1          ; Zigzag-specific temp row (isolated from finder usage)
-wQRDataTempCol:: ds 1          ; Zigzag-specific temp column
 
 
 ; =============================================================================

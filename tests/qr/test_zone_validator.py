@@ -198,7 +198,7 @@ def check_timing_patterns(asm_matrix: list, python_matrix: list) -> bool:
 
 def check_alignment_pattern(asm_matrix: list, python_matrix: list) -> bool:
     """
-    Check alignment pattern (5x5 centered at 20, 20)
+    Check alignment pattern (5x5 centered at 22, 22)
 
     Pattern:
     █████
@@ -208,12 +208,12 @@ def check_alignment_pattern(asm_matrix: list, python_matrix: list) -> bool:
     █████
     """
     print("\n" + "="*60)
-    print("ZONE 3: ALIGNMENT PATTERN (5×5 at center 20,20)")
+    print("ZONE 3: ALIGNMENT PATTERN (5×5 at center 22,22)")
     print("="*60)
 
-    # Extract 5x5 zone centered at (20, 20)
-    asm_zone = extract_zone(asm_matrix, 18, 23, 18, 23)
-    py_zone = extract_zone(python_matrix, 18, 23, 18, 23)
+    # Extract 5x5 zone centered at (22, 22)
+    asm_zone = extract_zone(asm_matrix, 20, 25, 20, 25)
+    py_zone = extract_zone(python_matrix, 20, 25, 20, 25)
 
     matches, total, mismatches = zones_match(asm_zone, py_zone)
     pass_status = matches == total
@@ -222,7 +222,7 @@ def check_alignment_pattern(asm_matrix: list, python_matrix: list) -> bool:
     print(f"\n{status_icon} Alignment pattern: {matches}/{total} modules correct")
 
     if not pass_status:
-        print(f"   Mismatches at (relative to 18,18): {mismatches}")
+        print(f"   Mismatches at (relative to 20,20): {mismatches}")
         print_zone_comparison(asm_zone, py_zone, "Alignment Pattern")
 
     return pass_status
@@ -363,7 +363,7 @@ def test_qr_zones():
     print("="*70)
 
     # Test URL (matches qr_test_v3.gbc ROM)
-    url = "HTTP://GBQR.US/001-12345"
+    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
     rom_path = "qr_test_v3.gbc"
 
     # Load symbols

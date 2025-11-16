@@ -231,8 +231,8 @@ DEF TIMING_END EQU 20    ; End before separator
 
 ; Alignment pattern is 5×5
 DEF ALIGNMENT_SIZE EQU 5
-DEF ALIGNMENT_CENTER_ROW EQU 20
-DEF ALIGNMENT_CENTER_COL EQU 20
+DEF ALIGNMENT_CENTER_ROW EQU 22
+DEF ALIGNMENT_CENTER_COL EQU 22
 
 
 ; ============================================================

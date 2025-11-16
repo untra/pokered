@@ -485,7 +485,7 @@ class QRMatrixGenerator:
         """
         # First copy (around top-left)
         for i in range(15):
-            bit = (format_bits >> i) & 1
+            bit = (format_bits >> (14 - i)) & 1  # Extract MSB-first
 
             if i < 6:
                 # Bits 0-5: row 8, columns 0-5
@@ -505,7 +505,7 @@ class QRMatrixGenerator:
 
         # Second copy (split top-right and bottom-left)
         for i in range(15):
-            bit = (format_bits >> i) & 1
+            bit = (format_bits >> (14 - i)) & 1  # Extract MSB-first
 
             if i < 8:
                 # Bits 0-7: bottom-left, column 8, rows 28 down to 21
@@ -723,7 +723,7 @@ def test_format_bit_positions():
 
     # Verify first copy (around top-left)
     for i in range(15):
-        bit = (format_bits >> i) & 1
+        bit = (format_bits >> (14 - i)) & 1  # Extract MSB-first
 
         if i < 6:
             # Bits 0-5: (8, 0) through (8, 5)
@@ -744,7 +744,7 @@ def test_format_bit_positions():
 
     # Verify second copy (split)
     for i in range(15):
-        bit = (format_bits >> i) & 1
+        bit = (format_bits >> (14 - i)) & 1  # Extract MSB-first
 
         if i < 8:
             # Bits 0-7: bottom-left, (28, 8) down to (21, 8)
@@ -783,8 +783,8 @@ def test_format_info_all_masks():
         format_data = (0b01 << 3) | mask_idx
         format_bits = bch_15_5_encode(format_data)
 
-        # Verify first bit of first copy matches
-        first_bit = format_bits & 1
+        # Verify first bit of first copy matches (MSB of format_bits)
+        first_bit = (format_bits >> 14) & 1
         assert gen.matrix[8][0] == first_bit, f"Format bit 0 mismatch for mask {mask_idx}"
 
         # Verify first bit of second copy matches

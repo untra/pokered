@@ -85,10 +85,11 @@ WriteFormatBitsFirstCopy::
 	; Process bits 0-14
 	ld c, 0                    ; Bit counter
 .bit_loop:
-	; Get bit c from de
+	; Get bit c from de (extract MSB-first: bit 14-c)
 	push bc
 	push de
-	ld a, c
+	ld a, 14
+	sub c                      ; a = 14 - c (MSB-first)
 	call ExtractBit            ; a = bit value (0 or 1)
 	ld d, a                    ; Save bit value
 	pop hl                     ; hl = format bits
@@ -140,10 +141,11 @@ WriteFormatBitsSecondCopy::
 	; Process bits 0-14
 	ld c, 0
 .bit_loop:
-	; Get bit c from de
+	; Get bit c from de (extract MSB-first: bit 14-c)
 	push bc
 	push de
-	ld a, c
+	ld a, 14
+	sub c                      ; a = 14 - c (MSB-first)
 	call ExtractBit
 	ld d, a
 	pop hl
@@ -222,11 +224,10 @@ ExtractBit::
 GetFormatPosition1::
 	cp 6
 	jr c, .bits_0_5
-	cp 7
 	jr z, .bit_6
-	cp 8
+	cp 7
 	jr z, .bit_7
-	cp 9
+	cp 8
 	jr z, .bit_8
 	; Bits 9-14: (5, 8), (4, 8), (3, 8), (2, 8), (1, 8), (0, 8)
 	ld b, 14
