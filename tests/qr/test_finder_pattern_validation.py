@@ -347,7 +347,7 @@ def test_finder_pattern_full_matrix_context():
     rs = QRReedSolomon()
     gen = QRMatrixGenerator()
 
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     data = encoder.encode(url)
     ecc = rs.generate_ecc(data)
     codewords = data + ecc

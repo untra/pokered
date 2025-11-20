@@ -212,7 +212,7 @@ def test_ecc_from_encoded_url():
 
     # Create actual encoded data
     encoder = AlphanumericEncoder()
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     data_bytes = encoder.encode(url)
 
     assert len(data_bytes) == DATA_CODEWORDS
@@ -340,7 +340,7 @@ def test_generate_test_vectors_for_assembly():
 
     # Generate test vectors for different URLs
     test_urls = [
-        "HTTP://GBQR.US/GAME01/AB/001C4EX",
+        "HTTP://GBQR.US/GAME01/ABC4/001C4E",
         "HTTP://GBQR.US/GAME01/00/09600EX",
         "HTTP://GBQR.US/GAME01/FF/007FFEX",
     ]
@@ -382,7 +382,7 @@ if __name__ == "__main__":
     encoder = AlphanumericEncoder()
     rs = QRReedSolomon()
 
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     data = encoder.encode(url)
     ecc = rs.generate_ecc(data)
 

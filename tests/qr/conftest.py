@@ -17,10 +17,10 @@ def fixtures_dir():
 def sample_urls():
     """Sample test URLs for QR code generation"""
     return [
-        "HTTP://GBQR.US/GAME01/AB/001C4EX",  # Bulbasaur, TID 0xABC4
-        "HTTP://GBQR.US/GAME01/00/09600EX",  # Charmander, TID 0x0096
-        "HTTP://GBQR.US/GAME01/FF/007FFEX",  # Squirtle, TID 0xFF7F
-        "HTTP://GBQR.US/GAME01/12/09534EX",  # Pikachu, TID 0x1234
+        "HTTP://GBQR.US/GAME01/ABC4/001C4E",  # Bulbasaur, TID 0xABC4, payload $00,$1C,$4E
+        "HTTP://GBQR.US/GAME01/0096/00600E",  # Charmander, TID 0x0096
+        "HTTP://GBQR.US/GAME01/FF7F/007FFE",  # Squirtle, TID 0xFF7F
+        "HTTP://GBQR.US/GAME01/1234/09534E",  # Pikachu, TID 0x1234
     ]
 
 

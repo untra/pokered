@@ -84,7 +84,7 @@ BuildQRURL::
 	push hl
 	ld de, BaseURL
 	ld bc, BaseURLLength
-	call CopyData
+	call QRCopyData
 	pop hl
 	ld de, BaseURLLength
 	add hl, de             ; Advance hl by BaseURLLength
@@ -180,14 +180,14 @@ BuildQRURL::
 ; Output:
 ;   - hl: advanced by bc bytes
 ; Destroys: a, bc, de, hl
-CopyData:
+QRCopyData:
 	ld a, [de]             ; Load byte from source
 	ld [hli], a            ; Write to dest and increment hl
 	inc de                 ; Increment source
 	dec bc                 ; Decrement counter
 	ld a, b                ; Check if bc == 0
 	or c
-	jr nz, CopyData        ; Continue if not zero
+	jr nz, QRCopyData        ; Continue if not zero
 	ret
 
 
@@ -296,7 +296,7 @@ ByteToDec3::
 ; Base URL (configurable in data/qr/qr_config.asm)
 ; Includes game identifier (e.g., "HTTP://GBQR.US/GAME0")
 BaseURL:
-	db QR_BASE_URL
+	db "{QR_BASE_URL}"
 BaseURLEnd:
 DEF BaseURLLength EQU QR_BASE_URL_LENGTH
 

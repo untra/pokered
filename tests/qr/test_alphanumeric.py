@@ -251,14 +251,14 @@ def test_encode_sample_url(sample_urls):
     encoder = AlphanumericEncoder()
 
     # Test first sample URL
-    url = sample_urls[0]  # "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = sample_urls[0]  # "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     result = encoder.encode(url)
 
     # Should be exactly data capacity bytes
     assert len(result) == DEFAULT_VERSION.data_codewords
 
     # First byte: mode (0010) + count high nibble
-    # URL length = 33, binary = 0b000100001
+    # URL length = 34, binary = 0b000100010
     # First byte: 0010_0001 = 0x21
     assert result[0] == 0x21
 
@@ -372,7 +372,7 @@ def test_odd_length_message():
 if __name__ == "__main__":
     # Quick manual test
     encoder = AlphanumericEncoder()
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     encoded = encoder.encode(url)
     print(f"URL: {url}")
     print(f"Length: {len(url)} characters")

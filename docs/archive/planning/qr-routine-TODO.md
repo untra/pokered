@@ -448,7 +448,7 @@ Performance target: < 6 seconds generation time
 
 **Scenario**: Bulbasaur (#001), Trainer ID = 0xABC4
 
-**URL**: `HTTP://GBQR.US/GAME01/AB/001C4EX`
+**URL**: `HTTP://GBQR.US/GAME01/ABC4/001C4E`
 
 **Breakdown**:
 ```

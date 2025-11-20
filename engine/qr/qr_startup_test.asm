@@ -37,6 +37,8 @@ DisplayStartupQRTest::
 	ld [$c603], a
 	ld [$c604], a
 	ld [$c605], a
+	; Reset failure reason marker (0 = success)
+	ld [$c616], a
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	; Initialize debug counters
@@ -99,32 +101,42 @@ ENDC
 	ld a, b
 	ld [$c43D], a
 
-	; Copy test URL to buffer (for reference/debugging)
-	ld hl, TestURLString
-	ld de, wQRURLBuffer
-	ld bc, 33  ; "HTTP://GBQR.US/GAME01/AB/001C4EX" + null (32 chars + null)
-	call QRMemcpy
+	; Build URL dynamically using qr_url (replaces hardcoded TestURLString)
+	ld b, '1'              ; Operation = '1' (game mode/test)
+	ld de, $ABC4           ; Player ID = 0xABC4 (test value from original URL)
+	ld hl, TestPayload     ; Payload bytes: 001C4E
+	ld c, 3                ; 3 bytes payload
+	call BuildQRURL        ; Build "HTTP://GBQR.US/GAME01/ABC4/001C4E" in wQRURLBuffer
+	jr c, .url_build_success
 
-	; CRITICAL DEBUG: Capture first 4 bytes from TestEncodedData ROM location
-	ld hl, TestEncodedData
-	ld a, [hl+]
-	ld [$C77C], a  ; Byte 0 from ROM
-	ld a, [hl+]
-	ld [$C77D], a  ; Byte 1 from ROM
-	ld a, [hl+]
-	ld [$C77E], a  ; Byte 2 from ROM
-	ld a, [hl]
-	ld [$C77F], a  ; Byte 3 from ROM
+	; Record URL builder failure and abort
+	ld a, 1
+	ld [$c616], a
+	jp .display_failure
 
-	; Copy precomputed encoded data to wQRCodewords
-	call GetTotalDataBytes     ; bc = data byte count (55 for V3-L)
-	push bc                     ; Save for QRMemcpy
-	ld hl, TestEncodedData
-	ld de, wQRCodewords
-	pop bc                      ; bc = data byte count
-	call QRMemcpy
+.url_build_success:
 
-	; CRITICAL DEBUG: Capture first 4 bytes IMMEDIATELY after QRMemcpy
+	; Encode URL using alphanumeric encoding (tests our encoding fix!)
+	call EncodeAlphanumeric    ; Encode the URL in wQRURLBuffer → wQRCodewords
+	jr c, .encoding_success
+
+	ld a, 2
+	ld [$c616], a
+	jp .display_failure
+
+.encoding_success:
+
+	; Generate ECC codewords
+	call GenerateECC           ; Generate Reed-Solomon ECC for the encoded data
+	jr c, .ecc_success
+
+	ld a, 3
+	ld [$c616], a
+	jp .display_failure
+
+.ecc_success:
+
+	; CRITICAL DEBUG: Capture first 4 bytes after encoding and ECC
 	push hl
 	ld hl, wQRCodewords
 	ld a, [hl+]
@@ -137,35 +149,15 @@ ENDC
 	ld [$C783], a  ; Byte 3
 	pop hl
 
-	; *** THE ACTUAL TEST! ***
-	call GenerateECC
+	; Note: GenerateECC already ran above - don't call again!
 
-	; CRITICAL DEBUG: Capture first 4 bytes AFTER GenerateECC
-	push af
-	push hl
-	ld hl, wQRCodewords
-	ld a, [hl+]
-	ld [$C784], a  ; Byte 0 after ECC
-	ld a, [hl+]
-	ld [$C785], a  ; Byte 1 after ECC
-	ld a, [hl+]
-	ld [$C786], a  ; Byte 2 after ECC
-	ld a, [hl]
-	ld [$C787], a  ; Byte 3 after ECC
-	pop hl
-	pop af
-
-	; INSTRUMENTATION: Mark that GenerateECC returned
-	push af
+	; INSTRUMENTATION: Mark that encoding + ECC completed successfully
 	ld a, $AA
-	ld [$c610], a  ; GenerateECC returned
-	pop af
+	ld [$c610], a  ; Encode/ECC pipeline completed
 
-	jp nc, .display_failure
-
-	; INSTRUMENTATION: Mark that we passed ECC checks
+	; INSTRUMENTATION: Mark that we passed encoding/ECC checks
 	ld a, $EE
-	ld [$c611], a  ; ECC passed
+	ld [$c611], a  ; Encode/ECC pipeline passed
 
 	; INSTRUMENTATION: Mark BEFORE calling GenerateQRMatrix
 	ld a, $DD
@@ -207,10 +199,10 @@ ENDC
 
 	; INSTRUMENTATION: Check first bytes of wQRMatrix after generation
 	ld a, [hl]
-	ld [wQRTestActualByte], a     ; Byte 0 - should be $FE
+	ld [$c409], a                  ; Byte 0 - should be $FE
 	inc hl
 	ld a, [hl]
-	ld [wQRTestExpectedByte], a   ; Byte 1 - should be $86
+	ld [$c40A], a                  ; Byte 1 - should be $86
 	inc hl
 	ld a, [hl]
 	ld [$c40B], a                  ; Byte 2 - should be $B3
@@ -1067,14 +1059,12 @@ QRMatrixBitMaskTable::
 	db $80, $40, $20, $10, $08, $04, $02, $01
 
 
-; Test data
-TestURLString:
-	db "HTTP://GBQR.US/GAME01/AB/001C4EX", 0
+; Test data - Payload for BuildQRURL
+; This generates the same URL as the original hardcoded test:
+; "HTTP://GBQR.US/GAME01/ABC4/001C4E"
+; Where: operation='1', playerID=$ABC4, payload=$001C4E
+TestPayload:
+	db $00, $1C, $4E    ; 3-byte payload (hex: 001C4E)
 
-TestEncodedData:
-	INCLUDE "data/qr/test_url_encoded.asm"
-
+; Note: Test matrix data still included for matrix validation
 	INCLUDE "data/qr/test_qr_matrix.asm"
-
-TestExpectedECC:
-	INCLUDE "data/qr/test_ecc_expected.asm"

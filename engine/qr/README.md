@@ -139,10 +139,10 @@ BuildQRURL::
 
 **URL Format**:
 ```
-HTTP://GBQR.US/GAME01/AB/001C4EX
+HTTP://GBQR.US/GAME01/ABC4/001C4E
 └─────┬─────┘ └──┬──┘ └┬┘ └──┬─┘
     Base      Game  Ver  Data
-   (16ch)     (6ch) (2) (8ch)
+   (16ch)     (6ch) (4ch) (8ch)
 ```
 
 **Customization Point**: This is the **most likely file to modify** for your project. Change the base URL, game identifier, or data format to encode your own game state (scores, save data, etc.).
@@ -816,7 +816,7 @@ BuildQRURL::
 
 **Output Format**:
 ```
-HTTP://GBQR.US/GAME01/AB/001C4EX
+HTTP://GBQR.US/GAME01/ABC4/001C4E
                            └─┬─┘
                       Dex# + TrainerID
 ```
@@ -1792,7 +1792,7 @@ make run-test-rom
 # 2. Take screenshot (SameBoy: File → Save Screenshot)
 
 # 3. Scan with smartphone QR app
-# Expected: URL decodes correctly (e.g., "HTTP://GBQR.US/GAME01/AB/001C4EX")
+# Expected: URL decodes correctly (e.g., "HTTP://GBQR.US/GAME01/ABC4/001C4E")
 
 # 4. Verify URL format matches expectations
 ```
@@ -1817,7 +1817,7 @@ def test_qr_scans_correctly():
 
     # Verify
     assert len(decoded) == 1
-    assert decoded[0].data == b'HTTP://GBQR.US/GAME01/AB/001C4EX'
+    assert decoded[0].data == b'HTTP://GBQR.US/GAME01/ABC4/001C4E'
 
     pyboy.stop()
 ```
@@ -2158,7 +2158,7 @@ Quick lookup table for all QR system files.
 
 3. **Shorten URL example**:
    ```asm
-   ; BEFORE: "HTTP://GBQR.US/GAME01/AB/001C4EX" (32 chars)
+   ; BEFORE: "HTTP://GBQR.US/GAME01/ABC4/001C4E" (32 chars)
    ; AFTER:  "HTTP://GBQ.US/G1/001C4EX" (24 chars)
    ; Savings: 8 characters (more room for data)
    ```

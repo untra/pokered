@@ -21,7 +21,7 @@
   - 5 = Stop after PlaceAlignmentPattern
   - 6 = Stop after PlaceDataModules
   - 7 = Stop after ApplyFixedMask
-  - 8 = Stop after PlaceFormatInfo
+  - 8 = Stop after WriteFormatInfo
 
   Implementation: Conditional breakpoints in engine/qr/qr_matrix.asm
   (GenerateQRMatrix function)
@@ -139,19 +139,6 @@
   - ✅ Format: 30/30 bits correct (100%)
   - ✅ Data: >95% correct
   - ✅ QR code is scannable
-
-  ---
-  Files Modified This Session
-
-  1. data/qr/qr_config.asm
-    - Added QR_DEBUG_STOP_AFTER_PHASE configuration flag
-  2. engine/qr/qr_matrix.asm
-    - Added .debug_display_and_stop handler
-    - Added 8 conditional breakpoints (one per phase)
-    - Fixed PlaceSingleFinder: Replaced wQRTempRow + 1 with wQRTempBank (4
-  locations)
-    - Fixed PlaceAlignmentPattern: Removed push/pop stack ops, use
-  wQRTempBank/wQRTempRow for temp storage
 
   ---
   Key Insights from Debugging

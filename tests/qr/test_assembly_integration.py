@@ -89,7 +89,7 @@ def harness(rom_path):
 def sample_urls():
     """Fixture providing sample QR code URLs for testing"""
     return [
-        "HTTP://GBQR.US/GAME01/AB/001C4EX",  # Bulbasaur, TID 0xABC4
+        "HTTP://GBQR.US/GAME01/ABC4/001C4E",  # Bulbasaur, TID 0xABC4
         "HTTP://GBQR.US/GAME01/42/15142EX",  # Mew, TID 0x4242
         "HTTP://GBQR.US/GAME01/00/00496EX",  # Charmander, TID 0x0096
         "HTTP://GBQR.US/GAME01/12/02534EX",  # Pikachu, TID 0x1234
@@ -117,7 +117,7 @@ class TestURLBuilder:
         Test BuildQRURL with Bulbasaur example
 
         Input:  wPokedexNum = 1, wPlayerID = 0xABC4
-        Output: "HTTP://GBQR.US/GAME01/AB/001C4EX"
+        Output: "HTTP://GBQR.US/GAME01/ABC4/001C4E"
         Length: 32
         """
         if FUNC_BUILD_QR_URL is None or ADDR_POKEDEX_NUM is None:
@@ -145,7 +145,7 @@ class TestURLBuilder:
             url = bytes(url_bytes).decode('ascii')
 
         # Verify URL
-        expected = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+        expected = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
         assert url == expected, f"Expected: {expected}, Got: {url}"
 
     def test_build_qr_url_mew(self, harness):
@@ -278,7 +278,7 @@ class TestAlphanumericEncoding:
         4. Compare with Python reference
         """
         # Get test URL
-        url = sample_urls[0]  # "HTTP://GBQR.US/GAME01/AB/001C4EX"
+        url = sample_urls[0]  # "HTTP://GBQR.US/GAME01/ABC4/001C4E"
 
         # Generate expected output using Python reference
         encoder = AlphanumericEncoder()

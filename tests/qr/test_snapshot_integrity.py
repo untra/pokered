@@ -59,7 +59,12 @@ def test_snapshots_capture_correctly():
 
     with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
         # Run for enough frames to complete matrix generation
-        harness.tick(frames=6000)
+        frames = 6000
+        timeout_seconds = 120  # 2-minute timeout
+        try:
+            harness.tick(frames=frames, timeout_seconds=timeout_seconds)
+        except TimeoutError as e:
+            pytest.fail(f"ROM execution timed out: {e}")
 
         # Read actual matrix and snapshots
         matrix = harness.read_memory(symbols['wQRMatrix'], 16)
@@ -116,7 +121,12 @@ def test_snapshots_do_not_erase_matrix():
 
     with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
         # Run to completion
-        harness.tick(frames=6000)
+        frames = 6000
+        timeout_seconds = 120  # 2-minute timeout
+        try:
+            harness.tick(frames=frames, timeout_seconds=timeout_seconds)
+        except TimeoutError as e:
+            pytest.fail(f"ROM execution timed out: {e}")
 
         # Read final matrix state
         matrix = harness.read_memory(symbols['wQRMatrix'], 106)

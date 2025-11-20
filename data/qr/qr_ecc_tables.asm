@@ -95,7 +95,7 @@ GeneratorPolynomialPointers::
 GeneratorPolynomialLengths::
     db QRGeneratorPoly_V3_LLength
 
-; Version identifiers (matches qr_versions.asm enum)
+; Version identifiers (matches qr_version_constants.asm enum)
 GeneratorPolynomialVersionIds::
     db QR_VERSION_ID_V3
 

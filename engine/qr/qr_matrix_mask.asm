@@ -51,6 +51,15 @@ ApplyMask::
 	; Save mask index to wQRRowBuffer temporarily
 	ld [wQRRowBuffer], a
 
+	; Debug: count how many modules we flip
+	xor a
+	ld [$D200], a  ; Flip count low byte
+	ld [$D201], a  ; Flip count high byte
+	ld [$D202], a  ; Reserved skip count low
+	ld [$D203], a  ; Reserved skip count high
+	ld [$D204], a  ; Invert skip count low
+	ld [$D205], a  ; Invert skip count high
+
 	; Iterate through all modules
 	ld b, 0  ; Start row
 .row_loop:
@@ -60,15 +69,39 @@ ApplyMask::
 	push bc
 	call IsModuleReserved
 	pop bc
-	jr c, .skip_module
+	jr nc, .not_reserved
 
+	; Module is reserved - increment reserved skip count
+	push hl
+	ld hl, $D202
+	inc [hl]
+	jr nz, .skip_reserved_inc_done
+	inc hl
+	inc [hl]
+.skip_reserved_inc_done:
+	pop hl
+	jr .skip_module
+
+.not_reserved:
 	; Check if we should flip this module based on mask pattern
 	push bc
 	ld a, [wQRRowBuffer]  ; Get mask index
 	call ShouldInvertMask  ; Returns carry set if should invert
 	pop bc
-	jr nc, .skip_module
+	jr c, .do_flip
 
+	; Should not flip - increment invert skip count
+	push hl
+	ld hl, $D204
+	inc [hl]
+	jr nz, .skip_invert_inc_done
+	inc hl
+	inc [hl]
+.skip_invert_inc_done:
+	pop hl
+	jr .skip_module
+
+.do_flip:
 	; Flip this module
 	push bc
 	call GetModuleAddress
@@ -78,6 +111,16 @@ ApplyMask::
 	xor [hl]  ; XOR mask with current byte value
 	ld [hl], a
 	pop bc
+
+	; Increment flip count
+	push hl
+	ld hl, $D200
+	inc [hl]
+	jr nz, .skip_flip_inc_done
+	inc hl
+	inc [hl]
+.skip_flip_inc_done:
+	pop hl
 
 .skip_module:
 	inc c
@@ -109,10 +152,10 @@ ShouldInvertMask::
 	ld a, b          ; row
 	add a, c         ; row + col
 	and $01          ; mod 2
-	jr z, .set_carry ; Even sum, invert
-	and a            ; Clear carry (odd sum, don't invert)
+	jr nz, .clear_carry ; Odd sum (result=1), don't invert
+	scf              ; Even sum (result=0), set carry to invert
 	ret
 
-.set_carry:
-	scf              ; Set carry (invert)
+.clear_carry:
+	and a            ; Clear carry
 	ret

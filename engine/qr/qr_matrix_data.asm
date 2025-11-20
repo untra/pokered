@@ -209,14 +209,18 @@ ENDC
 .try_place_bit:
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	; Capture coordinates to wQRDebugCoords buffer (first 20 placements = 40 bytes)
+	; FIX: Don't use DE for offset calculation - preserve E (module count cache)
 	push af
 	ld a, [$C7F4]  ; Counter: how many coords captured so far
 	cp 40  ; Stop after 40 bytes (20 placements)
 	jr nc, .skip_coord_capture
+	; Calculate HL = wQRDebugCoords + offset using "add A to HL" pattern
 	ld hl, wQRDebugCoords
-	ld d, 0
-	ld e, a
-	add hl, de
+	add a, l
+	ld l, a
+	adc a, h
+	sub l
+	ld h, a
 	ld [hl], b  ; Store row
 	inc hl
 	ld [hl], c  ; Store col
@@ -227,17 +231,28 @@ IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	pop af
 ENDC
 
-	call .guard_finder_zone
-	jr nc, .check_reserved
-
-	jp .skip_module
-
-.check_reserved:
+	; REMOVED: .guard_finder_zone is redundant with IsModuleReserved
+	; Now using only IsModuleReserved for all reserved checks
 	push bc
 	call IsModuleReserved
 	pop bc
 
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	jr nc, .not_reserved_debug
+	; Log skip by IsModuleReserved (reason code 2)
+	push af
+	ld a, [wQRDebugSkipByReserved]
+	inc a
+	ld [wQRDebugSkipByReserved], a
+	call .log_skip_reason
+	ld a, 2  ; Reason: IsModuleReserved
+	call .store_skip_entry
+	pop af
+	jp .skip_module
+.not_reserved_debug:
+ELSE
 	jp c, .skip_module
+ENDC
 
 	push bc
 	push hl
@@ -263,10 +278,24 @@ ENDC
 	jr z, .set_light
 
 	call SetModuleDark
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	push af
+	ld a, [wQRDebugSuccessfulWrites]
+	inc a
+	ld [wQRDebugSuccessfulWrites], a
+	pop af
+ENDC
 	jr .advance_bitstream
 
 .set_light:
 	call SetModuleLight
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	push af
+	ld a, [wQRDebugSuccessfulWrites]
+	inc a
+	ld [wQRDebugSuccessfulWrites], a
+	pop af
+ENDC
 
 .advance_bitstream:
 	ld a, [wQRBitPosition]
@@ -287,43 +316,62 @@ ENDC
 	xor a
 	ret
 
-.guard_finder_zone:
-	; Carry set when (b, c) lands inside any finder bounding box
-	ld a, b
-	cp 9
-	jr nc, .check_top_right_guard
-	ld a, c
-	cp 9
-	jr nc, .check_top_right_guard
-	scf
+; REMOVED: .guard_finder_zone was redundant with IsModuleReserved
+; All finder zone checks are now handled by IsModuleReserved
+
+IF DEF(QR_ENABLE_DEBUG_BUFFER)
+; Helper: Dummy call for skip reason logging (placeholder for potential debug output)
+; Called with b=row, c=col before storing entry
+.log_skip_reason:
 	ret
 
-.check_top_right_guard:
+; Helper: Store skip entry to wQRDebugSkipLog
+; Input: a = reason code (1=guard, 2=reserved), b = row, c = col
+; Modifies: hl only (preserves DE for module count cache)
+.store_skip_entry:
+	push bc         ; Save row/col
+	push af         ; Save reason code
+
+	; Check if log is full (20 entries max)
+	ld a, [wQRDebugSkipLogCount]
+	cp 20
+	jr nc, .skip_log_full
+
+	; Calculate offset: count * 3, using B as temp
+	ld b, a
+	add a, a    ; a * 2
+	add a, b    ; a * 3
+
+	; HL = wQRDebugSkipLog + offset using "add A to HL" pattern
+	ld hl, wQRDebugSkipLog
+	add a, l
+	ld l, a
+	adc a, h
+	sub l
+	ld h, a
+
+	; Restore original values from stack
+	pop af          ; A = reason code
+	pop bc          ; B = row, C = col
+
+	; Store row, col, reason
+	push af         ; save reason temporarily
 	ld a, b
-	cp 9
-	jr nc, .check_bottom_left_guard
-	ld a, [wQRModuleCount]
-	sub 8
-	ld d, a
+	ld [hli], a     ; row
 	ld a, c
-	cp d
-	jr c, .check_bottom_left_guard
-	scf
+	ld [hli], a     ; col
+	pop af          ; restore reason
+	ld [hl], a      ; reason
+
+	; Increment count
+	ld a, [wQRDebugSkipLogCount]
+	inc a
+	ld [wQRDebugSkipLogCount], a
+
 	ret
 
-.check_bottom_left_guard:
-	ld a, [wQRModuleCount]
-	sub 8
-	ld d, a
-	ld a, b
-	cp d
-	jr c, .not_guarded
-	ld a, c
-	cp 9
-	jr nc, .not_guarded
-	scf
+.skip_log_full:
+	pop af
+	pop bc
 	ret
-
-.not_guarded:
-	and a
-	ret
+ENDC

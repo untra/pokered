@@ -11,7 +11,7 @@ sys.path.insert(0, 'tools')
 from test_matrix import QRMatrixGenerator
 from qr_version_metadata import get_version
 
-# Test URL: HTTP://GBQR.US/GAME01/AB/001C4EX
+# Test URL: HTTP://GBQR.US/GAME01/ABC4/001C4E
 # TestFull_Bulbasaur from test_fixtures_v3.asm (70 bytes total: 55 data + 15 ECC)
 CODEWORDS_HEX = (
     '21031AA65F9FCFA099D358BCF9D84EC160E6F8F0028814B8EC11EC11EC11EC11'

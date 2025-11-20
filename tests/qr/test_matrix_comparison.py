@@ -45,8 +45,8 @@ def generate_python_reference_matrix():
     from test_asm_matrix_generation import generate_python_matrix, matrix_to_bytes
 
     # Generate matrix for the same URL used in the test ROM
-    # The test ROM uses "HTTP://GBQR.US/GAME01/AB/001C4EX" (Bulbasaur)
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    # The test ROM uses "HTTP://GBQR.US/GAME01/ABC4/001C4E" (Bulbasaur)
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     result = generate_python_matrix(url)
 
     # generate_python_matrix returns (matrix, data_codewords)

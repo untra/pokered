@@ -363,7 +363,7 @@ def test_qr_zones():
     print("="*70)
 
     # Test URL (matches qr_test_v3.gbc ROM)
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     rom_path = "qr_test_v3.gbc"
 
     # Load symbols
@@ -398,8 +398,12 @@ def test_qr_zones():
         # Wait for matrix generation to complete (no completion flag in qr_test_v3)
         # Just run for sufficient frames
         wait_frames = 6000  # ~100 seconds at 60 FPS
-        print(f"   Running for {wait_frames} frames (~{wait_frames//60}s)...")
-        harness.tick(wait_frames)
+        timeout_seconds = 120  # 2-minute timeout
+        print(f"   Running for {wait_frames} frames (~{wait_frames//60}s) with {timeout_seconds}s timeout...")
+        try:
+            harness.tick(wait_frames, timeout_seconds=timeout_seconds)
+        except TimeoutError as e:
+            pytest.fail(f"ROM execution timed out: {e}")
 
         print("✓ ASM generation complete")
 

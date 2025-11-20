@@ -282,7 +282,7 @@ class TestModuleLookupWithActualMatrix:
     def test_matrix(self):
         """Generate a test QR matrix for Bulbasaur"""
         # Generate codewords
-        url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+        url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
         encoder = AlphanumericEncoder()
         encoded = encoder.encode(url)
 

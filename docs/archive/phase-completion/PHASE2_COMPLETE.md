@@ -177,7 +177,7 @@ HTTP://GBQR.US/[6HEX]/[2HEX]/[ADDITIONAL]
 ### Example
 
 ```
-HTTP://GBQR.US/GAME01/AB/001C4EX
+HTTP://GBQR.US/GAME01/ABC4/001C4E
 ```
 
 ### Character Budget
@@ -198,7 +198,7 @@ HTTP://GBQR.US/GAME01/AB/001C4EX
 
 | Pokémon    | Species | Trainer ID | Expected URL                       |
 |------------|---------|------------|------------------------------------|
-| Bulbasaur  | 1       | 0xABC4     | HTTP://GBQR.US/GAME01/AB/001C4EX  |
+| Bulbasaur  | 1       | 0xABC4     | HTTP://GBQR.US/GAME01/ABC4/001C4E  |
 | Mew        | 151     | 0x4242     | HTTP://GBQR.US/GAME01/42/15142EX  |
 | Charmander | 4       | 0x0096     | HTTP://GBQR.US/GAME01/00/00496EX  |
 | Pikachu    | 25      | 0x1234     | HTTP://GBQR.US/GAME01/12/02534EX  |

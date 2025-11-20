@@ -149,7 +149,18 @@ GetModuleValue:
 	ret
 
 
-; Check if module is reserved
+; IsModuleReserved - Canonical reserved zone check for QR V3
+; ============================================================
+; This is the SINGLE SOURCE OF TRUTH for reserved module detection.
+; Both PlaceDataModules and ApplyFixedMask call this function before
+; writing to modules, ensuring consistent protection of all reserved zones.
+;
+; Reserved zones checked (10 total):
+;   1-3. Finder patterns (top-left, top-right, bottom-left)
+;   4-5. Timing patterns (row 6, column 6)
+;   6.   Alignment pattern (center at 22,22 for V3)
+;   7-10. Format information (row 8 left/right, column 8 top/bottom)
+;
 ; Input:
 ;   - b: row
 ;   - c: column
@@ -275,11 +286,9 @@ ENDC
 	jr c, .alignment_next
 	cp e
 	jp nc, .alignment_next
-	pop de                 ; Remove DE pushed at line 227
-	pop hl                 ; Remove HL pushed at line 226
-	; NOTE: BC is still on stack from line 217
-	; FIX: Pop BC here and jump to .reserved directly
-	pop bc                 ; Remove BC from line 217
+	pop de                 ; Remove DE pushed at line 263
+	pop hl                 ; Remove HL pushed at line 262
+	; NOTE: BC was already popped at line 255, don't pop again!
 	ld a, 6  ; Branch code: alignment pattern
 	jp .set_reserved
 .alignment_next:
@@ -290,6 +299,23 @@ ENDC
 
 ; -------- Format information strips --------
 .format_checks:
+	; CRITICAL FIX: Explicit dark module check
+	; Dark module at (4*version + 9, 8) = (module_count - 8, 8)
+	; For V3: (21, 8), V5: (29, 8), V11: (53, 8)
+	; This is a fallback check - should be caught by bottom_left_finder,
+	; but adding explicit check to ensure it's never missed
+	ld a, c
+	cp 8
+	jr nz, .check_row8_format
+	ld a, [wQRModuleCount]
+	sub 8                ; a = dark_module_row (21 for V3)
+	cp b                 ; Compare with current row
+	jr nz, .check_row8_format
+	; Row == dark_module_row and col == 8 -> reserved!
+	ld a, 11  ; Branch code: dark module
+	jp .set_reserved
+
+.check_row8_format:
 	ld a, b
 	cp 8
 	jr nz, .check_format_col8

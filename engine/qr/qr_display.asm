@@ -405,6 +405,12 @@ QRLookupModule::
 
 ; Wait for the start of the next VBlank period
 QRDisplayWaitForVBlank::
+	; If the LCD is off, there is no VBlank - return immediately so streaming
+	; writes can proceed while the display is disabled.
+	ldh a, [rLCDC]
+	and LCDCF_ON
+	ret z
+
 	; Wait until we are out of the current VBlank
 .wait_end
 	ldh a, [rLY]

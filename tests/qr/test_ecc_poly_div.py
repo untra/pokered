@@ -186,7 +186,7 @@ def test_poly_div_matches_reedsolo():
     encoder = AlphanumericEncoder()
     rs = QRReedSolomon()
 
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     data = bytes(encoder.encode(url))
 
     # Generate ECC with both methods

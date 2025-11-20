@@ -33,7 +33,7 @@ DEF QR_DISPLAY_COL        EQU 8         ; Start column (horizontally centered)
 ;   - Player ID ABC4 = Trainer ID $ABC4
 ;   - Payload 001C4E = Pokedex #1 (Bulbasaur), Level 28, Nature 78
 
-DEF QR_BASE_URL           EQUS "HTTP://GBQR.US/GAME0"  ; 21 characters
+DEF QR_BASE_URL           EQUS "\"HTTP://GBQR.US/GAME0\""  ; 21 characters (escaped quotes for db directive)
 DEF QR_BASE_URL_LENGTH    EQU 21
 
 ; ------------------------------------------------------------------------------

@@ -39,7 +39,7 @@ ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_matrix.gbc"
 TEST_CASES = [
     {
         "name": "Bulbasaur",
-        "url": "HTTP://GBQR.US/GAME01/AB/001C4EX",
+        "url": "HTTP://GBQR.US/GAME01/ABC4/001C4E",
         "fixture_symbol": "TestCodewordsBulbasaur",
     },
     {

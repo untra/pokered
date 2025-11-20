@@ -31,9 +31,9 @@ SECTION "QR Matrix Generator", ROMX
 ;   - Carry flag set on success
 ; Destroys: all registers
 GenerateQRMatrix::
-	; 0. Load current version descriptor (Phase 2.5)
-	; COMMENTED OUT: LoadCurrentVersion should only be called once at startup
-	; call LoadCurrentVersion
+	; 0. Ensure the current version descriptor pointer is valid
+	; This protects against startup paths that skipped LoadCurrentVersion
+	call EnsureQRVersionLoaded
 
 	; CRITICAL DEBUG: Mark entry to GenerateQRMatrix
 	ld a, $DE
@@ -99,10 +99,6 @@ GenerateQRMatrix::
 	ld a, l
 	ld [$D005], a  ; HL after loop (low byte)
 	pop af
-
-	; Allow subsequent fixed patterns to write freely
-	xor a
-	ld [wQRFinderGuardEnabled], a
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_CaptureMatrixAfterClear
@@ -247,10 +243,6 @@ ENDC
 	ld [$D100], a  ; Store wQRCharCount at fixed debug address
 	pop af
 
-	; Enable finder protection during data placement
-	ld a, 1
-	ld [wQRFinderGuardEnabled], a
-
 	; DEBUG: Verify wQRCachedModuleCount before PlaceDataModules call
 	push af
 	ld a, [wQRCachedModuleCount]
@@ -267,12 +259,6 @@ ENDC
 	ld a, [wQRByteIndex]
 	ld [$D102], a  ; Store wQRByteIndex (should be 69 if all bytes used)
 	pop af
-
-	; Disable guard and refresh finder/separator patterns to undo any stray writes
-	xor a
-	ld [wQRFinderGuardEnabled], a
-	call PlaceFinderPatterns
-	call PlaceSeparators
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_CaptureMatrixAfterDataPlacement
@@ -292,6 +278,11 @@ IF QR_DEBUG_STOP_AFTER_PHASE == 7
 	pop af  ; Clean stack before jump
 	jp .debug_display_and_stop
 ENDC
+
+	; 7.5. Refresh finder/separator patterns AFTER masking
+	; This fixes any stray writes from data placement and prevents mask corruption
+	call PlaceFinderPatterns
+	call PlaceSeparators
 
 	; 8. Write format information
 	pop af                           ; Restore best mask
@@ -661,54 +652,11 @@ PlaceAlignmentPattern::
 ;   - c: column (0-28)
 ; Output: wQRMatrix updated
 ; Destroys: a, hl
+; Note: Callers (PlaceDataModules, ApplyFixedMask) must check IsModuleReserved first
 SetModuleDark::
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_SetModuleDark
 ENDC
-	ld a, [wQRFinderGuardEnabled]
-	or a
-	jr z, .skip_guard_dark
-
-	push af
-	ld a, b
-	cp 9
-	jr nc, .check_top_right_guard_dark
-	ld a, c
-	cp 9
-	jr nc, .check_top_right_guard_dark
-	pop af
-	ret
-
-.check_top_right_guard_dark:
-	ld a, b
-	cp 9
-	jr nc, .check_bottom_left_guard_dark
-	ld a, [wQRModuleCount]
-	sub 8
-	ld d, a
-	ld a, c
-	cp d
-	jr c, .check_bottom_left_guard_dark
-	pop af
-	ret
-
-.check_bottom_left_guard_dark:
-	ld a, [wQRModuleCount]
-	sub 8
-	ld d, a
-	ld a, b
-	cp d
-	jr c, .guard_passed_dark
-	ld a, c
-	cp 9
-	jr nc, .guard_passed_dark
-	pop af
-	ret
-
-.guard_passed_dark:
-	pop af
-
-.skip_guard_dark:
 	push de
 	call GetModuleAddress
 	or [hl]  ; Set bit
@@ -723,54 +671,11 @@ ENDC
 ;   - c: column (0-28)
 ; Output: wQRMatrix updated
 ; Destroys: a, hl
+; Note: Callers (PlaceDataModules, ApplyFixedMask) must check IsModuleReserved first
 SetModuleLight::
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_SetModuleLight
 ENDC
-	ld a, [wQRFinderGuardEnabled]
-	or a
-	jr z, .skip_guard_light
-
-	push af
-	ld a, b
-	cp 9
-	jr nc, .check_top_right_guard
-	ld a, c
-	cp 9
-	jr nc, .check_top_right_guard
-	pop af
-	ret
-
-.check_top_right_guard:
-	ld a, b
-	cp 9
-	jr nc, .check_bottom_left_guard
-	ld a, [wQRModuleCount]
-	sub 8
-	ld d, a
-	ld a, c
-	cp d
-	jr c, .check_bottom_left_guard
-	pop af
-	ret
-
-.check_bottom_left_guard:
-	ld a, [wQRModuleCount]
-	sub 8
-	ld d, a
-	ld a, b
-	cp d
-	jr c, .guard_passed_light
-	ld a, c
-	cp 9
-	jr nc, .guard_passed_light
-	pop af
-	ret
-
-.guard_passed_light:
-	pop af
-
-.skip_guard_light:
 	push de
 	call GetModuleAddress
 	cpl      ; Invert mask

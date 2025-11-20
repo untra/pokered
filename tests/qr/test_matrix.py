@@ -103,12 +103,13 @@ class QRMatrixGenerator:
         self.alignment_centers = self.meta.alignment_centers
         self.matrix = None
 
-    def generate(self, codewords: List[int]) -> List[List[int]]:
+    def generate(self, codewords: List[int], stop_before_mask: bool = False) -> List[List[int]]:
         """
         Generate complete QR code matrix from codewords
 
         Args:
             codewords: data + ECC bytes for the configured version
+            stop_before_mask: If True, return matrix before applying mask (for debugging)
 
         Returns:
             Matrix of size self.sizexself.size (0=light, 1=dark)
@@ -131,6 +132,10 @@ class QRMatrixGenerator:
 
         # 2. Place data modules (before masking)
         self._place_data_modules(codewords)
+
+        # Return early if requested (for debugging/comparison)
+        if stop_before_mask:
+            return self.matrix
 
         # 3. Use fixed mask 0 (no mask selection)
         mask = self._get_fixed_mask()
@@ -856,7 +861,7 @@ if __name__ == "__main__":
     rs = QRReedSolomon()
     gen = QRMatrixGenerator()
 
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     data = encoder.encode(url)
     ecc = rs.generate_ecc(data)
     codewords = data + ecc

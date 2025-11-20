@@ -31,7 +31,6 @@ wQRCachedModuleCount:: ds 1    ; Cached module count for data placement zigzag (
 wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across matrix operations
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
 wQRByteIndex:: ds 1            ; Current byte being read (0-69) during data placement
-wQRFinderGuardEnabled:: ds 1   ; Finder-protection flag (non-zero blocks writes in finder boxes)
 
 wQRDataTempRow:: ds 1          ; Zigzag-specific temp row (isolated from finder usage)
 wQRDataTempCol:: ds 1          ; Zigzag-specific temp column
@@ -191,4 +190,19 @@ wQRDebugRow0To7AfterFinders:: ds 3     ; Bytes 0-2 of matrix (rows 0-7, bits 0-2
 
 EXPORT wQRDebugRow0To7AfterAll
 wQRDebugRow0To7AfterAll:: ds 3         ; Bytes 0-2 after all patterns
+
+; Guard layer skip tracking (which protection layer blocked each module)
+EXPORT wQRDebugSkipByReserved
+wQRDebugSkipByReserved:: ds 1          ; Count: skipped by IsModuleReserved
+EXPORT wQRDebugSkipBySetGuard
+wQRDebugSkipBySetGuard:: ds 1          ; Count: skipped by SetModule guard (BUG indicator!)
+EXPORT wQRDebugSuccessfulWrites
+wQRDebugSuccessfulWrites:: ds 1        ; Count: successful module writes
+
+; First 20 skip reasons with coordinates (60 bytes: row, col, reason per entry)
+; Reason codes: 1=IsModuleReserved, 2=SetModule guard (bug!)
+EXPORT wQRDebugSkipLog
+wQRDebugSkipLog:: ds 60                ; 20 entries × 3 bytes (row, col, reason)
+EXPORT wQRDebugSkipLogCount
+wQRDebugSkipLogCount:: ds 1            ; Number of entries logged (0-20)
 ENDC

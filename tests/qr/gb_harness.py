@@ -116,20 +116,44 @@ class GameBoyTestHarness:
             for offset, byte in enumerate(data):
                 self.pyboy.memory[address + offset] = byte
 
-    def tick(self, frames: int = 1) -> None:
+    def tick(self, frames: int = 1, timeout_seconds: Optional[float] = None,
+             progress_callback: Optional[callable] = None, progress_interval: int = 120) -> None:
         """
         Advance emulation by N frames (1 frame ≈ 16.7ms at 60 FPS)
 
         Args:
             frames: Number of frames to execute (default: 1)
+            timeout_seconds: Maximum real-world seconds to allow (default: None = no timeout)
+            progress_callback: Optional callback(current_frame, total_frames) called periodically
+            progress_interval: How often to call progress_callback in frames (default: 120 = 2 seconds)
+
+        Raises:
+            TimeoutError: If timeout_seconds exceeded before completing all frames
 
         Example:
             >>> harness.tick()  # Advance 1 frame
             >>> harness.tick(60)  # Advance 1 second (60 frames)
+            >>> harness.tick(6000, timeout_seconds=120)  # With timeout protection
+            >>> harness.tick(6000, progress_callback=lambda c, t: print(f"{c}/{t}"))
         """
-        for _ in range(frames):
+        start_time = time.time() if timeout_seconds else None
+
+        for i in range(frames):
+            # Check timeout before each tick (or batch of ticks)
+            if timeout_seconds and time.time() - start_time > timeout_seconds:
+                elapsed = time.time() - start_time
+                raise TimeoutError(
+                    f"Emulation timeout: {elapsed:.1f}s exceeded limit of {timeout_seconds}s "
+                    f"after {i}/{frames} frames"
+                )
+
+            # Execute frame
             self.pyboy.tick()
             self._ticks += 1
+
+            # Progress callback
+            if progress_callback and (i + 1) % progress_interval == 0:
+                progress_callback(i + 1, frames)
 
     def tick_until_timeout(
         self,

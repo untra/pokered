@@ -67,6 +67,10 @@ Start:
 	; Disable interrupts during init
 	di
 
+	; Set boot marker for PyBoy harness
+	ld a, $AA
+	ld [$C700], a
+
 	; Initialize stack pointer (top of WRAM, just before HRAM)
 	ld sp, $dfff
 
@@ -216,15 +220,17 @@ BankswitchTo:
 	ld [rROMB], a
 	ret
 
+; CopyData: Standard memory copy function (HL=source, DE=dest, BC=count)
+; This is the standard parameter order used by home/copy.asm in the main ROM.
+; qr_url.asm has QRCopyData with reversed params (DE=source, HL=dest).
 CopyData::
-; Copy bc bytes from hl to de.
-	ld a, [hli]
-	ld [de], a
-	inc de
-	dec bc
+	ld a, [hli]        ; Load from source (HL) and increment
+	ld [de], a         ; Store to dest (DE)
+	inc de             ; Increment dest
+	dec bc             ; Decrement counter
 	ld a, c
 	or b
-	jr nz, CopyData
+	jr nz, CopyData    ; Continue if BC != 0
 	ret
 
 ; ============================================================================
@@ -288,7 +294,8 @@ wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor
 wBankswitchHomeSavedROMBank:: db
 wBankswitchHomeTemp:: db
 
-; Note: wQRTestResults is defined in engine/qr/qr_ecc_test.asm
+; QR Test results counters (2 bytes: passed count, failed count)
+wQRTestResults:: ds 2
 
 SECTION "QR Test HRAM", HRAM
 
@@ -323,6 +330,8 @@ IF DEF(QR_ENABLE_DEBUG_BUFFER)
 INCLUDE "engine/qr/qr_matrix_debug.asm"
 ENDC
 
+INCLUDE "engine/qr/qr_encode.asm"
+INCLUDE "engine/qr/qr_url.asm"
 INCLUDE "engine/qr/qr_ecc.asm"
-INCLUDE "engine/qr/qr_ecc_test.asm"
+; INCLUDE "engine/qr/qr_ecc_test.asm"  ; File removed - wQRTestResults defined above
 INCLUDE "engine/qr/qr_startup_test.asm"

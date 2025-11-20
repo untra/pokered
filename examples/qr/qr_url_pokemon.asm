@@ -21,7 +21,7 @@ SECTION "QR URL Pokemon Wrapper", ROMX
 ; Destroys: bc, de, hl
 ;
 ; URL Format: HTTP://GBQR.US/GAME01/{trainerID_high}/{species_dec}{trainerID_low_hex}EX
-; Example: Bulbasaur (#001), TID $ABC4 -> HTTP://GBQR.US/GAME01/AB/001C4EX
+; Example: Bulbasaur (#001), TID $ABC4 -> HTTP://GBQR.US/GAME01/ABC4/001C4E
 BuildPokemonQRURL::
 	; Prepare hex data buffer on stack or in memory
 	; Format: [species_3dec, trainerID_low_2hex, "EX"]

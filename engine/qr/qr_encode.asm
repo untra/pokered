@@ -49,8 +49,8 @@ EncodeAlphanumeric::
 	push hl            ; Save URL buffer start
 	call GetMaxChars   ; bc = max_chars
 	pop hl             ; Restore URL buffer start
-	pop de             ; de = character count (actually just e is used)
-	ld a, e            ; a = character count
+	pop de             ; d = character count (from a), e = flags (from f)
+	ld a, d            ; a = character count (was in 'a' when pushed as af)
 	; Compare with max_chars+1 (in bc)
 	inc c              ; c = max_chars + 1
 	cp c               ; Compare char_count with max_chars+1
@@ -83,7 +83,11 @@ EncodeAlphanumeric::
 	call WriteBits
 
 	; 7. Process character pairs
-	ld hl, wQRURLBuffer
+	; Strategy: Use DE for URL pointer, HL for output buffer pointer
+	; This avoids resetting HL to wQRCodewords on every iteration
+	; Note: HL already points to correct position from previous WriteBits calls
+	ld de, wQRURLBuffer  ; de = URL string pointer
+	; Don't reset HL - it already points to current output position
 	ld a, [wQRCharCount]
 	srl a              ; a = char_count / 2 (number of pairs)
 	ld [wQRPairCount], a
@@ -93,77 +97,84 @@ EncodeAlphanumeric::
 	or a
 	jr z, .pairsDone
 
-	; Get first character
-	ld a, [hli]
-	push hl
+	; Get first character (use DE for URL, avoid stack)
+	ld a, [de]
+	inc de             ; Move to second character
+	push de            ; Save URL pointer
+	push hl            ; Save output pointer
 	call LookupAlphanumeric
+	pop hl             ; Restore output pointer
+	pop de             ; Restore URL pointer
 	jp nc, .error      ; Invalid character
-	push af            ; Save value1
+	ld b, a            ; Save value1 in b (not on stack)
 
 	; Get second character
-	pop hl             ; Restore hl (it was modified)
-	push hl
-	ld a, [hli]
+	ld a, [de]
+	inc de             ; Move past second character
+	push de            ; Save URL pointer
+	push hl            ; Save output pointer
+	push bc            ; Save value1
 	call LookupAlphanumeric
-	pop hl
+	pop bc             ; Restore value1 (in b)
+	pop hl             ; Restore output pointer
+	pop de             ; Restore URL pointer
 	jp nc, .error      ; Invalid character
 
 	; Calculate value1 * 45 + value2
 	ld c, a            ; Save value2 in c
-	pop af             ; Get value1
-	call Multiply45    ; hl = value1 * 45
-	ld b, h
+	ld a, b            ; Get value1 from b
+	push de            ; Save URL pointer
+	push hl            ; Save output pointer (Multiply45 will overwrite HL!)
+	push bc            ; Save both char values
+	call Multiply45    ; hl = value1 * 45 (destroys HL)
+	pop bc             ; Restore char values
 	ld a, l
-	add a, c           ; a = (value1*45) + value2
+	add a, c           ; a = (value1*45) + value2 (low byte)
 	ld c, a
-	adc a, b
-	sub c
+	ld a, h
+	adc a, 0           ; Add carry to high byte
 	ld b, a            ; bc = pair value
+	pop hl             ; Restore output pointer
 
-	; Write 11 bits
-	pop hl             ; Restore URL pointer
-	inc hl             ; Move past second character
-	push hl
-	ld hl, wQRCodewords
+	; Write 11 bits - HL now correctly points to output buffer
 	ld a, 11
-	call WriteBits
+	call WriteBits     ; Returns updated hl
+
+	; Restore URL pointer and continue
+	pop de             ; Restore URL pointer (now points past both chars)
 
 	; Decrement pair count
 	ld a, [wQRPairCount]
 	dec a
 	ld [wQRPairCount], a
 
-	pop hl             ; Restore URL pointer
 	jr .pair_loop
 
 .pairsDone
 	; 8. Handle remainder character (if odd count)
+	; At this point: DE points past the last processed character
+	;                HL points to current output position
 	ld a, [wQRCharCount]
 	and 1              ; Check if odd
 	jr z, .noRemainder
 
 	; Process last character (6 bits)
-	pop hl             ; hl still points to last+1 char? No, need to get it
-	ld hl, wQRURLBuffer
-	ld a, [wQRCharCount]
-	dec a              ; Index of last character
-	ld d, 0
-	ld e, a
-	add hl, de         ; hl points to last character
-
-	ld a, [hl]
+	; DE already points to the last (unpaired) character
+	ld a, [de]         ; Load last character
+	push hl            ; Save output pointer
 	call LookupAlphanumeric
+	pop hl             ; Restore output pointer
 	jr nc, .error
 
 	ld c, a
 	ld b, 0            ; bc = remainder value
-	ld hl, wQRCodewords
 	ld a, 6
-	call WriteBits
+	call WriteBits     ; Returns updated hl
 
 .noRemainder
 	; 9. Write terminator (up to 4 bits of 0000)
 	; Calculate how many terminator bits to add
+	; HL still points to current output position
 	ld a, [wQRBitPosition]
 	or a
 	jr z, .noTerminator ; If at byte boundary, no terminator needed
@@ -171,7 +182,7 @@ EncodeAlphanumeric::
 	; Add zeros until we reach byte boundary or 4 bits max
 	ld bc, 0           ; Value = 0
 	ld a, 4            ; Max 4 bits
-	ld hl, wQRCodewords
+	; HL already points to current output position, don't reset it
 	call WriteBits
 
 .noTerminator

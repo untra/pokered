@@ -156,7 +156,7 @@ Packs variable-length bit sequences into byte stream.
 
 Our current URLs are **already optimal** - no additional encoding needed:
 ```
-HTTP://GBQR.US/GAME01/AB/001C4EX (32 chars, all alphanumeric)
+HTTP://GBQR.US/GAME01/ABC4/001C4E (32 chars, all alphanumeric)
 ```
 
 **Base45 is reserved** for future binary data compression (e.g., Hall of Fame upload in Phase 9).
@@ -304,7 +304,7 @@ def test_encode_bulbasaur():
 
     # Python reference
     encoder = AlphanumericEncoder()
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     expected = encoder.encode(url)
 
     # Assembly execution
@@ -331,7 +331,7 @@ def test_encode_bulbasaur():
 def test_encode_all_test_vectors():
     """Test all 5 test vectors"""
     test_cases = [
-        ("Bulbasaur", "HTTP://GBQR.US/GAME01/AB/001C4EX"),
+        ("Bulbasaur", "HTTP://GBQR.US/GAME01/ABC4/001C4E"),
         ("Charmander", "HTTP://GBQR.US/GAME01/00/00496EX"),
         ("Squirtle", "HTTP://GBQR.US/GAME01/FF/007FFEX"),
         ("Pikachu", "HTTP://GBQR.US/GAME01/12/02534EX"),
@@ -403,7 +403,7 @@ from tests.qr.gb_harness import GameBoyTestHarness
 harness = GameBoyTestHarness("pokered.gbc")
 
 # Write test URL
-url = "HTTP://GBQR.US/GAME01/AB/001C4EX\0"
+url = "HTTP://GBQR.US/GAME01/ABC4/001C4E\0"
 harness.write_memory(0xC000, [ord(c) for c in url])
 
 # Verify write

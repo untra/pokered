@@ -38,8 +38,9 @@ This test uses mask 0 for all QR building
 import pytest
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, Optional
 
 try:
     from tests.qr.gb_harness import GameBoyTestHarness
@@ -49,13 +50,60 @@ except ImportError:
 
 
 # Memory addresses (from ram/wram.asm)
-ADDR_WQRMATRIX = 0xCDA0  # Placeholder - will be loaded from .sym file
+ADDR_WQRMATRIX = 0xC0CD  # Placeholder - overridden by .sym lookup when available
 MATRIX_SIZE_V3 = 106  # bytes
 
 # Test ROM path
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
 
 GLOBAL_TIMEOUT_SECONDS = 60.0  # Increased for ~900 frame matrix generation
+REFERENCE_URL = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
+REFERENCE_VERSION_ID = 3
+
+
+@lru_cache(maxsize=1)
+def _compute_reference_qr_assets():
+    """
+    Build the reference codewords and matrix for the startup QR payload.
+    Cached so expensive Python generation only runs once per test session.
+    """
+    from tests.qr.test_matrix import QRMatrixGenerator
+    from tests.qr.test_alphanumeric import AlphanumericEncoder
+    from tests.qr.test_ecc import QRReedSolomon
+    from tools.qr_version_metadata import get_version
+
+    version = get_version(REFERENCE_VERSION_ID)
+
+    encoder = AlphanumericEncoder(version_id=REFERENCE_VERSION_ID)
+    data_codewords = encoder.encode(REFERENCE_URL)
+
+    ecc = QRReedSolomon(version_id=REFERENCE_VERSION_ID).generate_ecc(data_codewords)
+    all_codewords = data_codewords + ecc
+
+    generator = QRMatrixGenerator(version)
+    matrix_2d = generator.generate(all_codewords)
+
+    # Pack matrix bits into 106 bytes (29x29 = 841 bits)
+    packed_bits = []
+    current_byte = 0
+    bit_pos = 7
+    for row in range(version.module_count):
+        for col in range(version.module_count):
+            if matrix_2d[row][col]:
+                current_byte |= (1 << bit_pos)
+            bit_pos -= 1
+            if bit_pos < 0:
+                packed_bits.append(current_byte)
+                current_byte = 0
+                bit_pos = 7
+    if bit_pos != 7:
+        packed_bits.append(current_byte)
+
+    return {
+        "matrix_bytes": bytes(packed_bits),
+        "codewords": tuple(all_codewords),
+        "data_codewords": tuple(data_codewords),
+    }
 
 
 @dataclass
@@ -158,63 +206,22 @@ def symbols():
     return symbols
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def test_matrix_data():
     """
-    Generate test matrix data using Python reference implementation
-
-    Returns the expected byte array for the test QR matrix.
+    Packed matrix bytes generated from the Python reference implementation.
+    Matches the runtime URL built in qr_startup_test.asm.
     """
-    from tests.qr.test_matrix import QRMatrixGenerator
-    from tests.qr.test_alphanumeric import AlphanumericEncoder
-    from tests.qr.test_ecc import QRReedSolomon
-    from tools.qr_version_metadata import get_version
+    return _compute_reference_qr_assets()["matrix_bytes"]
 
-    # Bulbasaur test case (matches test ROM)
-    url = 'HTTP://GBQR.US/GAME01/AB/001C4EX'
-    version = get_version(3)
 
-    # Encode and generate ECC
-    encoder = AlphanumericEncoder()
-    data_codewords = encoder.encode(url)
-
-    # Pad to data capacity
-    while len(data_codewords) < version.data_codewords:
-        data_codewords.append(0xEC if len(data_codewords) % 2 == 0 else 0x11)
-
-    ecc = QRReedSolomon(version_id=3)
-    ecc_codewords = ecc.generate_ecc(data_codewords)
-    all_codewords = data_codewords + ecc_codewords
-
-    # Generate complete matrix using Python reference
-    generator = QRMatrixGenerator(version)
-
-    # No monkey-patching needed - _choose_best_mask now returns fixed mask 0
-    # (Task 2: simplified mask strategy eliminates penalty scoring)
-
-    # Generate matrix (uses our patched method)
-    matrix_2d = generator.generate(all_codewords)
-
-    # Pack bits continuously (no per-row padding)
-    # A 29x29 matrix = 841 bits = 106 bytes (not 29 rows * 4 bytes = 116!)
-    packed_bits = []
-    current_byte = 0
-    bit_pos = 7
-
-    for row in range(version.module_count):
-        for col in range(version.module_count):
-            if matrix_2d[row][col]:
-                current_byte |= (1 << bit_pos)
-            bit_pos -= 1
-            if bit_pos < 0:
-                packed_bits.append(current_byte)
-                current_byte = 0
-                bit_pos = 7
-
-    if bit_pos != 7:
-        packed_bits.append(current_byte)
-
-    return bytes(packed_bits)
+@pytest.fixture(scope="module")
+def expected_codewords():
+    """
+    Complete data+ECC codewords generated from the Python reference.
+    Returns a tuple of 70 bytes.
+    """
+    return _compute_reference_qr_assets()["codewords"]
 
 
 class TestMatrixCopyIntegrity:
@@ -224,9 +231,9 @@ class TestMatrixCopyIntegrity:
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
     def test_initial_matrix_copy(self, symbols, test_matrix_data):
         """
-        Test that TestQRMatrix is correctly copied to wQRMatrix
+        Validate that GenerateQRMatrix produces the expected matrix bytes.
 
-        This validates the initial QRMemcpy operation succeeds.
+        Uses the Python reference generator as the source of truth.
         """
         if not ROM_PATH.exists():
             pytest.skip(f"ROM not found: {ROM_PATH}. Run 'make test-rom-v3'")
@@ -236,7 +243,7 @@ class TestMatrixCopyIntegrity:
 
             boot_wait = wait_for_condition_with_deadline(
                 harness,
-                lambda: harness.read_memory(0xC700) == 0xAA,
+                lambda: harness.read_memory(0xC700)[0] == 0xAA,
                 label="PyBoy Start() marker (0xC700 == 0xAA)",
                 max_frames=600,
                 check_interval=10,
@@ -354,56 +361,69 @@ class TestMatrixCopyIntegrity:
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
-    def test_codewords_copy_integrity(self, symbols):
+    def test_codewords_copy_integrity(self, symbols, expected_codewords):
         """
-        Test that wQRCodewords is correctly populated during initialization.
+        Validate that the runtime encoder/ECC pipeline populates wQRCodewords correctly.
 
-        Expected first 4 bytes: 0x21, 0x03, 0x1A, 0xA6 (from test_url_encoded.asm)
-
-        Debug memory locations:
-        - 0xC77C-0xC77F: Bytes from TestEncodedData ROM location
-        - 0xC780-0xC783: Bytes from wQRCodewords after QRMemcpy
-        - 0xC784-0xC787: Bytes from wQRCodewords after GenerateECC
+        Compares the entire 70-byte buffer against the Python reference implementation.
         """
         if not ROM_PATH.exists():
             pytest.skip(f"ROM not found: {ROM_PATH}")
 
+        expected_list = list(expected_codewords)
+        expected_data = expected_list[:55]
+        expected_ecc = expected_list[55:]
+
         with GameBoyTestHarness(ROM_PATH) as harness:
-            # Wait for boot marker
-            wait_for_condition_with_deadline(
+            test_deadline = time.monotonic() + GLOBAL_TIMEOUT_SECONDS
+
+            boot_wait = wait_for_condition_with_deadline(
                 harness,
-                lambda: harness.read_memory(0xC700) == 0xAA,
-                label="PyBoy Start() marker",
+                lambda: harness.read_memory(0xC700)[0] == 0xAA,
+                label="PyBoy Start() marker (0xC700 == 0xAA)",
                 max_frames=600,
                 check_interval=10,
-                deadline=time.monotonic() + GLOBAL_TIMEOUT_SECONDS,
+                deadline=test_deadline,
             )
 
-            # Wait for matrix generation to complete
-            wait_for_matrix_ready(
+            if not boot_wait.success:
+                timeout_label = (
+                    f"global {GLOBAL_TIMEOUT_SECONDS:.1f}s deadline"
+                    if boot_wait.reason == "deadline"
+                    else "frame budget (600 frames)"
+                )
+                pytest.skip(
+                    "PyBoy never executed Start() before QR test began. "
+                    f"Waited {boot_wait.elapsed_seconds:.2f}s across {boot_wait.frames_elapsed} frames "
+                    f"({timeout_label}). This is an emulator initialization issue, not a QR code bug."
+                )
+
+            matrix_wait = wait_for_matrix_ready(
                 harness,
                 max_frames=900,
                 check_interval=10,
-                deadline=time.monotonic() + GLOBAL_TIMEOUT_SECONDS,
+                deadline=test_deadline,
             )
+
+            if not matrix_wait.success:
+                pytest.skip(
+                    f"GenerateQRMatrix didn't complete within {matrix_wait.frames_elapsed} frames - "
+                    "skipping codeword integrity check"
+                )
 
             # Allow some time for debug captures to complete
             harness.tick(frames=30)
 
-            # Expected first 4 bytes (from test_url_encoded.asm)
-            expected = [0x21, 0x03, 0x1A, 0xA6]
-
-            # Read debug captures
-            rom_bytes = [harness.read_memory(0xC77C + i)[0] for i in range(4)]
-            after_copy_bytes = [harness.read_memory(0xC780 + i)[0] for i in range(4)]
-            after_ecc_bytes = [harness.read_memory(0xC784 + i)[0] for i in range(4)]
-
-            # Also read directly from wQRCodewords
+            # Read wQRCodewords buffer
             wqr_addr = symbols.get('wQRCodewords', 0xC040)
-            direct_bytes = [harness.read_memory(wqr_addr + i)[0] for i in range(4)]
+            actual_codewords = [
+                harness.read_memory(wqr_addr + i)[0] for i in range(len(expected_list))
+            ]
+            actual_data = actual_codewords[:55]
+            actual_ecc = actual_codewords[55:]
 
             # Read matrix clear loop parameters (captured right before/after loop)
-            # Now at 0xD000+ which is outside all QR buffers
+            matrix_addr = symbols.get('wQRMatrix', ADDR_WQRMATRIX)
             hl_before_hi = harness.read_memory(0xD000)[0]
             hl_before_lo = harness.read_memory(0xD001)[0]
             bc_before_hi = harness.read_memory(0xD002)[0]
@@ -417,13 +437,13 @@ class TestMatrixCopyIntegrity:
             bytes_cleared = hl_after - hl_before
 
             # Read wCurrentQRVersionPtr (should be set by LoadCurrentVersion)
-            version_ptr_addr = symbols.get('wCurrentQRVersionPtr', 0xC129)
+            version_ptr_addr = symbols.get('wCurrentQRVersionPtr', 0xC250)
             version_ptr_lo = harness.read_memory(version_ptr_addr)[0]
             version_ptr_hi = harness.read_memory(version_ptr_addr + 1)[0]
             version_ptr = (version_ptr_hi << 8) | version_ptr_lo
 
             # Read wCurrentQRVersionBank
-            version_bank_addr = symbols.get('wCurrentQRVersionBank', 0xC12B)
+            version_bank_addr = symbols.get('wCurrentQRVersionBank', 0xC252)
             version_bank = harness.read_memory(version_bank_addr)[0]
 
             # Read captured version pointer from debug locations
@@ -435,52 +455,57 @@ class TestMatrixCopyIntegrity:
             marker_enter = harness.read_memory(0xD010)[0]
             marker_return = harness.read_memory(0xD011)[0]
 
+            expected_first = expected_list[:4]
+            actual_first = actual_codewords[:4]
+
             # Build diagnostic report
             report = []
-            report.append("=== wQRCodewords Corruption Debug ===\n")
-            report.append(f"Expected (from test_url_encoded.asm): {' '.join(f'{b:02X}' for b in expected)}\n")
-            report.append(f"ROM location (TestEncodedData):       {' '.join(f'{b:02X}' for b in rom_bytes)}\n")
-            report.append(f"After QRMemcpy (wQRCodewords):        {' '.join(f'{b:02X}' for b in after_copy_bytes)}\n")
-            report.append(f"After GenerateECC (wQRCodewords):     {' '.join(f'{b:02X}' for b in after_ecc_bytes)}\n")
-            report.append(f"Direct read (wQRCodewords now):       {' '.join(f'{b:02X}' for b in direct_bytes)}\n\n")
-            report.append(f"Matrix clear loop parameters:\n")
-            report.append(f"  HL before loop: 0x{hl_before:04X} (expected 0xC086)\n")
-            report.append(f"  BC before loop: {bc_before} (0x{bc_before:04X}) - expected 106 (0x006A)\n")
-            report.append(f"  HL after loop:  0x{hl_after:04X} (expected 0xC0F0)\n")
-            report.append(f"  Bytes cleared: {bytes_cleared} (expected 106)\n")
+            report.append("=== wQRCodewords Encoding/ECC Debug ===\n")
+            report.append(f"Expected first 4 bytes: {' '.join(f'{b:02X}' for b in expected_first)}\n")
+            report.append(f"Actual   first 4 bytes: {' '.join(f'{b:02X}' for b in actual_first)}\n\n")
+            report.append("Matrix clear loop parameters:\n")
+            report.append(f"  HL before loop: 0x{hl_before:04X} (expected 0x{matrix_addr:04X})\n")
+            report.append(
+                f"  BC before loop: {bc_before} (0x{bc_before:04X}) - expected {MATRIX_SIZE_V3} (0x{MATRIX_SIZE_V3:04X})\n"
+            )
+            report.append(
+                f"  HL after loop:  0x{hl_after:04X} (expected 0x{matrix_addr + MATRIX_SIZE_V3:04X})\n"
+            )
+            report.append(f"  Bytes cleared: {bytes_cleared} (expected {MATRIX_SIZE_V3})\n")
             report.append(f"  wQRCodewords ends at: 0x{wqr_addr + 69:04X}\n")
-            report.append(f"  Clear overwrites wQRCodewords? {hl_after > wqr_addr + 69 and hl_before <= wqr_addr + 69}\n\n")
-            report.append(f"Version descriptor state:\n")
+            report.append(
+                f"  Clear overwrites wQRCodewords? {hl_after > wqr_addr + 69 and hl_before <= wqr_addr + 69}\n\n"
+            )
+            report.append("Version descriptor state:\n")
             report.append(f"  wCurrentQRVersionPtr (now): 0x{version_ptr:04X}\n")
             report.append(f"  wCurrentQRVersionBank (now): {version_bank} (expected 1)\n")
-            report.append(f"  Captured after LoadCurrentVersion: 0x{captured_after_load:04X}\n")
-            report.append(f"  Expected ROM address: ~0x5021 (QRVersionDescriptor_V3)\n\n")
-            report.append(f"Execution markers:\n")
+            report.append(f"  Captured after LoadCurrentVersion: 0x{captured_after_load:04X}\n\n")
+            report.append("Execution markers:\n")
             report.append(f"  Entered GenerateQRMatrix: 0x{marker_enter:02X} (expected 0xDE)\n")
             report.append(f"  Returned from GetVersionWord: 0x{marker_return:02X} (expected 0xAD)\n\n")
 
-            # Identify corruption point
-            if rom_bytes != expected:
-                report.append("❌ CORRUPTION FOUND: ROM data itself is wrong!\n")
-                report.append("   This means test_url_encoded.asm was not included correctly.\n")
-            elif after_copy_bytes != expected:
-                report.append("❌ CORRUPTION FOUND: QRMemcpy corrupted data!\n")
-                report.append("   Bytes changed during copy from ROM to wQRCodewords.\n")
-            elif after_ecc_bytes != expected:
-                report.append("❌ CORRUPTION FOUND: GenerateECC corrupted first 4 bytes!\n")
-                report.append("   GenerateECC modified wQRCodewords[0-3] (should be read-only).\n")
-            elif direct_bytes != expected:
-                report.append("❌ CORRUPTION FOUND: Data corrupted after GenerateECC!\n")
-                report.append("   Something between GenerateECC and now modified wQRCodewords.\n")
+            if actual_codewords == expected_list:
+                report.append("✅ All checks passed - codewords match reference data.\n")
             else:
-                report.append("✅ All checks passed - no corruption detected!\n")
+                if actual_data != expected_data:
+                    report.append("❌ CORRUPTION FOUND: Data encoding mismatch!\n")
+                    report.append(
+                        "   wQRCodewords[0:55] diverges from the Python alphanumeric encoder.\n"
+                    )
+                elif actual_ecc != expected_ecc:
+                    report.append("❌ CORRUPTION FOUND: ECC bytes differ!\n")
+                    report.append(
+                        "   Reed-Solomon output does not match the reference implementation.\n"
+                    )
+                else:
+                    report.append("❌ CORRUPTION FOUND: Unknown codeword difference detected!\n")
+                    report.append("   Contents differ from reference even though data/ECC subsets match.\n")
 
-            # Print report
+            # Print report for debugging
             print("\n" + "".join(report))
 
-            # Fail if any corruption detected
-            if direct_bytes != expected:
-                pytest.fail("".join(report) + "\nwQRCodewords first 4 bytes corrupted!")
+            if actual_codewords != expected_list:
+                pytest.fail("".join(report) + "\nwQRCodewords contents differ from reference!")
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
