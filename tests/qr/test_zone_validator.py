@@ -4,7 +4,7 @@ QR Code Zone-by-Zone Validator
 Tests each QR component independently to isolate failures:
 - Finder patterns (3 corners)
 - Timing patterns (row 6 + col 6)
-- Alignment pattern (center at 20,20)
+- Alignment pattern (center at 22,22)
 - Format information (around finders)
 - Data area (all non-reserved modules)
 
@@ -222,7 +222,7 @@ def check_alignment_pattern(asm_matrix: list, python_matrix: list) -> bool:
     print(f"\n{status_icon} Alignment pattern: {matches}/{total} modules correct")
 
     if not pass_status:
-        print(f"   Mismatches at (relative to 20,20): {mismatches}")
+        print(f"   Mismatches at (relative to 22,22): {mismatches}")
         print_zone_comparison(asm_zone, py_zone, "Alignment Pattern")
 
     return pass_status
@@ -288,47 +288,95 @@ def check_format_info(asm_matrix: list, python_matrix: list) -> bool:
     return all_pass
 
 
-def check_data_area(asm_matrix: list, python_matrix: list,
+call_count = 0
+
+def check_data_area_debug(asm_matrix: list, python_matrix: list,
                     generator: QRMatrixGenerator) -> bool:
     """
     Check all data area modules (non-reserved)
 
     Uses QRMatrixGenerator._is_reserved() to identify data modules
     """
+    global call_count
+    call_count += 1
     print("\n" + "="*60)
     print("ZONE 5: DATA AREA (all non-reserved modules)")
     print("="*60)
+    print(f"DEBUG: ENTER check_data_area. ID: {id(check_data_area_debug)}. Call count: {call_count}")
 
     data_matches = 0
     data_total = 0
-    data_mismatches = []
+    my_mismatches = []
 
+    prev_len = 0
+    print("DEBUG: STARTING LOOP")
     for row in range(MATRIX_SIZE):
         for col in range(MATRIX_SIZE):
             if not generator._is_reserved(row, col):
                 data_total += 1
+                if row == 0 and col == 17:
+                    print(f"DEBUG: check_data_area (0, 17) -> ASM={asm_matrix[row][col]} ({type(asm_matrix[row][col])}), PY={python_matrix[row][col]} ({type(python_matrix[row][col])})")
+                    print(f"DEBUG: Equality check: {asm_matrix[row][col] == python_matrix[row][col]}")
+                    print(f"DEBUG: List len before check: {len(my_mismatches)}")
+                
                 if asm_matrix[row][col] == python_matrix[row][col]:
                     data_matches += 1
+                    if row == 0 and col == 17:
+                        print("DEBUG: Match found for (0, 17)")
                 else:
-                    data_mismatches.append((row, col))
+                    my_mismatches.append((row, col))
+                    if row == 0 and col == 17:
+                        print(f"DEBUG: Appended (0, 17) to mismatches! ASM={asm_matrix[row][col]}, PY={python_matrix[row][col]}")
+                    
+                if row == 0 and col == 17:
+                    print(f"DEBUG: List len after check: {len(my_mismatches)}")
+            
+            if len(my_mismatches) != prev_len:
+                print(f"DEBUG: List grew! Added: {my_mismatches[-1]} at row={row}, col={col}")
+                print(f"DEBUG: Current list size: {len(my_mismatches)}")
+                prev_len = len(my_mismatches)
+    print("DEBUG: ENDING LOOP")
+    print(f"DEBUG: List size at ENDING LOOP: {len(my_mismatches)}")
+    print(f"DEBUG: List content at ENDING LOOP: {my_mismatches}")
+    print(f"DEBUG: data_matches={data_matches}, data_total={data_total}")
 
     pass_status = data_matches == data_total
+    print(f"DEBUG: pass_status={pass_status}")
     status_icon = "✅" if pass_status else "❌"
 
     percent_correct = (data_matches / data_total * 100) if data_total > 0 else 0
     print(f"\n{status_icon} Data area: {data_matches}/{data_total} modules correct ({percent_correct:.1f}%)")
 
-    if not pass_status:
-        print(f"   Total mismatches: {len(data_mismatches)}")
-        print(f"   First 20 mismatches: {data_mismatches[:20]}")
+    print(f"DEBUG: check_data_area finished. Mismatches: {len(my_mismatches)}")
+    print(f"DEBUG: Full mismatches: {my_mismatches}")
+    if my_mismatches:
+        print(f"DEBUG: First mismatch: {my_mismatches[0]}")
+        fr, fc = my_mismatches[0]
+        print(f"DEBUG: At error report -> ASM={asm_matrix[fr][fc]}, PY={python_matrix[fr][fc]}")
+    print(f"   Total mismatches: {len(my_mismatches)}")
+    print(f"   First 20 mismatches: {my_mismatches[:20]}")
 
-        # Show first divergence
-        if data_mismatches:
-            first_row, first_col = data_mismatches[0]
-            asm_val = '█' if asm_matrix[first_row][first_col] else ' '
-            py_val = '█' if python_matrix[first_row][first_col] else ' '
-            print(f"\n   First divergence at ({first_row}, {first_col}):")
-            print(f"     ASM={asm_val}, Python={py_val}")
+    # Show first divergence
+    if my_mismatches:
+        first_row, first_col = my_mismatches[0]
+        asm_val = '█' if asm_matrix[first_row][first_col] else ' '
+        py_val = '█' if python_matrix[first_row][first_col] else ' '
+        print(f"\n   First divergence at ({first_row}, {first_col}):")
+        print(f"   ASM: [{asm_val}] (Value: {asm_matrix[first_row][first_col]})")
+        print(f"   PY:  [{py_val}] (Value: {python_matrix[first_row][first_col]})")
+        
+        # Show surrounding context
+        print("\n   Context (ASM vs PY):")
+        for r in range(max(0, first_row-2), min(MATRIX_SIZE, first_row+3)):
+            asm_row = ""
+            py_row = ""
+            for c in range(max(0, first_col-2), min(MATRIX_SIZE, first_col+3)):
+                marker = "!" if r == first_row and c == first_col else " "
+                asm_char = '█' if asm_matrix[r][c] else '.'
+                py_char = '█' if python_matrix[r][c] else '.'
+                asm_row += f"{marker}{asm_char} "
+                py_row += f"{marker}{py_char} "
+            print(f"   R{r:02d}: {asm_row} | {py_row}")
 
     return pass_status
 
@@ -391,6 +439,7 @@ def test_qr_zones():
     generator = QRMatrixGenerator(version_meta=version_meta)
     python_matrix = generator.generate(codewords)
     print("✓ Python reference generated")
+    print(f"DEBUG: python_matrix[0][17] = {python_matrix[0][17]}")
 
     # Run ASM matrix generation in emulator
     print("\nRunning ASM matrix generation in emulator...")
@@ -413,13 +462,116 @@ def test_qr_zones():
         asm_matrix = bytes_to_matrix(asm_bytes)
         print("✓ Matrix read from emulator")
 
+        # DEBUG: Read diagnostic values for (0, 18) and (0, 17)
+        byte_idx_0_18 = harness.read_memory(0xD004, 1)[0]
+        bit_pos_0_18 = harness.read_memory(0xD005, 1)[0]
+        reserved_0_18 = harness.read_memory(0xD006, 1)[0]
+        
+        byte_idx_0_17 = harness.read_memory(0xD007, 1)[0]
+        bit_pos_0_17 = harness.read_memory(0xD008, 1)[0]
+        reserved_0_17 = harness.read_memory(0xD009, 1)[0]
+
+        print(f"\nDEBUG: (0, 18) -> ByteIdx={byte_idx_0_18}, BitPos={bit_pos_0_18}, Reserved={reserved_0_18}")
+        print(f"DEBUG: (0, 17) -> ByteIdx={byte_idx_0_17}, BitPos={bit_pos_0_17}, Reserved={reserved_0_17}")
+        
+        # CRITICAL DEBUG: Read wQRModuleCount values from key addresses
+        ptr_low = harness.read_memory(0xD1D0, 1)[0]
+        ptr_high = harness.read_memory(0xD1D1, 1)[0]
+        ptr_bank = harness.read_memory(0xD1D2, 1)[0]
+        getmodule_return = harness.read_memory(0xD1E0, 1)[0]
+        after_write = harness.read_memory(0xD1E1, 1)[0]
+        wqr_before_call = harness.read_memory(0xD1F0, 1)[0]
+        cached_before_call = harness.read_memory(0xD1F1, 1)[0]
+        wqr_at_entry = harness.read_memory(0xD1F2, 1)[0]
+        print(f"\nCRITICAL DEBUG: wQRModuleCount corruption trace:")
+        print(f"  wCurrentQRVersionPtr ($D1D0-D1): ${ptr_high:02X}{ptr_low:02X}")
+        print(f"  wCurrentQRVersionBank ($D1D2): {ptr_bank}")
+        print(f"  GetModuleCount returned ($D1E0): {getmodule_return}")
+        print(f"  After write to wQRModuleCount ($D1E1): {after_write}")
+        print(f"  Before PlaceDataModules call ($D1F0): {wqr_before_call}")
+        print(f"  wQRCachedModuleCount before call ($D1F1): {cached_before_call}")
+        print(f"  At PlaceDataModules entry ($D1F2): {wqr_at_entry}")
+        if ptr_high == 0 and ptr_low == 0:
+            print(f"  ❌ wCurrentQRVersionPtr is NULL - LoadCurrentVersion not called or corrupted!")
+        elif ptr_bank == 0:
+            print(f"  ❌ wCurrentQRVersionBank is 0 - bank not set!")
+        elif getmodule_return == 0:
+            print(f"  ❌ GetModuleCount returned 0 - descriptor read failed!")
+        elif after_write == 0:
+            print(f"  ❌ Corrupted immediately after write!")
+        elif wqr_before_call == 0:
+            print(f"  ❌ Corrupted between write and PlaceDataModules call!")
+        else:
+            print(f"  ✅ Value preserved correctly!")
+
+        # CRITICAL DEBUG: Read checkpoint values
+        cp1 = harness.read_memory(0xD230, 1)[0]
+        cp2 = harness.read_memory(0xD231, 1)[0]
+        cp3 = harness.read_memory(0xD232, 1)[0]
+        cp4 = harness.read_memory(0xD233, 1)[0]
+        wqr_before_e_load = harness.read_memory(0xD221, 1)[0]
+        reg_e = harness.read_memory(0xD220, 1)[0]
+        
+        print(f"\nwQRModuleCount checkpoints:")
+        print(f"  CP1 (after zero wQRByteIndex): {cp1}")
+        print(f"  CP2 (after load wQRCurrentByte): {cp2}")
+        print(f"  CP3 (after debug dump): {cp3}")
+        print(f"  CP4 (after direction init): {cp4}")
+        print(f"  Final (before E load): {wqr_before_e_load}")
+        print(f"Register E (cached module count): {reg_e} (should be 29)")
+        
+        print(f"\nASM First 5 Placements:")
+        for i in range(5):
+            row = harness.read_memory(0xD210 + i*2, 1)[0]
+            col = harness.read_memory(0xD211 + i*2, 1)[0]
+            print(f"  {i}: ({row}, {col})")
+        
+        # Python expected first 5
+        print(f"\nPython Expected First 5 Placements:")
+        print(f"  0: (28, 28)")
+        print(f"  1: (28, 27)")  
+        print(f"  2: (27, 28)")
+        print(f"  3: (27, 27)")
+        print(f"  4: (26, 28)")
+
+        # Check what Python thinks should be at (0, 17)
+        print(f"DEBUG: codewords[32] = {codewords[32]} (Binary: {bin(codewords[32])})")
+        
+        # Simulate zigzag to find (0, 17)
+        gen = QRMatrixGenerator(version_meta=version_meta)
+        # We need to access the internal placement logic or replicate it
+        # Replicating for debug:
+        size = gen.size
+        bit_idx = 0
+        col = size - 1
+        direction = -1
+        found = False
+        
+        while col > 0:
+            if col == 6: col -= 1
+            for _ in range(size):
+                row = size - 1 - _ if direction == -1 else _
+                for c in [col, col - 1]:
+                    if not gen._is_reserved(row, c):
+                        if row == 0 and c == 17:
+                            found = True
+                            byte_idx = bit_idx // 8
+                            bit_offset = 7 - (bit_idx % 8)
+                            print(f"DEBUG: Python expects (0, 17) to be Byte {byte_idx}, Bit {bit_offset} (Mask {1<<bit_offset})")
+                        bit_idx += 1
+            col -= 2
+            direction *= -1
+            
+        if not found:
+            print("DEBUG: Python did not visit (0, 17) as data module!")
+
     # Run zone validators
     results = {
         "finders": check_finder_patterns(asm_matrix, python_matrix),
         "timing": check_timing_patterns(asm_matrix, python_matrix),
         "alignment": check_alignment_pattern(asm_matrix, python_matrix),
         "format": check_format_info(asm_matrix, python_matrix),
-        "data": check_data_area(asm_matrix, python_matrix, generator)
+        "data": check_data_area_debug(asm_matrix, python_matrix, generator)
     }
 
     # Summary

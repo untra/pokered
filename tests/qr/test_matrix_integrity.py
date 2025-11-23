@@ -178,7 +178,7 @@ def wait_for_matrix_ready(
     """
     return wait_for_condition_with_deadline(
         harness,
-        lambda: harness.read_memory(0xC613) == 0xFF,
+        lambda: harness.read_memory(0xC613)[0] == 0xFF,
         label="GenerateQRMatrix completion (0xC613 == 0xFF)",
         max_frames=max_frames,
         check_interval=check_interval,
@@ -303,12 +303,21 @@ class TestMatrixCopyIntegrity:
 
                 # Add breadcrumb state
                 error_msg += "Breadcrumb state:\n"
-                error_msg += f"  Entry marker (0xC600): 0x{breadcrumb_entry:02X} (expected 0xDD)\n"
-                error_msg += f"  ECC complete (0xC610): 0x{breadcrumb_ecc:02X} (expected 0xAA)\n"
-                error_msg += f"  Before Matrix (0xC612): 0x{breadcrumb_before_matrix:02X} (expected 0xDD)\n"
-                error_msg += f"  After Matrix (0xC613): 0x{breadcrumb_after_matrix:02X} (expected 0xFF)\n"
-                error_msg += f"  ApplyMask watchdog (0xC5F3): 0x{watchdog_apply_mask:02X}\n"
-                error_msg += f"  PlaceData watchdog (0xC519): 0x{watchdog_data_modules:02X}\n"
+                error_msg += f"  Entry marker (0xC600): 0x{breadcrumb_entry[0]:02X} (expected 0xDD)\n"
+                error_msg += f"  ECC complete (0xC610): 0x{breadcrumb_ecc[0]:02X} (expected 0xAA)\n"
+                error_msg += f"  Before Matrix (0xC612): 0x{breadcrumb_before_matrix[0]:02X} (expected 0xDD)\n"
+                error_msg += f"  After Matrix (0xC613): 0x{breadcrumb_after_matrix[0]:02X} (expected 0xFF)\n"
+                error_msg += f"  ApplyMask watchdog (0xC5F3): 0x{watchdog_apply_mask[0]:02X}\n"
+                error_msg += f"  PlaceData watchdog (0xC519): 0x{watchdog_data_modules[0]:02X}\n"
+
+                # Read newly added debug variables
+                debug_temp_row = harness.read_memory(symbols.get('wQRDebugTempRow', 0xC1B7))
+                debug_temp_col = harness.read_memory(symbols.get('wQRDebugTempCol', 0xC1B8))
+
+                error_msg += f"  wQRDebugTempRow: 0x{debug_temp_row[0]:02X}\n"
+                error_msg += f"  wQRDebugTempCol: 0x{debug_temp_col[0]:02X}\n"
+                error_msg += f"  wQRDebugPreCallRow: 0x{harness.read_memory(symbols.get('wQRDebugPreCallRow', 0xC1B9))[0]:02X}\n"
+                error_msg += f"  wQRDebugPreCallCol: 0x{harness.read_memory(symbols.get('wQRDebugPreCallCol', 0xC1BA))[0]:02X}\n\n"
 
                 pytest.fail(error_msg)
 

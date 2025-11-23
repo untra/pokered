@@ -127,7 +127,6 @@ The QR code system is a **descriptor-driven, multi-version architecture** design
 
 5. **Test Infrastructure**
    - **Python reference implementations** (`tests/qr/test_*.py`) - Define expected outputs
-   - **Test fixtures** (`data/qr/test_fixtures_*.asm`) - Generated from Python via `tools/qr_gen_fixtures.py`
    - **Minimal test ROMs** (`qr_test_rom*.asm`) - Boot directly to QR tests, no game initialization
    - **Sameboy integration tests** (`tests/qr/test_asm_matrix_generation.py`) - Validate ASM output in emulator
 

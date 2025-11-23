@@ -10,7 +10,7 @@ This is the most complex component, involving:
 
 QR Code V3 Specifications (default runtime target):
 - Size: 29x29 modules
-- Alignment pattern: 1 at position (20, 20)
+- Alignment pattern: 1 at position (22, 22)
 - Error correction: Level L
 - Format: 15 bits (ECC level + mask pattern + error correction)
 """
@@ -339,7 +339,10 @@ class QRMatrixGenerator:
                 for c in [col, col - 1]:
                     if not self._is_reserved(row, c):
                         if bit_idx < len(bits):
-                            self.matrix[row][c] = bits[bit_idx]
+                            val = bits[bit_idx]
+                            self.matrix[row][c] = val
+                            if row == 0 and c == 17:
+                                print(f"DEBUG_PY: Placing bit {val} at (0, 17). BitIdx={bit_idx}")
                             bit_idx += 1
 
             # Move to next 2-column strip
@@ -435,7 +438,12 @@ class QRMatrixGenerator:
             for col in range(self.size):
                 if not self._is_reserved(row, col):
                     if self._should_invert_mask(mask_idx, row, col):
+                        if row == 0 and col == 17:
+                            print(f"DEBUG_PY: Inverting (0, 17) due to mask {mask_idx}")
                         self.matrix[row][col] ^= 1
+                    else:
+                        if row == 0 and col == 17:
+                            print(f"DEBUG_PY: NOT inverting (0, 17) due to mask {mask_idx}")
 
     def _write_format_info(self, mask_idx: int):
         """
@@ -619,7 +627,7 @@ def test_reserved_detection():
     assert gen._is_reserved(15, 6) == True  # Timing column
 
     # Alignment should be reserved
-    assert gen._is_reserved(20, 20) == True  # Alignment center
+    assert gen._is_reserved(22, 22) == True  # Alignment center
 
     # Data area should not be reserved
     assert gen._is_reserved(15, 15) == False

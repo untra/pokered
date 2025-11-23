@@ -274,8 +274,17 @@ INCLUDE "data/qr/qr_format_info.asm"
 
 SECTION "QR Code WRAM", WRAM0
 
+; buffer for tiles that are visible on screen (20×18 = 360 bytes)
+wTileMap:: ds 360
+
+; QR Code critical variables (defined outside UNION to prevent corruption)
+; CRITICAL: These MUST match the order and position in ram/wram.asm lines 166-167
+; The PlaceDataModules code uses these symbol addresses from ram/wram.asm!
+wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across matrix operations
+wQRCachedModuleCount:: ds 1    ; Cached module count for data placement zigzag loop
+
 ; QR Code buffers overlaying a 480-byte buffer (UNION structure from ram/wram.asm)
-; This layout MUST match ram/wram.asm lines 185-227 exactly
+; This layout MUST; buffer for tiles that are visible on screen
 UNION
 ; Placeholder for wTileMapBackup compatibility (480 bytes)
 wTileMapBackup:: ds 480
@@ -284,9 +293,8 @@ NEXTU
 INCLUDE "ram/qr_wram.inc"
 ENDU
 
-; QR version descriptor pointer (placed outside UNION to prevent corruption)
-; CRITICAL: These must be outside the wTileMapBackup UNION to prevent ClearQRMatrix
-; from overwriting them. Per ram/qr_wram.inc lines 5-7, these MUST be defined here.
+; Additional QR variables that aren't in qr_wram.inc
+; CRITICAL: These must also be outside UNION to prevent buffer clears from overwriting
 wCurrentQRVersionPtr:: ds 2    ; Address of descriptor (16-bit)
 wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor
 

@@ -400,7 +400,6 @@ INCLUDE "engine/qr/qr_main.asm"
 INCLUDE "examples/qr/qr_url_pokemon.asm"
 
 ; Test fixtures (data only, no code duplication)
-INCLUDE "data/qr/test_fixtures.asm"
 
 ; Note: qr_intro.asm is in engine/movie/ for execution-time grouping with intro.asm
 ; Note: qr_ecc_test.asm and qr_startup_test.asm are only for test ROMs

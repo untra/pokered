@@ -156,6 +156,16 @@ SECTION "Tilemap", WRAM0
 ; buffer for tiles that are visible on screen (20 columns by 18 rows)
 wTileMap:: ds SCREEN_AREA
 
+; QR Code critical variables (defined outside UNION to prevent corruption)
+; These variables must persist across the entire QR generation pipeline and
+; cannot be inside the UNION that overlaps with serial/tilemap buffers.
+; wQRModuleCount is read by IsModuleReserved 100+ times during data placement.
+; If it gets zeroed mid-generation (e.g., by clearing wSerialPatchLists),
+; the zigzag placement algorithm desyncs, causing all subsequent bits to be
+; placed in wrong positions. This was the root cause of the "bit 150 sync bug".
+wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across matrix operations
+wQRCachedModuleCount:: ds 1    ; Cached module count for data placement zigzag loop
+
 ; This union historically targeted 480 bytes.
 UNION
 ; buffer for temporarily saving and restoring current screen's tiles

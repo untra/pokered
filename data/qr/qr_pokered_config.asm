@@ -58,8 +58,8 @@ DEF QR_DISPLAY_COL        EQU 8         ; Start column (0-16)
 ; QR_BASE_URL: String literal (no quotes in DEF, used in data section)
 ; QR_BASE_URL_LENGTH: Length of base URL string
 
-DEF QR_BASE_URL           EQUS "\"HTTP://GBQR.US/GAME0\""  ; 21 characters
-DEF QR_BASE_URL_LENGTH    EQU 21
+DEF QR_BASE_URL           EQUS "HTTP://GBQR.US/GAME0"  ; 20 characters
+DEF QR_BASE_URL_LENGTH    EQU 20
 
 ; ------------------------------------------------------------------------------
 ; Display Settings
@@ -88,7 +88,19 @@ DEF QR_BG_PALETTE         EQU %11100100  ; Black/dark/light/white
 ;   1 = Enabled (allocates wQRDebugCoords + wQRDebugInstrumentation for debugging)
 
 DEF QR_URL_BUFFER_SIZE    EQU 64        ; URL buffer (48-64 bytes)
-DEF QR_ENABLE_DEBUG_BUFFER EQU 1        ; Debug buffer (0=off, 1=on) - Re-enabled for debugging
+DEF QR_ENABLE_DEBUG_BUFFER EQU 0        ; Debug buffer (0=off, 1=on) - Production: disabled
+
+; QR_DEBUG_STOP_AFTER_PHASE: Stop matrix generation at specific phase for visual inspection
+;   0 = Run to completion (normal operation - production default)
+;   1 = Stop after ClearMatrix (should show blank screen)
+;   2 = Stop after PlaceFinderPatterns (should show 3 finder patterns)
+;   3 = Stop after PlaceSeparators (should show finders + white separators)
+;   4 = Stop after PlaceTimingPatterns (should show + timing lines)
+;   5 = Stop after PlaceAlignmentPattern (should show + alignment pattern)
+;   6 = Stop after PlaceDataModules (should show + data bits)
+;   7 = Stop after ApplyFixedMask (should show + mask applied)
+;   8 = Stop after WriteFormatInfo (should show complete QR code)
+DEF QR_DEBUG_STOP_AFTER_PHASE EQU 0     ; Production: run full pipeline
 
 ; ==============================================================================
 ; RAM Footprint Summary (V3-L DMG)

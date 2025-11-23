@@ -42,8 +42,12 @@ ENDC
 	ld [wCurrentQRVersionPtr + 1], a
 
 	; Store descriptor bank using RGBDS BANK() function
+	; Store descriptor bank using RGBDS BANK() function
 	ld a, BANK(QRVersionDescriptor_V3)
 	ld [wCurrentQRVersionBank], a
+
+	; Copy alignment table to WRAM (safe access for IsModuleReserved)
+	call LoadAlignmentTableToWRAM
 
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 	call Debug_LoadCurrentVersionVerify
@@ -75,152 +79,13 @@ EnsureQRVersionLoaded::
 	jp LoadCurrentVersion
 
 
-; Get single-byte field from current version descriptor
-; Input:
-;   - a: Field offset (use QR_VERSION_FIELD_* constants)
-; Output:
-;   - a: Field value (8-bit)
-; Destroys: hl
-GetVersionByte::
-	push bc
-	push de
-	; Save offset in c
-	ld c, a
-
-	; Switch to descriptor bank
-	ldh a, [hLoadedROMBank]
-	; Save current bank in d
-	ld d, a
-	ld a, [wCurrentQRVersionBank]
-	ldh [hLoadedROMBank], a
-	ld [rROMB], a
-
-	; Load descriptor pointer into hl
-	ld a, [wCurrentQRVersionPtr]
-	ld l, a
-	ld a, [wCurrentQRVersionPtr + 1]
-	ld h, a
-
-	; Add offset
-	ld b, 0
-	add hl, bc
-
-	; Read byte
-	ld a, [hl]
-	; Save result in b
-	ld b, a
-
-	; Restore original bank
-	ld a, d
-	ldh [hLoadedROMBank], a
-	ld [rROMB], a
-
-	; Return result
-	ld a, b
-	pop de
-	pop bc
-	ret
+; GetVersionByte moved to home/qr.asm
 
 
-; Get 16-bit word field from current version descriptor
-; Input:
-;   - a: Field offset (use QR_VERSION_FIELD_* constants)
-; Output:
-;   - bc: Field value (16-bit, little-endian)
-; Destroys: hl, a
-GetVersionWord::
-	push de
-	; Save offset in e
-	ld e, a
-
-	; Switch to descriptor bank
-	ldh a, [hLoadedROMBank]
-	; Save current bank on stack
-	push af
-
-	ld a, [wCurrentQRVersionBank]
-	ldh [hLoadedROMBank], a
-	ld [rROMB], a
-
-	; Load descriptor pointer into hl
-	ld a, [wCurrentQRVersionPtr]
-	ld l, a
-	ld a, [wCurrentQRVersionPtr + 1]
-	ld h, a
-
-	; Add offset
-	ld d, 0
-	add hl, de
-
-	; Read word (little-endian)
-	ld a, [hli]
-	ld c, a
-	ld a, [hl]
-	ld b, a
-
-	; Restore original bank
-	pop af
-	ldh [hLoadedROMBank], a
-	ld [rROMB], a
-
-	pop de
-	ret
+; GetVersionWord moved to home/qr.asm
 
 
-; Get pointer field from current version descriptor
-; Reads a 16-bit pointer stored at the given offset
-; Input:
-;   - a: Field offset (use QR_VERSION_FIELD_* constants)
-; Output:
-;   - hl: Pointer value (16-bit address)
-; Destroys: a, bc
-GetVersionPointer::
-	push bc                          ; CRITICAL FIX: Save BC (caller may rely on it)
-	push de
-	; Save offset in e
-	ld e, a
-
-	; Switch to descriptor bank
-	ldh a, [hLoadedROMBank]
-	; Save current bank in d
-	ld d, a
-
-	ld a, [wCurrentQRVersionBank]
-	ldh [hLoadedROMBank], a
-	ld [rROMB], a
-
-	; Load descriptor pointer into bc
-	ld a, [wCurrentQRVersionPtr]
-	ld c, a
-	ld a, [wCurrentQRVersionPtr + 1]
-	ld b, a
-
-	; Add offset to bc
-	ld h, b
-	ld l, c
-	push de                          ; Save old bank (d) on stack
-	ld d, 0
-	add hl, de
-	pop de                           ; Restore d (old bank)
-
-	; Read pointer (little-endian)
-	ld a, [hli]
-	ld c, a
-	ld a, [hl]
-	ld b, a
-
-	; Return in hl
-	ld h, b
-	ld l, c
-
-	; Restore original bank
-	ld a, d
-	ldh [hLoadedROMBank], a
-	ld [rROMB], a
-
-	pop de
-	pop bc                           ; CRITICAL FIX: Restore BC
-	ret
+; GetVersionPointer moved to home/qr.asm
 
 
 ; ============================================================
@@ -301,8 +166,8 @@ GetTilemapCol::
 ; Get alignment pattern table pointer
 ; Output: hl = pointer to alignment table (first byte = count)
 GetAlignmentTablePtr::
-	ld a, QR_VERSION_FIELD_ALIGNMENT_PTR
-	call GetVersionPointer
+	; Return WRAM buffer address (populated by LoadCurrentVersion)
+	ld hl, wQRAlignmentTable
 	ret
 
 

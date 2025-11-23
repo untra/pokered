@@ -4,7 +4,11 @@ This file provides a comprehensive overview of the `pokered` project, serving as
 
 ## Project Overview
 
-This repository contains a **disassembly of Pokémon Red and Blue** for the Nintendo Game Boy. The project's primary goal is to provide a complete, buildable source code for the original games written in Game Boy assembly (RGBASM). A significant ongoing effort within this fork is the integration of a **portable QR code generation library** capable of generating scannable QR codes at runtime on original Game Boy (DMG) hardware. This library aims to support QR Code Versions 3, 5, and 11, with Version 3 being currently implemented.
+This repository contains a **disassembly of Pokémon Red and Blue** for the Nintendo Game Boy. The project's primary goal is to provide a complete, buildable source code for the original games written in Game Boy assembly (RGBASM). The significant ongoing effort within this fork is the integration of a **portable QR code generation library** capable of generating scannable QR codes at runtime on original Game Boy (DMG) hardware. This library aims to support QR Code Versions 3, 5, and 11, with Version 3 being currently implemented.
+
+## Critical to Remember Build Commands
+
+remember to `make clean && make test-rom-v3` clean and rebuild test roms after making any changes to /engine/qr code.
 
 ### Key Technologies
 

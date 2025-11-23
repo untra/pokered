@@ -174,15 +174,24 @@ EncodeAlphanumeric::
 .noRemainder
 	; 9. Write terminator (up to 4 bits of 0000)
 	; Calculate how many terminator bits to add
-	; HL still points to current output position
+	; Cap to min(4, bits_remaining_to_byte_boundary)
 	ld a, [wQRBitPosition]
 	or a
 	jr z, .noTerminator ; If at byte boundary, no terminator needed
 
-	; Add zeros until we reach byte boundary or 4 bits max
+	; Calculate bits remaining to byte boundary
+	ld b, a            ; b = current bit position
+	ld a, 8
+	sub b              ; a = bits to boundary (1-7)
+
+	; Cap terminator to min(4, bits_remaining)
+	cp 4
+	jr c, .useRemaining ; If < 4, use actual remaining
+	ld a, 4            ; Otherwise use 4
+.useRemaining
+	; a now contains safe number of terminator bits
 	ld bc, 0           ; Value = 0
-	ld a, 4            ; Max 4 bits
-	; HL already points to current output position, don't reset it
+	; HL already points to current output position
 	call WriteBits
 
 .noTerminator
@@ -322,6 +331,7 @@ WriteBits::
 	jr z, .aligned     ; If 16 bits, already aligned
 
 	; Shift BC left by 'a' positions
+	; sla c; rl b shifts the 16-bit value BC left by 1
 	ld e, a            ; e = shift count
 .pre_align_loop
 	sla c              ; Shift C left (LSB = 0)
@@ -355,6 +365,7 @@ WriteBits::
 	; We'll check bit (e-1) of bc
 
 	; Shift bc left to get next bit into carry
+	; sla c puts C[7] into carry, rl b puts B[7] (original bit 15) into carry
 	sla c
 	rl b
 

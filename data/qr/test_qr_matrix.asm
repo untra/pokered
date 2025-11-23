@@ -5,10 +5,10 @@
 ; QR Code V3-L (29x29 modules)
 ; Packed to 106 bytes (1 bit per module, row-major)
 ;
-	db $FE, $CC, $EB, $FC, $15, $DD, $50, $6E, $BB, $BE, $BB, $74, $EE, $C5, $DB, $AA
-	db $22, $2E, $C1, $62, $2D, $07, $FA, $AA, $AF, $E0, $1D, $DE, $00, $23, $B3, $2B
-	db $BE, $E9, $99, $AF, $6B, $D1, $17, $FD, $A1, $22, $29, $4B, $A8, $89, $DD, $B2
-	db $8E, $E3, $DE, $0F, $EE, $B4, $FD, $B5, $DE, $97, $13, $F3, $2A, $C0, $89, $99
-	db $87, $EE, $D1, $11, $C0, $80, $22, $1F, $8A, $6E, $89, $FA, $80, $7E, $EC, $77
-	db $FA, $6E, $AB, $B0, $4D, $DF, $1E, $BA, $33, $3F, $ED, $D0, $99, $69, $2E, $A1
-	db $14, $9B, $04, $E2, $34, $BF, $E2, $89, $9C, $80
+	db $FE, $22, $4B, $FC, $12, $23, $90, $6E, $A4, $4A, $BB, $74, $99, $B5, $DB, $A4
+	db $CE, $AE, $C1, $1D, $DD, $07, $FA, $AA, $AF, $E0, $12, $23, $00, $EF, $88, $8A
+	db $21, $8A, $EE, $AF, $6A, $8E, $EB, $FC, $FA, $DD, $E9, $4F, $2B, $32, $DD, $92
+	db $D9, $97, $DC, $08, $11, $54, $FE, $3A, $22, $97, $BE, $08, $82, $C0, $C7, $EE
+	db $47, $E7, $AE, $EF, $C0, $E1, $5D, $EF, $8B, $61, $32, $FA, $80, $49, $9C, $77
+	db $FA, $11, $6B, $90, $5E, $23, $1E, $BA, $E8, $8F, $ED, $D0, $EE, $E9, $2E, $BE
+	db $E8, $9B, $05, $5D, $F4, $BF, $EB, $33, $9C, $80

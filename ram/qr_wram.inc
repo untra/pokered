@@ -23,12 +23,17 @@ wQRTileBuffer:: ds 16          ; Streaming staging buffer (1 tile × 16 bytes)
 ENDC
 
 ; Common scratch registers (used by all versions)
-wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing
+wQRBitPosition:: ds 1          ; Current bit position (0-7) for bit packing (encoding only)
+wQRBitstreamPosition:: ds 1    ; Current bit mask ($80→$40→$20...) for data placement
 wQRECCLoopCounter:: ds 1       ; ECC outer loop counter (GenerateECC only)
 wQRCharCount:: ds 1            ; URL character count (temporary)
 wQRPairCount:: ds 1            ; Number of character pairs (temporary, encoding only)
-wQRCachedModuleCount:: ds 1    ; Cached module count for data placement zigzag (isolated from wQRPairCount)
-wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across matrix operations
+
+; NOTE: wQRModuleCount and wQRCachedModuleCount are now defined in ram/wram.asm
+; OUTSIDE the UNION to prevent them from being corrupted by clearing wSerialPatchLists
+; or other UNION buffers during QR generation. This fixes the "bit 150 sync bug"
+; where wQRModuleCount was getting zeroed mid-placement, causing zigzag desync.
+
 wQRCurrentByte:: ds 1          ; Current byte being written (0-69 for codewords)
 wQRByteIndex:: ds 1            ; Current byte being read (0-69) during data placement
 
@@ -67,6 +72,8 @@ wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
 ; =============================================================================
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 wQRDebugCoords:: ds 40         ; Stores (row, col) pairs for first 20 data placements
+EXPORT wQRDebugCoordsExtended
+wQRDebugCoordsExtended:: ds 30 ; Extended: captures coords for indices 145-159 (15 pairs = 30 bytes)
 EXPORT wQRDebugDescriptorPtr
 wQRDebugDescriptorPtr:: ds 2   ; Captured wCurrentQRVersionPtr value
 EXPORT wQRDebugModuleCount
@@ -114,6 +121,14 @@ EXPORT wQRDebugRowAfterCalc
 wQRDebugRowAfterCalc:: ds 1      ; Row (b register) immediately after .row_calculated
 EXPORT wQRDebugColAfterCalc
 wQRDebugColAfterCalc:: ds 1      ; Column (c register) immediately after .row_calculated
+EXPORT wQRDebugTempRow
+wQRDebugTempRow:: ds 1           ; Temporary capture of row before validation
+EXPORT wQRDebugTempCol
+wQRDebugTempCol:: ds 1           ; Temporary capture of col before validation
+EXPORT wQRDebugPreCallRow
+wQRDebugPreCallRow:: ds 1        ; B register value directly before .try_place_bit call
+EXPORT wQRDebugPreCallCol
+wQRDebugPreCallCol:: ds 1        ; C register value directly before .try_place_bit call
 EXPORT wQRDebugTryPlaceBitCounter
 wQRDebugTryPlaceBitCounter:: ds 1 ; Counter: 0 = not captured, 1 = first call captured
 EXPORT wQRDebugFirstTryPlaceBitRow
@@ -197,7 +212,7 @@ wQRDebugSkipByReserved:: ds 1          ; Count: skipped by IsModuleReserved
 EXPORT wQRDebugSkipBySetGuard
 wQRDebugSkipBySetGuard:: ds 1          ; Count: skipped by SetModule guard (BUG indicator!)
 EXPORT wQRDebugSuccessfulWrites
-wQRDebugSuccessfulWrites:: ds 1        ; Count: successful module writes
+wQRDebugSuccessfulWrites:: ds 2        ; Count: successful module writes (16-bit)
 
 ; First 20 skip reasons with coordinates (60 bytes: row, col, reason per entry)
 ; Reason codes: 1=IsModuleReserved, 2=SetModule guard (bug!)
@@ -205,4 +220,85 @@ EXPORT wQRDebugSkipLog
 wQRDebugSkipLog:: ds 60                ; 20 entries × 3 bytes (row, col, reason)
 EXPORT wQRDebugSkipLogCount
 wQRDebugSkipLogCount:: ds 1            ; Number of entries logged (0-20)
+
+; Extended debugging for index 150 bug investigation
+EXPORT wQRDebugRegisterE_Strip22_21
+wQRDebugRegisterE_Strip22_21:: ds 1    ; Register E value during strip 22-21
+EXPORT wQRDebugRegisterE_Strip20_19
+wQRDebugRegisterE_Strip20_19:: ds 1    ; Register E value at start of strip 20-19
+EXPORT wQRDebugRegisterD_AtIndex150
+wQRDebugRegisterD_AtIndex150:: ds 1    ; Register D at placement index ~150
+EXPORT wQRDebugCurrentColumn_AtIndex150
+wQRDebugCurrentColumn_AtIndex150:: ds 1 ; Current column at placement ~150
+EXPORT wQRDebugDirection_AtIndex150
+wQRDebugDirection_AtIndex150:: ds 1    ; Direction flag at placement ~150
+EXPORT wQRDebugExtendedCaptureCount
+wQRDebugExtendedCaptureCount:: ds 1    ; How many extended coords captured (0-15)
+
+; Bitstream tracing (Option A instrumentation)
+EXPORT wQRDebugBitstreamAdvanceCount
+wQRDebugBitstreamAdvanceCount:: ds 2   ; Total srl operations (16-bit counter for 560+ advances)
+EXPORT wQRDebugModuleAttemptCount
+wQRDebugModuleAttemptCount:: ds 2      ; Total .try_place_bit calls (16-bit counter)
+EXPORT wQRDebugFetchNextByteCount
+wQRDebugFetchNextByteCount:: ds 1      ; Total .fetch_next_byte calls (should be ~70)
+EXPORT wQRDebugBitPosBeforeSRL
+wQRDebugBitPosBeforeSRL:: ds 1         ; wQRBitPosition value before FIRST srl (debug snapshot)
+EXPORT wQRDebugBitPosAfterSRL
+wQRDebugBitPosAfterSRL:: ds 1          ; wQRBitPosition value after FIRST srl (debug snapshot)
+EXPORT wQRDebugByteIndexBeforeFetch
+wQRDebugByteIndexBeforeFetch:: ds 1    ; wQRByteIndex before FIRST fetch (debug snapshot)
+EXPORT wQRDebugByteIndexAfterFetch
+wQRDebugByteIndexAfterFetch:: ds 1     ; wQRByteIndex after FIRST fetch (debug snapshot)
+EXPORT wQRDebugBitPosCorruptionDetected
+wQRDebugBitPosCorruptionDetected:: ds 1 ; $FF if non-power-of-2 detected, $00 otherwise
+EXPORT wQRDebugCorruptedBitPosValue
+wQRDebugCorruptedBitPosValue:: ds 1    ; The corrupted value when detected
+EXPORT wQRDebugCorruptionAtByteIndex
+wQRDebugCorruptionAtByteIndex:: ds 1   ; Byte index when corruption detected
+EXPORT wQRDebugRegisterDSnapshot
+wQRDebugRegisterDSnapshot:: ds 10      ; Register D values at 10 key points
+EXPORT wQRDebugRegisterESnapshot
+wQRDebugRegisterESnapshot:: ds 10      ; Register E values at 10 key points
+EXPORT wQRDebugColumnAtTransition
+wQRDebugColumnAtTransition:: ds 5      ; Column values at first 5 strip transitions
+
+; IsModuleReserved branch tracking (Option A enhancement)
+EXPORT wQRDebugReservedBranchCounts
+wQRDebugReservedBranchCounts:: ds 12   ; Count of hits for each branch (0-11)
+EXPORT wQRDebugFirstReservedCoords
+wQRDebugFirstReservedCoords:: ds 40    ; First 20 reserved coords (row, col pairs)
+EXPORT wQRDebugFirstReservedBranches
+wQRDebugFirstReservedBranches:: ds 20  ; Branch codes for first 20 reserved
+EXPORT wQRDebugReservedCaptureCount
+wQRDebugReservedCaptureCount:: ds 1    ; How many reserved coords captured
+
+; Segmented capture: Attempts 101-200 (all coordinate attempts, not just placements)
+EXPORT wQRDebugAttemptCounter
+wQRDebugAttemptCounter:: ds 2          ; Total .try_place_bit calls (16-bit for 278+)
+EXPORT wQRDebugAttempts101_200_Coords
+wQRDebugAttempts101_200_Coords:: ds 200 ; 100 coord pairs (row, col)
+EXPORT wQRDebugAttempts101_200_Reserved
+wQRDebugAttempts101_200_Reserved:: ds 100 ; Reserved status (1=reserved, 0=placed)
+EXPORT wQRDebugAttempts101_200_PlacementCounter
+wQRDebugAttempts101_200_PlacementCounter:: ds 100 ; Placement counter value at each attempt
+EXPORT wQRDebugAttempts101_200_RegisterD
+wQRDebugAttempts101_200_RegisterD:: ds 100 ; Row counter (D) at each attempt
+EXPORT wQRDebugAttemptsCaptured
+wQRDebugAttemptsCaptured:: ds 1        ; How many attempts captured (0-100)
+
+; Legacy debug markers (to be replaced with proper symbols)
+; These are currently hard-coded in qr_matrix_data.asm and need proper allocation
+EXPORT wQRDebugModuleCountAtEntry
+wQRDebugModuleCountAtEntry:: ds 1      ; Module count captured at PlaceDataModules entry ($C7F1)
+EXPORT wQRDebugStackValue
+wQRDebugStackValue:: ds 1              ; Value popped from stack during initialization ($C7F2)
+EXPORT wQRDebugStartingColumn
+wQRDebugStartingColumn:: ds 1          ; Starting column for zigzag (should be 28 for V3) ($C7F3)
+EXPORT wQRDebugCoordCaptureCounter
+wQRDebugCoordCaptureCounter:: ds 1     ; Counter for coordinate captures in try_place_bit ($C7F4)
+EXPORT wQRDebugFinalByteIndex
+wQRDebugFinalByteIndex:: ds 1          ; Final wQRByteIndex when data exhausted ($D103)
+EXPORT wQRDebugCachedModuleCountEntry
+wQRDebugCachedModuleCountEntry:: ds 1  ; wQRCachedModuleCount at function entry ($D122)
 ENDC

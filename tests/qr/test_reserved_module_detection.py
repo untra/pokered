@@ -507,10 +507,10 @@ class TestReservedRegionBoundaries:
 
     def test_alignment_pattern_boundaries(self):
         """
-        Verify alignment pattern (5x5 at center 20) has correct boundaries.
+        Verify alignment pattern (5x5 at center 22) has correct boundaries.
 
-        For V3, single alignment at (20, 20).
-        Should occupy (18-22, 18-22).
+        For V3, single alignment at (22, 22).
+        Should occupy (20-24, 20-24).
         """
         gen = QRMatrixGenerator()
 

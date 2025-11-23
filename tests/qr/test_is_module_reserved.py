@@ -98,7 +98,7 @@ def test_is_module_reserved_coverage():
     print(f"\n  timing_row (row 6, excluding finder overlaps): {len(reserved_by_category['timing_row'])}")
     print(f"  timing_col (col 6, excluding finder overlaps): {len(reserved_by_category['timing_col'])}")
 
-    # Alignment: 5x5 centered at (20, 20) = 25 modules
+    # Alignment: 5x5 centered at (22, 22) = 25 modules
     assert len(reserved_by_category['alignment']) == 25
 
     print("\n=== Sample Reserved Coordinates ===")
