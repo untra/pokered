@@ -4,28 +4,10 @@
 ; This ROM boots directly into the test harness and displays results
 
 ; Hardware constants inline (minimal set)
-DEF rLCDC EQU $FF40
-DEF rBGP EQU $FF47
-DEF rLY EQU $FF44
-DEF rSCX EQU $FF43
-DEF rSCY EQU $FF42
-DEF rDIV EQU $FF04
-DEF rIE EQU $FFFF
-DEF IEF_VBLANK EQU %00000001
-DEF LCDCF_ON EQU %10000000
-DEF LCDCF_BG8000 EQU %00010000
-DEF LCDCF_BG9800 EQU %00000000  ; FIXED: Use tilemap at 9800-9BFF (bit 3=0)
-DEF LCDCF_BGON EQU %00000001
-DEF rROMB EQU $2000
-DEF _VRAM EQU $8000
-DEF _SCRN0 EQU $9800
-DEF vChars0 EQU $8000
-DEF vChars1 EQU $8800
-DEF vChars2 EQU $9000
-DEF vBGMap0 EQU $9800
-DEF vBGMap1 EQU $9C00
-DEF SCRN_VX_B EQU 32
-DEF SCRN_VY_B EQU 32
+INCLUDE "constants/hardware.inc"
+
+; Restore constants not in hardware.inc or with different names
+INCLUDE "constants/qr_test_constants.asm"
 
 ; ============================================================================
 ; Header Section
@@ -282,6 +264,7 @@ wTileMap:: ds 360
 ; The PlaceDataModules code uses these symbol addresses from ram/wram.asm!
 wQRModuleCount:: ds 1          ; Module count (29 for V3) - persistent across matrix operations
 wQRCachedModuleCount:: ds 1    ; Cached module count for data placement zigzag loop
+wQRAlignmentTable:: ds 10      ; Alignment table buffer (copied from ROMX)
 
 ; QR Code buffers overlaying a 480-byte buffer (UNION structure from ram/wram.asm)
 ; This layout MUST; buffer for tiles that are visible on screen
@@ -295,8 +278,8 @@ ENDU
 
 ; Additional QR variables that aren't in qr_wram.inc
 ; CRITICAL: These must also be outside UNION to prevent buffer clears from overwriting
-wCurrentQRVersionPtr:: ds 2    ; Address of descriptor (16-bit)
-wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor
+; wCurrentQRVersionPtr:: ds 2    ; Address of descriptor (16-bit) - MOVED TO HRAM
+; wCurrentQRVersionBank:: ds 1   ; Bank containing descriptor - MOVED TO HRAM
 
 ; Bankswitch helper variables (must match ram/wram.asm lines 1025-1028)
 wBankswitchHomeSavedROMBank:: db
@@ -308,6 +291,8 @@ wQRTestResults:: ds 2
 SECTION "QR Test HRAM", HRAM
 
 hLoadedROMBank:: db
+wCurrentQRVersionPtr:: ds 2
+wCurrentQRVersionBank:: ds 1
 
 ; ============================================================================
 ; QR Code Implementation and Tests
@@ -317,6 +302,7 @@ hLoadedROMBank:: db
 ; QR Macros (must be included before any QR code that uses them)
 INCLUDE "macros/qr.asm"
 
+INCLUDE "home/qr.asm"
 INCLUDE "engine/qr/qr_version.asm"
 IF DEF(QR_ENABLE_DEBUG_BUFFER)
 INCLUDE "engine/qr/qr_version_debug.asm"
