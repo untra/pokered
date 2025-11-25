@@ -7,15 +7,7 @@ Integrate the working V3 QR code generator into a production build of pokered.gb
 2. **Trainer Card QR** - QR code with op '0', trainer ID, and player name (ASCII-converted, hex-encoded)
 3. **Pokédex QR** - QR code with op '8', trainer ID, and mon ID in hex
 
-## Design Decisions (User-Confirmed)
-
-- **Name encoding**: Convert Pokemon internal chars to ASCII, then hex-encode
-- **Pokédex QR**: Include player ID (allows tracking which player viewed which mon)
-- **Trainer Card UI**: Replace button wait with "A:QR  B:BACK" prompt
-
----
-
-## Build Verification Requirements
+## Build Verification
 
 **After EVERY change, verify all targets pass:**
 
@@ -23,223 +15,43 @@ Integrate the working V3 QR code generator into a production build of pokered.gb
 make clean && make && make test-rom-v3 && python3 -m pytest tests/qr/ -v
 ```
 
-**Acceptance criteria:**
-- `make` - pokered.gbc builds without errors
-- `make test-rom-v3` - qr_test_v3.gbc builds without errors
-- `python3 -m pytest tests/qr/ -v` - All Python tests pass
+---
 
-**If any step fails, FIX before proceeding to next task.**
+## Phase 1: Reusable QR Infrastructure ✅ COMPLETE
+
+Created modular QR infrastructure with farcall wrappers for ROM0 space efficiency.
+
+**Files created:**
+| File | Purpose |
+|------|---------|
+| `engine/qr/qr_show.asm` | `ShowQRCodeScreen` - display QR with B-button exit |
+| `engine/qr/qr_char_convert.asm` | Pokemon→ASCII character conversion |
+| `engine/qr/qr_trainer_card.asm` | `BuildTrainerCardQR` + `ShowTrainerCardQR` |
+| `engine/qr/qr_pokedex.asm` | `BuildPokedexQR` + `ShowPokedexQR` |
+| `engine/qr/qr_version_accessors.asm` | ROMX implementations for farcall pattern |
+
+**Key technical decisions:**
+- ROM0 thin stubs (~50 bytes) in `home/qr.asm` that `farcall` to ROMX
+- WRAM symbols (`wCurrentQRVersionPtr`, `wCurrentQRVersionBank`, `wQRAlignmentTable`) defined in `ram/wram.asm`
+- Debug conditionals use `IF QR_ENABLE_DEBUG_BUFFER` (not `IF DEF(...)`)
 
 ---
 
-## Current State
-
-- `BuildQRURL` in `engine/qr/qr_url.asm` accepts: operation byte (b), player ID (de), payload pointer (hl), payload length (c)
-- QR generation pipeline is working: `LoadCurrentVersion` → `EncodeAlphanumeric` → `GenerateECC` → `GenerateQRMatrix` → `ConvertToTiles` → `DisplayQRCode`
-- Startup QR already implemented in `engine/movie/qr_intro.asm` (displays just base URL)
-- WRAM variables: `wPlayerID` (2 bytes at wram.asm:1781), `wPlayerName` (NAME_LENGTH bytes at wram.asm:1723)
-
----
-
-## Phase 1: Create Reusable QR Infrastructure
-
-### Status: ✅ COMPLETE (Build issues resolved)
-
-**Files created (split into separate .asm files for easier editing):**
-- ✅ `engine/qr/qr_show.asm` - ShowQRCodeScreen function
-- ✅ `engine/qr/qr_char_convert.asm` - PokemonCharToASCII + ConvertPokemonStringToASCII
-- ✅ `engine/qr/qr_trainer_card.asm` - BuildTrainerCardQR + ShowTrainerCardQR
-- ✅ `engine/qr/qr_pokedex.asm` - BuildPokedexQR + ShowPokedexQR
-- ✅ `engine/qr/qr_version_accessors.asm` - **NEW** ROMX implementations for farcall pattern
-- ✅ `main.asm` - Updated to include new files
-- ✅ `qr_test_rom_v3.asm` - Updated with direct wrapper calls (no farcall needed)
-
-**Build issues FIXED (2024-11-24):**
-- ✅ **ROM0 space issue**: Implemented farcall wrapper pattern
-  - `home/qr.asm` now contains thin ~50-byte stubs that `farcall` to ROMX
-  - Full implementations moved to `engine/qr/qr_version_accessors.asm` (ROMX)
-  - Added missing WRAM symbols to `ram/wram.asm`: `wCurrentQRVersionPtr`, `wCurrentQRVersionBank`, `wQRAlignmentTable`
-- ✅ **Debug symbol conditionals**: Changed `IF DEF(QR_ENABLE_DEBUG_BUFFER)` → `IF QR_ENABLE_DEBUG_BUFFER`
-  - Fixed 21 occurrences across 7 assembly files
-  - Wrapped additional unwrapped debug code blocks in `qr_matrix.asm`
-- ✅ **Additional fixes during build**:
-  - Changed `LCDCF_ON` → `LCDC_ON` in `qr_display.asm` (pokered naming)
-  - Changed `rJOY` → `rJOYP` in `qr_show.asm` (pokered naming)
-  - Fixed EQU definitions using runtime WRAM addresses in `qr_show.asm`
-
-**Build verification (2024-11-24):**
-```
-✅ make          → pokered.gbc (1,048,576 bytes)
-✅ make test-rom-v3 → qr_test_v3.gbc (32,768 bytes)
-```
-
-### Task 1.1: Create Unified QR Display Function ✅
-
-Created `engine/qr/qr_show.asm` with `ShowQRCodeScreen` function:
-
-```asm
-; ShowQRCodeScreen
-; Input: URL already built in wQRURLBuffer
-; Output: QR code displayed, waits for B button press, restores screen
-;
-; Steps:
-;   1. Save current screen state (palette, tilemap backup)
-;   2. Run QR pipeline (encode → ECC → matrix → tiles → display)
-;   3. Wait for B button press
-;   4. Restore screen state
-;   5. Return
-```
-
-### Task 1.2: Create Character Conversion Helper ✅
-
-Created `engine/qr/qr_char_convert.asm` with:
-- `PokemonCharToASCII` - Convert single Pokemon char to ASCII
-- `ConvertPokemonStringToASCII` - Convert string with length limit
-
-Character mapping:
-- Pokemon: $80=A, $81=B, ..., $99=Z, $F6=0, ..., $FF=9
-- ASCII: $41=A, $42=B, ..., $5A=Z, $30=0, ..., $39=9
-
-### Task 1.3: Create URL Builder Wrappers ✅
-
-Split into separate files (not qr_wrappers.asm as originally planned):
-
-**`engine/qr/qr_trainer_card.asm`:**
-```asm
-; BuildTrainerCardQR - op='0', trainer ID, player name (converted to ASCII hex)
-; ShowTrainerCardQR - complete flow: build URL + display QR
-```
-
-**`engine/qr/qr_pokedex.asm`:**
-```asm
-; BuildPokedexQR - op='8', trainer ID, mon ID hex
-; ShowPokedexQR - complete flow: build URL + display QR
-```
-
-### Task 1.4: Add Runtime Display Configuration (Optional Enhancement)
-
-**Current compile-time config** (in `data/qr/qr_config.asm`):
-- `QR_DISPLAY_ROW` / `QR_DISPLAY_COL` - screen position
-- `QR_VRAM_TILE_BASE` - where to write tile data ($8000/$8800/$9000)
-- `QR_VRAM_TILEMAP_BASE` - tilemap base ($9800/$9C00)
-
-**Enhancement option**: Add runtime position override via WRAM variables:
-```asm
-; In ram/qr_wram.inc - add optional runtime override
-wQRDisplayRow::    db   ; Runtime row override (0=use config default)
-wQRDisplayCol::    db   ; Runtime col override (0=use config default)
-```
-
-**2x Scale consideration**:
-- Current: 4×4 tiles (32×32 pixels) - fits within 160×144 screen
-- 2x scale: 8×8 tiles (64×64 pixels) - would require 64 tiles instead of 16
-- **Recommendation**: Keep 1x scale for V3 (already tight fit). 2x scale only makes sense for smaller QR versions or CGB with higher resolution display tricks.
-
-### Task 1.5: Functional Verification (Next Steps)
-
-**Phase 1 infrastructure is built but needs functional testing:**
-
-- [ ] **Verify `ShowQRCodeScreen`** - Test with test ROM or add call from existing QR display code
-- [ ] **Verify `PokemonCharToASCII`** - Unit test character conversion (Pokemon $80-$99 → ASCII A-Z)
-- [ ] **Verify `ConvertPokemonStringToASCII`** - Test string conversion with sample player names
-- [ ] **Verify `BuildTrainerCardQR`** - Test URL building with mock player ID/name
-- [ ] **Verify `BuildPokedexQR`** - Test URL building with sample mon IDs
-
-**Quick manual test:** Add a test call in `qr_startup_test.asm` to exercise these functions and verify URL buffer contents match expected format.
-
----
-
-## Phase 2: Startup QR (Already Complete) + Test Infrastructure
+## Phase 2: Startup QR ✅ COMPLETE
 
 **File:** `engine/movie/qr_intro.asm`
+**Entry point:** `DisplayIntroQR` (called from `home/init.asm:110`)
 
-**Status:** ✅ IMPLEMENTED - `home/init.asm:110` calls `farcall DisplayIntroQR`
+**Behavior:**
+- Displays `HTTP://GBQR.US/GAME0` QR code for 3 seconds after intro movie
+- Uses runtime display config (VRAM $86F0, tile IDs $6F-$7E, row 6, col 8)
+- Automatic cleanup before title screen
 
-### Phase 2 Verification Checklist
-
-- [ ] **Manual test**: Run `pokered.gbc` in SameBoy
-  - Boot game
-  - Watch intro movie complete
-  - Confirm QR code displays for ~3 seconds after intro
-  - Scan QR with phone → should decode to `HTTP://GBQR.US/GAME0`
-  - Game continues to title screen after QR display
-
-- [ ] **Automated test** (optional): Create `tests/qr/test_pokered_integration.py`
-  - Use PyBoy emulator via `gb_harness.py`
-  - Skip intro with button mashing
-  - Capture screenshot of QR display
-  - Decode QR from screenshot using pyzbar
-
-### Task 2.1: Create Integration Test for Startup QR
-
-**New test file:** `tests/qr/test_pokered_integration.py`
-
-This file establishes the minimal test infrastructure for pokered game feature testing.
-
-```python
-"""
-Integration tests for QR code features in pokered.gbc
-
-Uses PyBoy emulator via gb_harness.py to test actual game behavior.
-These tests verify that QR features work correctly when integrated
-into the game's menu system.
-"""
-
-import pytest
-from pathlib import Path
-from tests.qr.gb_harness import GameBoyTestHarness
-
-# Skip all tests if ROM not built
-pytestmark = pytest.mark.skipif(
-    not Path("pokered.gbc").exists(),
-    reason="pokered.gbc not found - run 'make' first"
-)
-
-class TestStartupQR:
-    """Test QR code display after intro movie"""
-
-    @pytest.fixture
-    def harness_after_intro(self):
-        """Harness positioned after intro, at QR display"""
-        harness = GameBoyTestHarness("pokered.gbc", headless=True)
-        # Skip intro movie (button mash or tick ~600 frames)
-        for _ in range(10):
-            harness.press_button('a', frames=60)
-        yield harness
-        harness.close()
-
-    def test_startup_qr_displays(self, harness_after_intro):
-        """QR code appears after intro movie"""
-        # Wait for QR generation (~300 frames)
-        harness_after_intro.tick(frames=300)
-
-        # Check VRAM has QR tiles at configured location
-        # QR_VRAM_TILE_BASE = $8000, 16 tiles = 256 bytes
-        tiles = harness_after_intro.read_memory(0x8000, 256)
-        assert any(b != 0 for b in tiles), "QR tiles should be non-zero"
-
-    def test_startup_qr_scannable(self, harness_after_intro):
-        """QR code scans to correct URL"""
-        harness_after_intro.tick(frames=300)
-        screenshot = harness_after_intro.screenshot("test_output/startup_qr.png")
-
-        # Optional: Use pyzbar to decode QR
-        try:
-            from pyzbar.pyzbar import decode
-            decoded = decode(screenshot)
-            if decoded:
-                url = decoded[0].data.decode('utf-8')
-                assert "GBQR.US" in url
-        except ImportError:
-            pytest.skip("pyzbar not installed for QR decoding")
+**Pipeline:**
 ```
-
-### Key Test Infrastructure Components
-
-1. **Fixtures for game states** - Pre-positioned save states for faster testing
-2. **Button press sequences** - Navigate to trainer card, pokedex, etc.
-3. **Memory address constants** - Import from symbol file or define manually
-4. **Screenshot comparison** - Visual regression testing
+LoadCurrentVersion → URL copy → EncodeAlphanumeric → GenerateECC
+→ GenerateQRMatrix → ConvertToTiles → DisplayQRCode → 3s wait → cleanup
+```
 
 ---
 

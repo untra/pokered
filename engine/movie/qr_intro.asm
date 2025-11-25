@@ -83,41 +83,16 @@ DisplayIntroQR::
 	jr nc, .display_failure
 
 	; Step 5: Generate QR matrix from data + ECC
-	; This now works correctly with the zigzag placement bug fixed!
 	call GenerateQRMatrix
-	; DEBUG: Mark carry state after GenerateQRMatrix
-	jr nc, .matrix_failed
-	ld a, $01
-	ld [$D012], a  ; $01 = GenerateQRMatrix returned with carry set
-	jr .matrix_ok
-.matrix_failed:
-	ld a, $00
-	ld [$D012], a  ; $00 = GenerateQRMatrix returned with carry CLEAR
-	jr .display_failure
-.matrix_ok:
+	jr nc, .display_failure
 
 	; Step 6: Set up palette (white on black for QR code)
 	ld a, QR_BG_PALETTE  ; Use configurable palette constant
 	ldh [rBGP], a
 
-	; DEBUG: Mark before ConvertToTiles
-	ld a, $02
-	ld [$D013], a  ; $02 = About to call ConvertToTiles
-
 	; Step 7: Convert QR matrix to Game Boy tiles and stream to VRAM
-	; (ConvertToTiles handles VBlank timing internally)
 	call ConvertToTiles
-
-	; DEBUG: Mark carry state after ConvertToTiles
-	jr nc, .convert_failed
-	ld a, $03
-	ld [$D014], a  ; $03 = ConvertToTiles returned with carry set
-	jr .convert_ok
-.convert_failed:
-	ld a, $04
-	ld [$D014], a  ; $04 = ConvertToTiles returned with carry CLEAR
-	jr .display_failure
-.convert_ok:
+	jr nc, .display_failure
 
 	; Turn LCD back ON before displaying QR code
 	; Use LCDC_BLOCK01 for 8000-method addressing so tile ID $6F → VRAM $86F0
@@ -142,16 +117,16 @@ DisplayIntroQR::
 	; Step 8: Display QR code tilemap
 	call DisplayQRCode
 
-	; DEBUG: Mark that DisplayQRCode completed
-	ld a, $DD
-	ld [$D060], a
-
 	; Wait approximately 3 seconds (180 frames at 60 FPS)
 	ld b, 180
 .wait_loop:
 	call .delay_frame
 	dec b
 	jr nz, .wait_loop
+
+	; CLEANUP: Clear QR display before returning to title screen
+	; This prevents leftover QR tiles/tilemap from corrupting title sprites
+	call .cleanup_qr_display
 
 	; Success - return
 	jr .done
@@ -236,6 +211,64 @@ DisplayIntroQR::
 	ld a, b
 	or c
 	jr nz, .memcpy
+	ret
+
+
+; Cleanup QR display before returning to title screen
+; Clears QR tiles from VRAM and tilemap entries to prevent corruption
+; Input: none
+; Destroys: a, bc, de, hl
+.cleanup_qr_display:
+	; Wait for VBlank before turning off LCD
+.wait_vblank_cleanup:
+	ldh a, [rLY]
+	cp 144
+	jr c, .wait_vblank_cleanup
+
+	; Turn off LCD for safe VRAM access
+	xor a
+	ldh [rLCDC], a
+
+	; Clear 16 QR tiles at $86F0 (256 bytes)
+	; These tile addresses were configured via SetQRDisplayConfig
+	ld hl, $86F0
+	ld bc, 256          ; 16 tiles * 16 bytes each
+	ld d, 0             ; d = zero value for filling
+.clear_tiles_loop:
+	ld [hl], d
+	inc hl
+	dec bc
+	ld a, b
+	or c
+	jr nz, .clear_tiles_loop
+
+	; Clear 4x4 tilemap area at row 6, col 8
+	; Tilemap base $9800, row 6 = offset $C0 (6*32), col 8 = offset 8
+	; Total offset = $C0 + 8 = $C8, so address = $98C8
+	ld hl, $9800 + (6 * 32) + 8
+	ld b, 4             ; 4 rows
+.clear_tilemap_row:
+	ld c, 4             ; 4 columns per row
+	push hl
+.clear_tilemap_col:
+	ld a, $7F           ; Blank/space tile
+	ld [hli], a
+	dec c
+	jr nz, .clear_tilemap_col
+	pop hl
+	; Move to next row (add 32 to hl)
+	ld de, 32
+	add hl, de
+	dec b
+	jr nz, .clear_tilemap_row
+
+	; Turn LCD back on with full default config
+	; PrepareTitleScreen needs VBlank for ClearScreen/Delay3
+	; Must include LCDC_OBJ_ON or title screen sprites won't display
+	; (EnableLCD only sets the ON bit, doesn't restore other flags)
+	ld a, LCDC_DEFAULT
+	ldh [rLCDC], a
+
 	ret
 
 
