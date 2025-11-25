@@ -51,8 +51,8 @@ wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
 ; Runtime display configuration (Task 1.4)
 ; Set these before calling ConvertToTiles/DisplayQRCode to control where tiles are written.
 ; Different QR use cases (intro, trainer card, pokédex) can use different VRAM locations.
-wQRVRAMTileBase:: ds 2         ; VRAM address for tile data (e.g., $8700)
-wQRTileIDOffset:: ds 1         ; Starting tile ID for tilemap (e.g., $70)
+wQRVRAMTileBase:: ds 2         ; VRAM address for tile data (e.g., $86F0)
+wQRTileIDOffset:: ds 1         ; Starting tile ID for tilemap (e.g., $6F)
 wQRDisplayRow:: ds 1           ; Tilemap row (0-14)
 wQRDisplayCol:: ds 1           ; Tilemap column (0-16)
 

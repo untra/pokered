@@ -32,8 +32,8 @@ DEF QR_CANVAS_LEFT_OFFSET EQU 1
 ; SetQRDisplayConfig - Configure where QR tiles are written
 ; Must be called before ConvertToTiles/DisplayQRCode.
 ; Input:
-;   hl = VRAM tile base address (e.g., $8700)
-;   e  = tile ID offset for tilemap (e.g., $70)
+;   hl = VRAM tile base address (e.g., $86F0)
+;   e  = tile ID offset for tilemap (e.g., $6F)
 ;   b  = display row (0-14)
 ;   c  = display column (0-16)
 ; Output: Runtime config WRAM variables set
@@ -266,24 +266,25 @@ QRWriteStagingTileToVRAM::
 	; Convert tile index to byte offset (tile * 16)
 	swap a                      ; multiply by 16 for indices 0-15
 	and $F0
-	push af                     ; Save byte offset
+	ld e, a
+	ld d, 0
+	push de                     ; Save byte offset for readback
 
-	; DIRECT ADDRESS TEST: Use hardcoded $8700 instead of WRAM
-	; This bypasses the WRAM indirection to test if that's the bug source
-	pop af                      ; Restore byte offset (tile * 16: $00, $10, $20, ... $F0)
-	ld h, $87
-	ld l, a                     ; hl = $8700 + byte offset
+	; Load runtime VRAM base and add offset (honors SetQRDisplayConfig)
+	ld a, [wQRVRAMTileBase]
+	ld l, a
+	ld a, [wQRVRAMTileBase + 1]
+	ld h, a
+	add hl, de                  ; hl = VRAM base + byte offset
 
 	; DEBUG: Mark VRAM write attempt - store target address high byte
-	push hl
 	ld a, h
-	ld [$D050], a               ; Should be $87
+	ld [$D050], a               ; High byte of target VRAM address
 	ld a, l
-	ld [$D051], a               ; Should be $00, $10, $20, etc.
+	ld [$D051], a               ; Low byte of target VRAM address
 	; DEBUG: Check LCDC state during VRAM write
 	ldh a, [rLCDC]
 	ld [$D053], a               ; Store LCDC value
-	pop hl
 
 	; Copy 16 bytes from staging buffer to VRAM
 	ld de, wQRTileBuffer
@@ -306,17 +307,18 @@ QRWriteStagingTileToVRAM::
 	jr nz, .copy_loop
 
 	; DEBUG: Read back VRAM to verify write worked
-	push hl
-	ld hl, $8700
+	pop de                      ; Restore byte offset
+	ld a, [wQRVRAMTileBase]
+	ld l, a
+	ld a, [wQRVRAMTileBase + 1]
+	ld h, a
+	add hl, de                  ; hl = VRAM base + byte offset
 	ld a, [hl]
-	ld [$D055], a               ; Read back $8700 - should match what we wrote
-	pop hl
+	ld [$D055], a               ; Read back first byte written
 
 	; DEBUG: Mark copy complete - count successful VRAM writes
-	push hl
 	ld hl, $D052
 	inc [hl]                    ; Increment VRAM write counter
-	pop hl
 	ret
 
 

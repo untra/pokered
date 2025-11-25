@@ -58,9 +58,9 @@ DisplayIntroQR::
 	call LoadCurrentVersion
 
 	; Step 1.5: Configure runtime display settings (Task 1.4)
-	; Write tiles to VRAM $8700 (tile IDs $70-$7F), display at row 6, col 8
-	ld hl, $8700           ; VRAM tile base address
-	ld e, $70              ; Tile ID offset for tilemap
+	; Write tiles to VRAM $86F0 (tile IDs $6F-$7E), display at row 6, col 8
+	ld hl, $86F0           ; VRAM tile base address
+	ld e, $6F              ; Tile ID offset for tilemap
 	ld b, 6                ; Display row (0-14)
 	ld c, 8                ; Display column (0-16)
 	call SetQRDisplayConfig
@@ -120,7 +120,7 @@ DisplayIntroQR::
 .convert_ok:
 
 	; Turn LCD back ON before displaying QR code
-	; Use LCDC_BLOCK01 for 8000-method addressing so tile ID $70 → VRAM $8700
+	; Use LCDC_BLOCK01 for 8000-method addressing so tile ID $6F → VRAM $86F0
 	ld a, LCDC_ON | LCDC_BLOCK01 | LCDC_BG_9800 | LCDC_BG_ON
 	ldh [rLCDC], a
 

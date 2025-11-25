@@ -2,13 +2,21 @@
 """Debug QRBuildTileFromMatrix - check if modules are being found."""
 
 import sys
+from pathlib import Path
+
+import pytest
+
 sys.path.insert(0, '.')
 
 from tests.qr.gb_harness import GameBoyTestHarness
 
 def test_tile_build_debug():
     """Check debug markers in tile building."""
-    harness = GameBoyTestHarness("qr_test_v3.gbc")
+    rom_path = Path("qr_test_v3.gbc")
+    if not rom_path.exists():
+        pytest.skip("qr_test_v3.gbc not found - run 'make test-rom-v3' to generate it")
+
+    harness = GameBoyTestHarness(rom_path)
 
     # Run enough frames for matrix generation + tile conversion
     harness.tick(1600)
@@ -68,11 +76,11 @@ def test_tile_build_debug():
     tile_buffer_data = harness.read_memory(tile_buffer, 16)
     print(f"Tile buffer: {' '.join(f'{b:02X}' for b in tile_buffer_data)}")
 
-    # Check VRAM at $8700
-    print(f"\nVRAM $8700-$870F:")
-    vram_data = harness.read_memory(0x8700, 16)
+    # Check VRAM at $86F0
+    print(f"\nVRAM $86F0-$86FF:")
+    vram_data = harness.read_memory(0x86F0, 16)
     for i, b in enumerate(vram_data):
-        print(f"  ${0x8700+i:04X}: ${b:02X}")
+        print(f"  ${0x86F0+i:04X}: ${b:02X}")
 
     harness.close()
 
