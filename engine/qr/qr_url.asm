@@ -1,4 +1,4 @@
-SECTION "QR URL Builder", ROMX
+; SECTION "QR URL Builder", ROMX
 
 ; QR Code Generator - URL Builder
 ; =================================

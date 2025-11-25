@@ -1,4 +1,4 @@
-SECTION "QR Matrix Generator", ROMX
+; SECTION "QR Matrix Generator", ROMX
 
 ; QR Code Generator - Matrix Generation
 ; ======================================
@@ -40,8 +40,8 @@ GenerateQRMatrix::
 	ld [$D010], a  ; Marker: entered GenerateQRMatrix
 
 	; 1. Initialize matrix to all light (0) - use descriptor matrix_bytes
-	ld a, QR_VERSION_FIELD_MATRIX_BYTES
-	call GetVersionWord  ; bc = matrix_bytes (GetVersionWord destroys HL, so don't use push/pop)
+	ld c, QR_VERSION_FIELD_MATRIX_BYTES
+	call GetVersionWord_Impl  ; bc = matrix_bytes - direct call since we're in QR bank
 
 	; CRITICAL DEBUG: Mark return from GetVersionWord
 	push af
@@ -100,7 +100,7 @@ GenerateQRMatrix::
 	ld [$D005], a  ; HL after loop (low byte)
 	pop af
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_CaptureMatrixAfterClear
 ENDC
 
@@ -108,10 +108,18 @@ IF QR_DEBUG_STOP_AFTER_PHASE == 1
 	jp .debug_display_and_stop
 ENDC
 
+	; DEBUG: Mark after clear loop
+	ld a, $21
+	ld [$D020], a
+
 	; 2. Place finder patterns (3 corners)
 	call PlaceFinderPatterns
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	; DEBUG: Mark after PlaceFinderPatterns (step 2)
+	ld a, $22
+	ld [$D021], a
+
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_CaptureMatrixAfterFinders
 ENDC
 
@@ -122,7 +130,11 @@ ENDC
 	; 3. Place separators around finders
 	call PlaceSeparators
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	; DEBUG: Mark after PlaceSeparators (step 3)
+	ld a, $23
+	ld [$D022], a
+
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_MarkPhaseAfterSeparators
 ENDC
 
@@ -133,7 +145,7 @@ ENDC
 	; 4. Place timing patterns (row 6, col 6)
 	call PlaceTimingPatterns
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_MarkPhaseAfterTiming
 ENDC
 
@@ -141,16 +153,28 @@ IF QR_DEBUG_STOP_AFTER_PHASE == 4
 	jp .debug_display_and_stop
 ENDC
 
+	; DEBUG: Mark after PlaceTimingPatterns (step 4)
+	ld a, $24
+	ld [$D023], a
+
 	; 5. Place alignment pattern (22, 22 for V3)
 	call PlaceAlignmentPattern
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+	; DEBUG: Mark after PlaceAlignmentPattern (step 5)
+	ld a, $25
+	ld [$D024], a
+
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_CaptureMatrixAfterAlignment
 ENDC
 
 IF QR_DEBUG_STOP_AFTER_PHASE == 5
 	jp .debug_display_and_stop
 ENDC
+
+	; DEBUG: Mark before step 6
+	ld a, $26
+	ld [$D025], a
 
 	; 6. Place data/ECC modules in zigzag pattern
 	; Store total_codewords in dedicated variable for PlaceDataModules
@@ -164,7 +188,7 @@ ENDC
 	; Store module_count for later use in wQRModuleCount and wQRCachedModuleCount
 	; DEBUG: Capture descriptor pointer IMMEDIATELY before calling GetModuleCount
 	push af
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	ld a, $BE
 	ld [wQRDebugInstrumentationMarker], a
 
@@ -197,8 +221,10 @@ ENDC
 	ld [$D120], a  ; Should be 29
 	pop af
 
+IF QR_ENABLE_DEBUG_BUFFER
 	; DEBUG: Capture wQRPairCount right after setting
 	ld [wQRDebugPairCountAfterSet], a
+ENDC
 
 	; DEBUG: Also capture what GetModuleCount actually read from the descriptor
 	push hl
@@ -233,6 +259,7 @@ ENDC
 	ld [wQRBitPosition], a
 	ld [wQRRowBuffer], a
 
+IF QR_ENABLE_DEBUG_BUFFER
 	; DEBUG: Capture wQRModuleCount right before PlaceDataModules
 	push af
 	ld a, [wQRModuleCount]
@@ -248,8 +275,13 @@ ENDC
 	ld a, [wQRCachedModuleCount]
 	ld [$D121], a  ; Should still be 29
 	pop af
+ENDC
 
 	call PlaceDataModules
+
+	; DEBUG: Mark after PlaceDataModules (step 6 complete)
+	ld a, $60
+	ld [$D026], a
 
 	; DEBUG: Capture wQRCharCount after PlaceDataModules
 	push af
@@ -260,7 +292,7 @@ ENDC
 	ld [$D102], a  ; Store wQRByteIndex (should be 69 if all bytes used)
 	pop af
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_CaptureMatrixAfterDataPlacement
 ENDC
 
@@ -268,11 +300,19 @@ IF QR_DEBUG_STOP_AFTER_PHASE == 6
 	jp .debug_display_and_stop
 ENDC
 
+	; DEBUG: Mark before step 7 (masking)
+	ld a, $70
+	ld [$D027], a
 
 	; 7. Apply mask pattern 0 (checkerboard)
 	ld a, 0                          ; Use mask 0: (row + col) % 2 == 0
 	call ApplyFixedMask              ; Apply mask, returns validated mask index in a
-	push af                          ; Save for format info
+
+	push af                          ; Save mask for format info BEFORE debug marker clobbers a
+
+	; DEBUG: Mark after ApplyFixedMask (step 7 complete)
+	ld a, $77
+	ld [$D028], a
 
 IF QR_DEBUG_STOP_AFTER_PHASE == 7
 	pop af  ; Clean stack before jump
@@ -282,15 +322,28 @@ ENDC
 	; 7.5. Refresh finder/separator patterns AFTER masking
 	; This fixes any stray writes from data placement and prevents mask corruption
 	call PlaceFinderPatterns
+	; DEBUG: Mark after PlaceFinderPatterns
+	ld a, $71
+	ld [$D015], a
 	call PlaceSeparators
+	; DEBUG: Mark after PlaceSeparators
+	ld a, $72
+	ld [$D016], a
 
 	; 8. Write format information
 	pop af                           ; Restore best mask
 	call WriteFormatInfo
+	; DEBUG: Mark after WriteFormatInfo
+	ld a, $80
+	ld [$D017], a
 
 IF QR_DEBUG_STOP_AFTER_PHASE == 8
 	jp .debug_display_and_stop
 ENDC
+
+	; DEBUG: Mark just before scf/ret
+	ld a, $FF
+	ld [$D018], a
 
 	; Success
 	scf
@@ -654,7 +707,7 @@ PlaceAlignmentPattern::
 ; Destroys: a, hl
 ; Note: Callers (PlaceDataModules, ApplyFixedMask) must check IsModuleReserved first
 SetModuleDark::
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_SetModuleDark
 ENDC
 	push de
@@ -673,7 +726,7 @@ ENDC
 ; Destroys: a, hl
 ; Note: Callers (PlaceDataModules, ApplyFixedMask) must check IsModuleReserved first
 SetModuleLight::
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_SetModuleLight
 ENDC
 	push de

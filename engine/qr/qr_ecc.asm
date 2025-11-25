@@ -1,4 +1,4 @@
-SECTION "QR ECC Generator", ROMX
+; SECTION "QR ECC Generator", ROMX
 
 ; QR Code Generator - Reed-Solomon Error Correction
 ; ===================================================
@@ -154,7 +154,7 @@ GenerateECC::
 
 	; Step 3: Copy ECC bytes to output
 	; INSTRUMENTATION: Snapshot wQRECCWorkspace[55-69] before copy-back
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	push hl
 	push de
 	push bc

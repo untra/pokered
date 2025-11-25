@@ -1,4 +1,4 @@
-SECTION "QR Matrix Helpers", ROMX
+; SECTION "QR Matrix Helpers", ROMX
 
 ; QR Code Generator - Matrix Helper Functions
 ; ============================================
@@ -41,7 +41,7 @@ GetModuleAddress::
 	; Save BC at start of calculation (we'll use b and c in calculations below)
 	push bc
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_GetModuleAddressEntry
 ENDC
 
@@ -172,7 +172,7 @@ IsModuleReserved::
 	push de
 	push hl
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_IsModuleReservedEntry
 ENDC
 

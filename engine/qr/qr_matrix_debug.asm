@@ -1,4 +1,4 @@
-SECTION "QR Matrix Generator Debug", ROMX
+; SECTION "QR Matrix Generator Debug", ROMX
 
 ; =============================================================================
 ; QR Matrix Generator - Debug Instrumentation

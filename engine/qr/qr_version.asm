@@ -1,4 +1,4 @@
-SECTION "QR Version Accessors", ROMX
+; SECTION "QR Version Accessors", ROMX  ; Removed - use parent "QR Code Bank" section from main.asm
 
 ; QR Code Generator - Version Descriptor Accessors
 ; =================================================
@@ -32,7 +32,7 @@ LoadCurrentVersion::
 	; Load V3 descriptor address using linker symbol
 	ld hl, QRVersionDescriptor_V3
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_LoadCurrentVersionCapture
 ENDC
 
@@ -47,9 +47,9 @@ ENDC
 	ld [wCurrentQRVersionBank], a
 
 	; Copy alignment table to WRAM (safe access for IsModuleReserved)
-	call LoadAlignmentTableToWRAM
+	call LoadAlignmentTableToWRAM_Impl
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_LoadCurrentVersionVerify
 ENDC
 	ret
@@ -96,71 +96,75 @@ EnsureQRVersionLoaded::
 ; Get module count (29 for V3)
 ; Output: a = module_count
 GetModuleCount::
-	ld a, QR_VERSION_FIELD_MODULE_COUNT
-	call GetVersionByte
+	ld c, QR_VERSION_FIELD_MODULE_COUNT
+	call GetVersionByte_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get total data bytes (55 for V3)
 ; Output: bc = total_data_bytes
 GetTotalDataBytes::
-	ld a, QR_VERSION_FIELD_TOTAL_DATA
-	call GetVersionWord
+	ld c, QR_VERSION_FIELD_TOTAL_DATA
+	call GetVersionWord_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get total ECC bytes (15 for V3)
 ; Output: bc = total_ecc_bytes
 GetTotalECCBytes::
-	ld a, QR_VERSION_FIELD_TOTAL_ECC
-	call GetVersionWord
+	ld c, QR_VERSION_FIELD_TOTAL_ECC
+	call GetVersionWord_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get total codewords (70 for V3)
 ; Output: bc = total_codewords
 GetTotalCodewords::
-	ld a, QR_VERSION_FIELD_TOTAL_CODEWORDS
-	call GetVersionWord
+	ld c, QR_VERSION_FIELD_TOTAL_CODEWORDS
+	call GetVersionWord_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get character count bits (9 for V3)
 ; Output: a = charcount_bits
 GetCharCountBits::
-	ld a, QR_VERSION_FIELD_CHARCOUNT_BITS
-	call GetVersionByte
+	ld c, QR_VERSION_FIELD_CHARCOUNT_BITS
+	call GetVersionByte_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get max payload characters (77 for V3)
 ; Output: bc = max_chars
 GetMaxChars::
-	ld a, QR_VERSION_FIELD_MAX_CHARS
-	call GetVersionWord
+	ld c, QR_VERSION_FIELD_MAX_CHARS
+	call GetVersionWord_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get tile width (4 for V3)
 ; Output: a = tile_width
 GetTileWidth::
-	ld a, QR_VERSION_FIELD_TILE_WIDTH
-	call GetVersionByte
+	ld c, QR_VERSION_FIELD_TILE_WIDTH
+	call GetVersionByte_Impl  ; Direct call - we're already in QR bank
+	; DEBUG: Store result
+	push af
+	ld [$D070], a            ; Store tile_width return value
+	pop af
 	ret
 
 ; Get tile height (4 for V3)
 ; Output: a = tile_height
 GetTileHeight::
-	ld a, QR_VERSION_FIELD_TILE_HEIGHT
-	call GetVersionByte
+	ld c, QR_VERSION_FIELD_TILE_HEIGHT
+	call GetVersionByte_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get tilemap row position (6 for V3, or $FF for auto-center)
 ; Output: a = tilemap_row
 GetTilemapRow::
-	ld a, QR_VERSION_FIELD_TILEMAP_ROW
-	call GetVersionByte
+	ld c, QR_VERSION_FIELD_TILEMAP_ROW
+	call GetVersionByte_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get tilemap column position (8 for V3, or $FF for auto-center)
 ; Output: a = tilemap_col
 GetTilemapCol::
-	ld a, QR_VERSION_FIELD_TILEMAP_COL
-	call GetVersionByte
+	ld c, QR_VERSION_FIELD_TILEMAP_COL
+	call GetVersionByte_Impl  ; Direct call - we're already in QR bank
 	ret
 
 ; Get alignment pattern table pointer

@@ -29,6 +29,7 @@ except ImportError:
     PYBOY_AVAILABLE = False
 
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+SYM_PATH = ROM_PATH.with_suffix('.sym')
 
 
 def load_symbols(sym_path):
@@ -45,7 +46,17 @@ def load_symbols(sym_path):
     return symbols
 
 
+def debug_symbols_available():
+    """Check if QR_ENABLE_DEBUG_BUFFER symbols exist in symbol file."""
+    if not SYM_PATH.exists():
+        return False
+    with open(SYM_PATH) as f:
+        content = f.read()
+        return 'wQRMatrixSnapshot2' in content
+
+
 @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+@pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
 def test_snapshots_capture_correctly():
     """Verify snapshots capture matrix state and don't erase it."""
     if not ROM_PATH.exists():
@@ -108,6 +119,7 @@ def test_snapshots_capture_correctly():
 
 
 @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+@pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
 def test_snapshots_do_not_erase_matrix():
     """Verify that taking snapshots doesn't clear the matrix."""
     if not ROM_PATH.exists():

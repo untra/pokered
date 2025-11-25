@@ -196,6 +196,12 @@ NEXTU
 INCLUDE "ram/qr_wram.inc"
 ENDU
 
+; QR Version Descriptor Pointer (ISOLATED from UNION to prevent corruption)
+; These must be outside the union so ClearQRMatrix doesn't overwrite them.
+wCurrentQRVersionPtr:: ds 2    ; Pointer to current version descriptor
+wCurrentQRVersionBank:: ds 1   ; ROM bank containing the descriptor
+wQRAlignmentTable:: ds 10      ; Alignment pattern centers (copied from ROMX)
+
 
 SECTION "Overworld Map", WRAM0
 

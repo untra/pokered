@@ -8,7 +8,7 @@ This repository contains a **disassembly of Pokémon Red and Blue** for the Nint
 
 ## Critical to Remember Build Commands
 
-remember to `make clean && make test-rom-v3` clean and rebuild test roms after making any changes to /engine/qr code.
+remember to `make clean && make test-rom-v3 && make` clean and rebuild test roms and pokered.gbc rom after making any changes to /engine/qr code.
 
 ### Key Technologies
 
@@ -162,5 +162,4 @@ Always edit the Python source of truth and regenerate:
 *   **RGBDS Documentation:** <https://rgbds.gbdev.io/>
 *   **Pan Docs (Game Boy Hardware):** <https://gbdev.io/pandocs/>
 *   **QR Code Specification:** <https://www.thonky.com/qr-code-tutorial/>
-*   **Project Repository:** <https://github.com/pret/pokered>
 *   **QR Library Integration Guide:** `docs/QR_LIBRARY_INTEGRATION.md`

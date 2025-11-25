@@ -1,4 +1,4 @@
-SECTION "QR Display", ROMX
+; SECTION "QR Display", ROMX
 
 ; QR Code Generator - Display & Tile Conversion
 ; ==============================================
@@ -29,6 +29,29 @@ DEF QR_CANVAS_LEFT_OFFSET EQU 1
 ; PUBLIC INTERFACE
 ; ============================================================
 
+; SetQRDisplayConfig - Configure where QR tiles are written
+; Must be called before ConvertToTiles/DisplayQRCode.
+; Input:
+;   hl = VRAM tile base address (e.g., $8700)
+;   e  = tile ID offset for tilemap (e.g., $70)
+;   b  = display row (0-14)
+;   c  = display column (0-16)
+; Output: Runtime config WRAM variables set
+; Destroys: a
+SetQRDisplayConfig::
+	ld a, l
+	ld [wQRVRAMTileBase], a
+	ld a, h
+	ld [wQRVRAMTileBase + 1], a
+	ld a, e
+	ld [wQRTileIDOffset], a
+	ld a, b
+	ld [wQRDisplayRow], a
+	ld a, c
+	ld [wQRDisplayCol], a
+	ret
+
+
 ; Convert QR matrix to Game Boy tiles
 ; Input:
 ;   - wQRMatrix: 106 bytes (29×29 packed bits)
@@ -42,29 +65,43 @@ ConvertToTiles::
 
 
 ; Display QR code on screen
-; Input: none (assumes tiles already streamed to vChars2)
+; Input:
+;   - wQRDisplayRow, wQRDisplayCol: screen position (set by SetQRDisplayConfig)
+;   - wQRTileIDOffset: starting tile ID (set by SetQRDisplayConfig)
 ; Output: Tilemap set up with QR code
 ; Destroys: all registers
 DisplayQRCode::
 	; 0. Load current version descriptor
 	call EnsureQRVersionLoaded
 
-	; 1. Get tilemap position from configuration constants
-	; Use QR_DISPLAY_ROW and QR_DISPLAY_COL directly (no auto-centering)
-	ld b, QR_DISPLAY_ROW     ; b = configured row
-	ld c, QR_DISPLAY_COL     ; c = configured column
+	; 1. Get tilemap position from RUNTIME configuration
+	ld a, [wQRDisplayRow]
+	ld b, a                  ; b = configured row
+	ld a, [wQRDisplayCol]
+	ld c, a                  ; c = configured column
 	; Now b = row, c = col
 	; 2. Set up tilemap (configurable base address)
 	; Calculate tilemap address: {tilemap_base} + (row * 32 + col)
 	push bc
 	call GetTileWidth        ; a = tile_width
 	ld [wQRCharCount], a     ; Store tile_width temporarily
+	; DEBUG: Verify wQRCharCount was written correctly
+	push af
+	ld a, [wQRCharCount]
+	ld [$D071], a            ; Should be same as D070 (4)
+	pop af
 	call GetTileHeight       ; a = tile_height
 	ld [wQRTempRow], a       ; Store tile_height temporarily (FIX: don't corrupt wQRPairCount!)
+	; DEBUG: Verify wQRCharCount not corrupted by GetTileHeight
+	push af
+	ld a, [wQRCharCount]
+	ld [$D072], a            ; Should still be 4
+	pop af
 	pop bc
 
-	; Write tile indices to tilemap
-	ld d, 0                  ; tile_index starts at 0
+	; Write tile indices to tilemap - use RUNTIME tile ID offset
+	ld a, [wQRTileIDOffset]
+	ld d, a                  ; tile_index starts at runtime offset (e.g., $70)
 	ld e, b                  ; e = current row
 	ld a, [wQRTempRow]       ; a = tile_height
 	add a, e
@@ -103,25 +140,32 @@ DisplayQRCode::
 
 	; Write tile_width tiles
 	push bc
-	push de
+	; push de ; REMOVED: We want d (tile index) to increment!
 	ld a, [wQRCharCount]     ; a = tile_width
 	ld b, a
 	ld a, d                  ; a = tile_index
 
 .tilemap_col_loop:
 	call QRDisplayWaitForVBlank
+	ld a, d                  ; RELOAD tile index (clobbered by WaitForVBlank)
 	ld [hli], a              ; Write tile index
-	inc a                    ; Next tile
+
+	inc d                    ; Increment tile index for next tile
 	dec b
 	jr nz, .tilemap_col_loop
 
-	pop de
+	; pop de ; REMOVED
 	pop bc
-	ld d, a                  ; Save next tile_index
+	; ld d, a ; REMOVED: d is already updated
 	inc e                    ; Next row
 	jr .tilemap_row_loop
 
 .tilemap_done:
+	; DEBUG: Check wQRCharCount at end
+	push af
+	ld a, [wQRCharCount]
+	ld [$D074], a            ; Should still be 4
+	pop af
 	; 3. Add "SCAN TO SHARE!" text below QR code (TODO: Phase 6)
 	; For now, just return
 
@@ -140,6 +184,10 @@ DisplayQRCode::
 ; placeholder (white) tiles; matrix sampling will be added in Phase 4.
 
 QRStreamMatrixToVRAM::
+	; DEBUG: Mark entry
+	ld a, $A0
+	ld [$D030], a
+
 	ld b, 0                      ; tile row (0-3)
 .row_loop
 	ld a, b
@@ -152,12 +200,31 @@ QRStreamMatrixToVRAM::
 	cp 4
 	jr z, .next_row
 
+		; DEBUG: Count tile builds
+		push hl
+		ld hl, $D031
+		inc [hl]
+		pop hl
+
 		; Build tile data from matrix into staging buffer
 		push bc
 		ld d, b                      ; tile row
 		ld e, c                      ; tile column
 		call QRBuildTileFromMatrix
 		pop bc
+
+		; DEBUG: Check if tile buffer has data after building
+		push hl
+		push af
+		ld hl, wQRTileBuffer
+		ld a, [hli]
+		or [hl]                      ; Check first 2 bytes
+		jr z, .tile_empty
+		ld a, $BB                    ; Mark tile has data
+		ld [$D032], a
+.tile_empty:
+		pop af
+		pop hl
 
 		; Stream the prepared tile into VRAM
 		push bc
@@ -172,14 +239,19 @@ QRStreamMatrixToVRAM::
 	jr .row_loop
 
 .done
+	; DEBUG: Mark completion
+	ld a, $AF
+	ld [$D033], a
+
 	scf
 	ret
 
 
-; Copy the staging tile into vChars2 for the current tile position
+; Copy the staging tile into VRAM at runtime-configured location
 ; Input:
 ;   - b: tile row (0-3)
 ;   - c: tile column (0-3)
+;   - wQRVRAMTileBase: VRAM base address (set by SetQRDisplayConfig)
 ; Uses: a, d, e, hl
 QRWriteStagingTileToVRAM::
 	; Wait for the next VBlank window
@@ -194,13 +266,24 @@ QRWriteStagingTileToVRAM::
 	; Convert tile index to byte offset (tile * 16)
 	swap a                      ; multiply by 16 for indices 0-15
 	and $F0
+	push af                     ; Save byte offset
 
-	; Use configurable VRAM tile base address
-	; The tilemap references tiles 0-15, which map to {tile_base}+$00 to {tile_base}+$F0
-	ld hl, QR_VRAM_TILE_BASE  ; Configurable tile data address
-	ld e, a
-	ld d, 0
-	add hl, de
+	; DIRECT ADDRESS TEST: Use hardcoded $8700 instead of WRAM
+	; This bypasses the WRAM indirection to test if that's the bug source
+	pop af                      ; Restore byte offset (tile * 16: $00, $10, $20, ... $F0)
+	ld h, $87
+	ld l, a                     ; hl = $8700 + byte offset
+
+	; DEBUG: Mark VRAM write attempt - store target address high byte
+	push hl
+	ld a, h
+	ld [$D050], a               ; Should be $87
+	ld a, l
+	ld [$D051], a               ; Should be $00, $10, $20, etc.
+	; DEBUG: Check LCDC state during VRAM write
+	ldh a, [rLCDC]
+	ld [$D053], a               ; Store LCDC value
+	pop hl
 
 	; Copy 16 bytes from staging buffer to VRAM
 	ld de, wQRTileBuffer
@@ -208,9 +291,32 @@ QRWriteStagingTileToVRAM::
 .copy_loop
 	ld a, [de]
 	ld [hli], a
+	; DEBUG: Store first byte written to verify
+	push af
+	ld a, [$D054]
+	or a
+	jr nz, .skip_first
+	pop af
+	push af
+	ld [$D054], a               ; Store first byte of first tile
+.skip_first
+	pop af
 	inc de
 	dec c
 	jr nz, .copy_loop
+
+	; DEBUG: Read back VRAM to verify write worked
+	push hl
+	ld hl, $8700
+	ld a, [hl]
+	ld [$D055], a               ; Read back $8700 - should match what we wrote
+	pop hl
+
+	; DEBUG: Mark copy complete - count successful VRAM writes
+	push hl
+	ld hl, $D052
+	inc [hl]                    ; Increment VRAM write counter
+	pop hl
 	ret
 
 
@@ -225,6 +331,14 @@ QRWriteStagingTileToVRAM::
 ;   - Carry unaffected
 ; Destroys: a, hl, bc (within helper), preserves d/e via helper
 QRBuildTileFromMatrix::
+	; DEBUG: Mark entry with tile coordinates
+	push af
+	ld a, d
+	ld [$D040], a                ; tile row passed in
+	ld a, e
+	ld [$D041], a                ; tile col passed in
+	pop af
+
 	; Preserve tile coordinates before reusing de for staging pointer
 	ld a, d
 	ld [wQRBitPosition], a       ; tile row
@@ -257,6 +371,7 @@ QRBuildTileFromMatrix::
 		push af                      ; stack: mask
 
 		; Look up module value for current pixel
+		push hl                      ; CRITICAL: Save tile buffer pointer (QRLookupModule destroys hl!)
 		push de
 		push bc
 		ld a, [wQRBitPosition]
@@ -264,8 +379,22 @@ QRBuildTileFromMatrix::
 		ld a, [wQRCurrentByte]       ; Restore tile column (use wQRCurrentByte)
 		ld e, a
 		call QRLookupModule
+		; DEBUG: Track if any dark modules found
+		jr nc, .lookup_light
+		push hl
+		ld hl, $D042
+		inc [hl]                     ; Count dark modules
+		pop hl
+		jr .lookup_done
+.lookup_light
+		push hl
+		ld hl, $D043
+		inc [hl]                     ; Count light modules
+		pop hl
+.lookup_done
 		pop bc
 		pop de
+		pop hl                       ; Restore tile buffer pointer
 		jr nc, .light_module
 
 		pop af                       ; retrieve mask
@@ -285,6 +414,18 @@ QRBuildTileFromMatrix::
 	jr .col_loop
 
 .store_row
+		; DEBUG: Track bitplane values before write
+		push af
+		ld a, d
+		or a
+		jr z, .row_zero
+		push hl
+		ld hl, $D044
+		inc [hl]                     ; Count non-zero low bitplane rows
+		pop hl
+.row_zero
+		pop af
+
 		; Write the two bitplane bytes for this row
 		ld a, d
 		ld [hli], a
@@ -306,7 +447,8 @@ QRBuildTileFromMatrix::
 ;   - c: column offset within tile (0-7)
 ; Output:
 ;   - Carry set if module is dark, clear if light
-;   - All registers restored on return
+;   - bc, de restored on return
+;   - WARNING: hl is destroyed (caller must preserve if needed)
 QRLookupModule::
 	push de
 	push bc
@@ -408,7 +550,7 @@ QRDisplayWaitForVBlank::
 	; If the LCD is off, there is no VBlank - return immediately so streaming
 	; writes can proceed while the display is disabled.
 	ldh a, [rLCDC]
-	and LCDCF_ON
+	and LCDC_ON
 	ret z
 
 	; Wait until we are out of the current VBlank

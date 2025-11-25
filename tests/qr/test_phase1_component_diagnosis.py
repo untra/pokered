@@ -28,9 +28,20 @@ except ImportError:
     PYBOY_AVAILABLE = False
 
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+SYM_PATH = ROM_PATH.with_suffix('.sym')
+
+
+def debug_symbols_available():
+    """Check if QR_ENABLE_DEBUG_BUFFER symbols exist in symbol file."""
+    if not SYM_PATH.exists():
+        return False
+    with open(SYM_PATH) as f:
+        content = f.read()
+        return 'wQRDebugPlacementCounter' in content
 
 
 @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+@pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
 def test_phase1_component_diagnosis():
     """
     Phase 1: Read debug counters and identify failing component.

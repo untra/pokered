@@ -25,7 +25,7 @@ from tests.qr.test_matrix import QRMatrixGenerator
 
 def generate_test_url_data(version_meta):
     """Generate encoded data for test URL"""
-    url = "HTTP://GBQR.US/GAME01/AB/001C4EX"  # Bulbasaur test case
+    url = "HTTP://GBQR.US/GAME01/ABC4/001C4E"  # Bulbasaur test case
     print(f"Test URL: {url} ({len(url)} characters)")
 
     # Encode to alphanumeric

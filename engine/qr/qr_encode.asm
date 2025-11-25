@@ -1,4 +1,4 @@
-SECTION "QR Encoder", ROMX
+; SECTION "QR Encoder", ROMX
 
 ; QR Code Generator - Alphanumeric (Base45) Encoder
 ; ==========================================

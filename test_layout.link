@@ -18,8 +18,8 @@ ROM0
 	"Main"
 
 ROMX $1
-	"QR ECC Test"
+	; QR Code sections (must match SECTION names in source files)
+	"QR Test QR Code Bank"
 
 WRAM0
 	"QR Code WRAM"
-	"QR Test Results"

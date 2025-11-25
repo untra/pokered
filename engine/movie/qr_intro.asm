@@ -1,4 +1,4 @@
-SECTION "QR Intro Display", ROMX
+; SECTION "QR Intro Display", ROMX
 
 EXPORT DisplayIntroQR
 
@@ -37,7 +37,7 @@ DisplayIntroQR::
 	add hl, sp          ; hl = current SP
 	ld a, h             ; Check high byte
 	cp $C5              ; Is SP < $C500?
-	jr c, .stack_overflow_abort
+	jp c, .stack_overflow_abort
 
 	; Save critical state
 	push af
@@ -45,8 +45,25 @@ DisplayIntroQR::
 	push de
 	push hl
 
+	; CRITICAL FIX: Turn off LCD before VRAM operations
+	; Must wait for VBlank first to avoid corruption
+.wait_lcd_off:
+	ldh a, [rLY]
+	cp 144
+	jr c, .wait_lcd_off
+	xor a
+	ldh [rLCDC], a              ; Turn off LCD
+
 	; Step 1: Load V3 descriptor (29×29 QR code)
 	call LoadCurrentVersion
+
+	; Step 1.5: Configure runtime display settings (Task 1.4)
+	; Write tiles to VRAM $8700 (tile IDs $70-$7F), display at row 6, col 8
+	ld hl, $8700           ; VRAM tile base address
+	ld e, $70              ; Tile ID offset for tilemap
+	ld b, 6                ; Display row (0-14)
+	ld c, 8                ; Display column (0-16)
+	call SetQRDisplayConfig
 
 	; Step 2: Copy base URL to buffer
 	; "HTTP://GBQR.US/GAME0" (21 chars + null = 22 bytes)
@@ -68,23 +85,66 @@ DisplayIntroQR::
 	; Step 5: Generate QR matrix from data + ECC
 	; This now works correctly with the zigzag placement bug fixed!
 	call GenerateQRMatrix
-	jr nc, .display_failure
+	; DEBUG: Mark carry state after GenerateQRMatrix
+	jr nc, .matrix_failed
+	ld a, $01
+	ld [$D012], a  ; $01 = GenerateQRMatrix returned with carry set
+	jr .matrix_ok
+.matrix_failed:
+	ld a, $00
+	ld [$D012], a  ; $00 = GenerateQRMatrix returned with carry CLEAR
+	jr .display_failure
+.matrix_ok:
 
 	; Step 6: Set up palette (white on black for QR code)
 	ld a, QR_BG_PALETTE  ; Use configurable palette constant
 	ldh [rBGP], a
 
+	; DEBUG: Mark before ConvertToTiles
+	ld a, $02
+	ld [$D013], a  ; $02 = About to call ConvertToTiles
+
 	; Step 7: Convert QR matrix to Game Boy tiles and stream to VRAM
 	; (ConvertToTiles handles VBlank timing internally)
 	call ConvertToTiles
-	jr nc, .display_failure
+
+	; DEBUG: Mark carry state after ConvertToTiles
+	jr nc, .convert_failed
+	ld a, $03
+	ld [$D014], a  ; $03 = ConvertToTiles returned with carry set
+	jr .convert_ok
+.convert_failed:
+	ld a, $04
+	ld [$D014], a  ; $04 = ConvertToTiles returned with carry CLEAR
+	jr .display_failure
+.convert_ok:
 
 	; Turn LCD back ON before displaying QR code
-	ld a, LCDC_ON | LCDC_BLOCK21 | LCDC_BG_9800 | LCDC_BG_ON
+	; Use LCDC_BLOCK01 for 8000-method addressing so tile ID $70 → VRAM $8700
+	ld a, LCDC_ON | LCDC_BLOCK01 | LCDC_BG_9800 | LCDC_BG_ON
 	ldh [rLCDC], a
+
+	; CRITICAL FIX: Disable ALL Auto BG Transfers
+	; The VBlank interrupt handler will overwrite our manual VRAM writes
+	; if any of these are enabled.
+	xor a
+	ldh [hAutoBGTransferEnabled], a
+	ldh [hVBlankCopyBGSource], a
+	ldh [hVBlankCopyDoubleSize], a
+	ldh [hVBlankCopySize], a
+	ldh [hVBlankCopySize], a
+	ldh [hRedrawRowOrColumnMode], a
+
+	; CRITICAL FIX: Ensure VRAM Bank 0 (Tile Map) is selected
+	; If Intro left rVBK=1, we would be writing to Attributes instead of Tiles!
+	ldh [rVBK], a
 
 	; Step 8: Display QR code tilemap
 	call DisplayQRCode
+
+	; DEBUG: Mark that DisplayQRCode completed
+	ld a, $DD
+	ld [$D060], a
 
 	; Wait approximately 3 seconds (180 frames at 60 FPS)
 	ld b, 180

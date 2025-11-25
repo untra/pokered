@@ -40,7 +40,7 @@ DisplayStartupQRTest::
 	; Reset failure reason marker (0 = success)
 	ld [$c616], a
 
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 	; Initialize debug counters
 	xor a
 	ld [wQRDebugGetModuleAddressCounter], a

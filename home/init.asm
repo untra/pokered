@@ -107,7 +107,12 @@ Init::
 
 	; QR Code Intro Display
 	; Displays scannable V3 QR code for "HTTP://GBQR.US/" after intro movie
+	; CRITICAL SECTION: Disable interrupts during banked QR code execution
+	; to prevent VBlank from corrupting bank state while PC is in bank 06.
+	; (VBlank restores hLoadedROMBank which would be wrong if we're mid-farcall)
+	di
 	farcall DisplayIntroQR
+	ei
 
 	jp PrepareTitleScreen
 

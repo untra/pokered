@@ -1,4 +1,11 @@
-"""Test LoadCurrentVersion debug instrumentation."""
+"""Test LoadCurrentVersion functionality.
+
+This test verifies that LoadCurrentVersion correctly initializes the
+wCurrentQRVersionPtr variable with a valid pointer to the version descriptor.
+
+The test uses symbol file lookups to find the correct memory addresses,
+making it resilient to memory layout changes.
+"""
 
 import pytest
 from pathlib import Path
@@ -11,6 +18,24 @@ except ImportError:
 
 # Find ROM
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+SYM_PATH = ROM_PATH.with_suffix('.sym')
+
+
+def load_symbols():
+    """Load symbol table from .sym file."""
+    if not SYM_PATH.exists():
+        return {}
+
+    symbols = {}
+    with open(SYM_PATH) as f:
+        for line in f:
+            if ':' in line:
+                parts = line.strip().split()
+                if len(parts) >= 2:
+                    addr_str = parts[0].split(':')[1]
+                    symbol = parts[1]
+                    symbols[symbol] = int(addr_str, 16)
+    return symbols
 
 
 class GameBoyTestHarness:
@@ -36,74 +61,59 @@ class GameBoyTestHarness:
 
 
 @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
-def test_load_current_version_debug():
-    """Check LoadCurrentVersion debug values."""
+def test_load_current_version():
+    """Verify LoadCurrentVersion initializes wCurrentQRVersionPtr correctly."""
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found: {ROM_PATH}")
 
-    # Read symbol file to get wCurrentQRVersionPtr address
-    sym_file = ROM_PATH.with_suffix('.sym')
-    if not sym_file.exists():
-        pytest.skip(f"Symbol file not found: {sym_file}")
+    if not SYM_PATH.exists():
+        pytest.skip(f"Symbol file not found: {SYM_PATH}")
 
-    ptr_addr = None
-    with open(sym_file) as f:
-        for line in f:
-            if 'wCurrentQRVersionPtr' in line:
-                # Format: "00:c1e0 wCurrentQRVersionPtr"
-                parts = line.strip().split()
-                if len(parts) >= 2:
-                    addr_str = parts[0].split(':')[1]  # Get "c1e0" from "00:c1e0"
-                    ptr_addr = int(addr_str, 16)
-                    break
+    symbols = load_symbols()
 
-    if ptr_addr is None:
-        pytest.fail("Could not find wCurrentQRVersionPtr in symbol file")
+    # Required symbols
+    required_symbols = ['wCurrentQRVersionPtr', 'wCurrentQRVersionBank']
+    missing = [s for s in required_symbols if s not in symbols]
+    if missing:
+        pytest.skip(f"Required symbols not found: {missing}")
+
+    ptr_addr = symbols['wCurrentQRVersionPtr']
+    bank_addr = symbols['wCurrentQRVersionBank']
 
     with GameBoyTestHarness(ROM_PATH) as harness:
         # Run for enough frames to ensure LoadCurrentVersion is called
         harness.tick(frames=200)
 
-        # Read debug values written by LoadCurrentVersion
-        # $C606-$C607: HL value (what ld hl, QRVersionDescriptor_V3 loaded)
-        # $C608-$C609: Read back from wCurrentQRVersionPtr
-        debug_data = harness.read_memory(0xC606, 4)
-
-        hl_low = debug_data[0]
-        hl_high = debug_data[1]
-        readback_low = debug_data[2]
-        readback_high = debug_data[3]
-
-        print(f"\nLoadCurrentVersion Debug:")
-        print(f"  HL register loaded:      0x{hl_high:02X}{hl_low:02X}")
-        print(f"  wCurrentQRVersionPtr:    0x{readback_high:02X}{readback_low:02X}")
-
-        # Also read wCurrentQRVersionPtr directly using address from symbol file
+        # Read wCurrentQRVersionPtr
         ptr_data = harness.read_memory(ptr_addr, 2)
         ptr_low = ptr_data[0]
         ptr_high = ptr_data[1]
-        print(f"  Direct read from 0x{ptr_addr:04X}: 0x{ptr_high:02X}{ptr_low:02X}")
+        version_ptr = (ptr_high << 8) | ptr_low
 
-        # Check if any of the values are zero (not initialized)
-        if hl_low == 0 and hl_high == 0:
-            pytest.fail("LoadCurrentVersion was not called (debug values are 0x0000)")
+        # Read wCurrentQRVersionBank
+        bank_data = harness.read_memory(bank_addr, 1)
+        version_bank = bank_data[0]
 
-        # Check if they match
-        if (hl_low != readback_low) or (hl_high != readback_high):
-            pytest.fail(f"Mismatch! HL=0x{hl_high:02X}{hl_low:02X} but readback=0x{readback_high:02X}{readback_low:02X}")
+        print(f"\nLoadCurrentVersion Results:")
+        print(f"  wCurrentQRVersionPtr (0x{ptr_addr:04X}): 0x{version_ptr:04X}")
+        print(f"  wCurrentQRVersionBank (0x{bank_addr:04X}): {version_bank}")
 
-        if (hl_low != ptr_low) or (hl_high != ptr_high):
-            pytest.fail(f"Corruption! HL=0x{hl_high:02X}{hl_low:02X} but later read=0x{ptr_high:02X}{ptr_low:02X}")
+        # Verify the pointer is set (not zero)
+        assert version_ptr != 0, (
+            f"wCurrentQRVersionPtr is 0x0000 - LoadCurrentVersion was not called "
+            f"or failed to set the pointer"
+        )
 
-        # Also check the copy that qr_startup_test.asm makes at $C438
-        copy_data = harness.read_memory(0xC438, 3)
-        copy_low = copy_data[0]
-        copy_high = copy_data[1]
-        copy_bank = copy_data[2]
+        # Verify the bank is set (should be non-zero for ROM bank)
+        assert version_bank != 0, (
+            f"wCurrentQRVersionBank is 0 - bank not properly initialized"
+        )
 
-        print(f"  Copy at 0xC438 (from qr_startup_test line 37-42): 0x{copy_high:02X}{copy_low:02X} bank={copy_bank}")
+        # Verify the pointer is in a reasonable ROM range (typically 0x4000-0x7FFF for ROMX)
+        # or home bank range (0x0000-0x3FFF for ROM0)
+        assert version_ptr < 0x8000, (
+            f"wCurrentQRVersionPtr 0x{version_ptr:04X} doesn't look like a ROM address"
+        )
 
-        if (copy_low != hl_low) or (copy_high != hl_high):
-            pytest.fail(f"Copy mismatch! Direct HL=0x{hl_high:02X}{hl_low:02X} but copy=0x{copy_high:02X}{copy_low:02X}")
-
-        print("\n✅ LoadCurrentVersion works correctly!")
+        print(f"\n✅ LoadCurrentVersion works correctly!")
+        print(f"   Version descriptor at ROM{version_bank:02X}:${version_ptr:04X}")

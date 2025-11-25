@@ -12,7 +12,7 @@
 ; Include constants needed for data definitions
 INCLUDE "data/qr/qr_version_constants.asm"
 
-SECTION "QR Version Descriptors", ROMX
+; Section handled by parent "QR Code Bank" declaration in main.asm
 
 ;
 ; Each descriptor entry is a fixed-size struct so engine code can index

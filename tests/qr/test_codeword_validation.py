@@ -26,7 +26,7 @@ from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 
 # Test URL (must match qr_test_v3.gbc ROM)
 TEST_URL = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
-ROM_PATH = "qr_test_v3.gbc"
+ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
 
 
 def generate_python_codewords(url):
@@ -70,6 +70,8 @@ def test_codeword_buffer_validation():
     - qr_ecc.asm (Reed-Solomon error correction)
     - Memory management (no buffer corruption)
     """
+    if not ROM_PATH.exists():
+        pytest.skip(f"ROM not found: {ROM_PATH}")
 
     print("\n" + "=" * 70)
     print(" QR CODEWORD BUFFER VALIDATION")
@@ -88,7 +90,7 @@ def test_codeword_buffer_validation():
     # Run ASM implementation
     print(f"\n[2/3] Running ASM implementation ({ROM_PATH})...")
 
-    with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
+    with GameBoyTestHarness(str(ROM_PATH), headless=True) as harness:
         # Wait for encoding and ECC to complete
         # (Matrix generation happens later, we want to read codewords before that)
         wait_frames = 6000  # ~100 seconds, enough for full QR generation

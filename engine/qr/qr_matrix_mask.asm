@@ -1,4 +1,4 @@
-SECTION "QR Matrix Masking", ROMX
+; SECTION "QR Matrix Masking", ROMX
 
 ; QR Code Generator - Mask Selection and Application
 ; ===================================================

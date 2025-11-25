@@ -1,4 +1,4 @@
-SECTION "QR Version Accessors Debug", ROMX
+; SECTION "QR Version Accessors Debug", ROMX
 
 ; =============================================================================
 ; QR Version Accessors - Debug Instrumentation

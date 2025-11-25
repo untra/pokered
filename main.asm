@@ -365,10 +365,13 @@ INCLUDE "data/qr/qr_pokered_config.asm"
 INCLUDE "data/qr/qr_version_data.asm"
 INCLUDE "data/qr/qr_format_info.asm"
 
+; QR Version Accessors (ROMX implementations for home/qr.asm stubs)
+INCLUDE "engine/qr/pokered/qr_version_accessors.asm"
+
 ; QR Engine Modules (each declares its own SECTION internally)
 ; These will be linked into separate ROMX sections but accessible via farcall
 INCLUDE "engine/qr/qr_version.asm"
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 INCLUDE "engine/qr/qr_version_debug.asm"
 ENDC
 
@@ -378,7 +381,7 @@ INCLUDE "engine/qr/qr_ecc.asm"
 
 ; QR Matrix Generation (split into subsystems for maintainability)
 INCLUDE "engine/qr/qr_matrix_helpers.asm" ; Low-level helpers (GetModuleAddress, etc.)
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 INCLUDE "engine/qr/qr_matrix_helpers_debug.asm"
 ENDC
 
@@ -388,13 +391,19 @@ INCLUDE "engine/qr/qr_matrix_data.asm"    ; Data placement (zigzag pattern)
 INCLUDE "engine/qr/qr_matrix_mask.asm"    ; Mask selection and application
 INCLUDE "engine/qr/qr_matrix_format.asm"  ; Format information encoding
 INCLUDE "engine/qr/qr_matrix.asm"         ; Main orchestration and pattern placement
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 INCLUDE "engine/qr/qr_matrix_debug.asm"
 ENDC
 
 INCLUDE "engine/qr/qr_display.asm"
 INCLUDE "engine/movie/qr_intro.asm"
 INCLUDE "engine/qr/qr_main.asm"
+
+; Pokemon-specific QR wrappers (Phase 1 infrastructure)
+INCLUDE "engine/qr/pokered/qr_show.asm"   ; Reusable QR display screen (Phase 1)
+INCLUDE "engine/qr/pokered/qr_char_convert.asm"   ; Pokemon char → ASCII conversion
+INCLUDE "engine/qr/pokered/qr_trainer_card.asm" ; Trainer card QR builder
+INCLUDE "engine/qr/pokered/qr_pokedex.asm"      ; Pokedex QR builder
 
 ; Pokemon-specific QR URL wrapper (uses generic BuildQRURL from qr_url.asm)
 INCLUDE "examples/qr/qr_url_pokemon.asm"

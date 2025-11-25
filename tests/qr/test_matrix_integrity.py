@@ -55,8 +55,21 @@ MATRIX_SIZE_V3 = 106  # bytes
 
 # Test ROM path
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+SYM_PATH = ROM_PATH.with_suffix('.sym')
 
 GLOBAL_TIMEOUT_SECONDS = 60.0  # Increased for ~900 frame matrix generation
+
+
+def debug_symbols_available():
+    """Check if QR_ENABLE_DEBUG_BUFFER symbols exist in symbol file."""
+    if not SYM_PATH.exists():
+        return False
+    with open(SYM_PATH) as f:
+        content = f.read()
+        # This test relies on debug breadcrumbs at specific addresses
+        return 'wQRDebugTempRow' in content
+
+
 REFERENCE_URL = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
 REFERENCE_VERSION_ID = 3
 
@@ -229,6 +242,7 @@ class TestMatrixCopyIntegrity:
 
     @pytest.mark.timeout(30)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    @pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
     def test_initial_matrix_copy(self, symbols, test_matrix_data):
         """
         Validate that GenerateQRMatrix produces the expected matrix bytes.
@@ -370,6 +384,7 @@ class TestMatrixCopyIntegrity:
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    @pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
     def test_codewords_copy_integrity(self, symbols, expected_codewords):
         """
         Validate that the runtime encoder/ECC pipeline populates wQRCodewords correctly.
@@ -518,6 +533,7 @@ class TestMatrixCopyIntegrity:
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    @pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
     def test_matrix_first_bytes(self, symbols, test_matrix_data):
         """
         Test first few bytes of matrix are correct
@@ -566,6 +582,7 @@ class TestMatrixCorruptionPatterns:
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    @pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
     def test_detect_all_zeros_corruption(self, symbols):
         """
         Detect if matrix becomes all zeros (complete corruption)
@@ -608,6 +625,7 @@ class TestMatrixCorruptionPatterns:
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    @pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
     def test_detect_every_other_byte_corruption(self, symbols, test_matrix_data):
         """
         Detect every-other-byte corruption pattern
@@ -662,6 +680,7 @@ class TestMatrixCorruptionPatterns:
 
     @pytest.mark.timeout(60)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    @pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
     def test_matrix_survives_tile_conversion(self, symbols, test_matrix_data):
         """
         Verify matrix data remains intact after ConvertToTiles
@@ -722,6 +741,7 @@ class TestBankStateDuringMatrixAccess:
 
     @pytest.mark.timeout(6)
     @pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
+    @pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
     def test_rom_bank_register_during_display(self, symbols):
         """
         Monitor ROM bank register ($2000) during QR display

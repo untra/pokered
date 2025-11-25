@@ -1,4 +1,4 @@
-SECTION "QR Main Pipeline", ROMX
+; SECTION "QR Main Pipeline", ROMX
 
 ; QR Code Generator - Main Entry Point
 ; ====================================

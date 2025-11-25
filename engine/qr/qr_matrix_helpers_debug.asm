@@ -1,4 +1,4 @@
-SECTION "QR Matrix Helpers Debug", ROMX
+; SECTION "QR Matrix Helpers Debug", ROMX
 
 ; =============================================================================
 ; QR Matrix Helpers - Debug Instrumentation

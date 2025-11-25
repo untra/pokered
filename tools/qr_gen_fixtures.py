@@ -42,7 +42,7 @@ def generate_asm_test_fixtures(version_id: int = DEFAULT_VERSION_ID):
     test_cases = [
         {
             "name": "Bulbasaur",
-            "url": "HTTP://GBQR.US/GAME01/AB/001C4EX",
+            "url": "HTTP://GBQR.US/GAME01/ABC4/001C4E",
             "description": "Species #001, Trainer ID 0xABC4",
         },
         {

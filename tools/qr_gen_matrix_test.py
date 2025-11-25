@@ -36,7 +36,7 @@ TEST_CASES = [
         "name": "Bulbasaur",
         "species": 1,
         "trainer_id": 0xABC4,
-        "url": "HTTP://GBQR.US/GAME01/AB/001C4EX"
+        "url": "HTTP://GBQR.US/GAME01/ABC4/001C4E"
     },
     {
         "name": "Charmander",

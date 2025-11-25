@@ -244,7 +244,7 @@ INCLUDE "data/qr/qr_config.asm"
 INCLUDE "data/qr/qr_constants.asm"
 INCLUDE "data/qr/test_fixtures_v3.asm"
 INCLUDE "data/qr/test_matrix_fixtures.asm"
-INCLUDE "data/qr/qr_version_data.asm"
+; NOTE: qr_version_data.asm moved to ROMX section below for proper bank assignment
 INCLUDE "data/qr/qr_format_info.asm"
 
 ; ============================================================================
@@ -299,18 +299,46 @@ wCurrentQRVersionBank:: ds 1
 ; ============================================================================
 ; Note: These files define their own SECTION directives internally
 
+SECTION "QR Test QR Code Bank", ROMX
+
+; QR Version data (must be in ROMX for proper bank assignment)
+INCLUDE "data/qr/qr_version_data.asm"
+
 ; QR Macros (must be included before any QR code that uses them)
 INCLUDE "macros/qr.asm"
 
-INCLUDE "home/qr.asm"
+; NOTE: Test ROM doesn't use farcall - include full implementations directly
+; and define wrapper symbols that call them directly (no bank switching needed
+; since test ROM fits in a single bank)
+INCLUDE "engine/qr/pokered/qr_version_accessors.asm"
+
+; Define wrapper symbols that call the _Impl versions directly
+; These match the interface expected by other QR code (input in a, etc.)
+SECTION "QR Test ROM Wrappers", ROM0
+
+GetVersionByte::
+	ld c, a
+	jp GetVersionByte_Impl
+
+GetVersionWord::
+	ld c, a
+	jp GetVersionWord_Impl
+
+GetVersionPointer::
+	ld c, a
+	jp GetVersionPointer_Impl
+
+LoadAlignmentTableToWRAM::
+	jp LoadAlignmentTableToWRAM_Impl
+
 INCLUDE "engine/qr/qr_version.asm"
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 INCLUDE "engine/qr/qr_version_debug.asm"
 ENDC
 
 ; QR Matrix Generation (split into subsystems)
 INCLUDE "engine/qr/qr_matrix_helpers.asm"
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 INCLUDE "engine/qr/qr_matrix_helpers_debug.asm"
 ENDC
 
@@ -320,7 +348,7 @@ INCLUDE "engine/qr/qr_matrix_data.asm"
 INCLUDE "engine/qr/qr_matrix_mask.asm"
 INCLUDE "engine/qr/qr_matrix_format.asm"
 INCLUDE "engine/qr/qr_matrix.asm"
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 INCLUDE "engine/qr/qr_matrix_debug.asm"
 ENDC
 

@@ -88,7 +88,7 @@ DEF QR_BG_PALETTE         EQU %11100100  ; Black/dark/light/white
 ;   1 = Enabled (allocates wQRDebugCoords + wQRDebugInstrumentation for debugging)
 
 DEF QR_URL_BUFFER_SIZE    EQU 64        ; URL buffer (48-64 bytes)
-DEF QR_ENABLE_DEBUG_BUFFER EQU 0        ; Debug buffer (0=off, 1=on) - Enabled for debugging
+DEF QR_ENABLE_DEBUG_BUFFER EQU 1        ; Debug buffer (0=off, 1=on) - Enabled for debugging
 
 ; QR_DEBUG_STOP_AFTER_PHASE: Stop matrix generation at specific phase for visual inspection
 ;   0 = Run to completion (normal operation)

@@ -5,13 +5,20 @@ Check if data was copied correctly to wQRMatrix before polynomial division.
 
 import sys
 import os
+import pytest
+from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 from gb_harness import GameBoyTestHarness
 
+ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+
+
 def test_matrix_data():
     """Check wQRMatrix data bytes"""
+    if not ROM_PATH.exists():
+        pytest.skip(f"ROM not found: {ROM_PATH}")
 
-    harness = GameBoyTestHarness('qr_test_v3.gbc', headless=True)
+    harness = GameBoyTestHarness(str(ROM_PATH), headless=True)
     harness.tick(frames=180)
 
     # wQRMatrix is at 0xC087, wQRCodewords is at 0xC040

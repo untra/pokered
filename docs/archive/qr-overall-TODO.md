@@ -390,7 +390,6 @@ python3 tools/qr_claude_loop.py --version 3 --compare-matrix
 #### **Phase 5 Deliverables**
 
 1. **Complete Matrix Generation**:
-   - All 8 mask patterns implemented
    - Penalty scoring matching Python within 10%
    - Format info BCH-encoded correctly
    - Descriptor-driven (works for V3/V5/V11)

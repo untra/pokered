@@ -48,6 +48,14 @@ wQRTempRow:: ds 1              ; Temp storage for row during pattern placement
 wQRTempCol:: ds 1              ; Temp storage for col during pattern placement
 wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
 
+; Runtime display configuration (Task 1.4)
+; Set these before calling ConvertToTiles/DisplayQRCode to control where tiles are written.
+; Different QR use cases (intro, trainer card, pokédex) can use different VRAM locations.
+wQRVRAMTileBase:: ds 2         ; VRAM address for tile data (e.g., $8700)
+wQRTileIDOffset:: ds 1         ; Starting tile ID for tilemap (e.g., $70)
+wQRDisplayRow:: ds 1           ; Tilemap row (0-14)
+wQRDisplayCol:: ds 1           ; Tilemap column (0-16)
+
 
 ; =============================================================================
 ; DEBUG BUFFERS: Optional debug instrumentation (enabled by QR_ENABLE_DEBUG_BUFFER)
@@ -70,7 +78,7 @@ wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
 ;
 ; Enable by setting QR_ENABLE_DEBUG_BUFFER = 1 in data/qr/qr_config.asm
 ; =============================================================================
-IF DEF(QR_ENABLE_DEBUG_BUFFER)
+IF QR_ENABLE_DEBUG_BUFFER
 wQRDebugCoords:: ds 40         ; Stores (row, col) pairs for first 20 data placements
 EXPORT wQRDebugCoordsExtended
 wQRDebugCoordsExtended:: ds 30 ; Extended: captures coords for indices 145-159 (15 pairs = 30 bytes)

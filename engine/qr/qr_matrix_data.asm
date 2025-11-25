@@ -1,4 +1,4 @@
-SECTION "QR Matrix Data Placement", ROMX
+; SECTION "QR Matrix Data Placement", ROMX
 
 ; QR Code Generator - Data Placement
 ; ===================================

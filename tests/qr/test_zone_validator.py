@@ -12,7 +12,25 @@ This helps pinpoint exactly which component is broken.
 """
 
 import pytest
+from pathlib import Path
 from tests.qr.gb_harness import GameBoyTestHarness
+
+
+# Test ROM path
+ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+SYM_PATH = ROM_PATH.with_suffix('.sym')
+
+
+def debug_symbols_available():
+    """Check if QR_ENABLE_DEBUG_BUFFER symbols exist in symbol file."""
+    if not SYM_PATH.exists():
+        return False
+    with open(SYM_PATH) as f:
+        content = f.read()
+        # This test relies on debug addresses for diagnostics
+        return 'wQRDebugTempRow' in content
+
+
 from tests.qr.test_matrix import QRMatrixGenerator
 from tests.qr.test_alphanumeric import AlphanumericEncoder
 from tests.qr.test_ecc import QRReedSolomon
@@ -402,6 +420,7 @@ def load_symbols(rom_path):
     return symbols
 
 
+@pytest.mark.skipif(not debug_symbols_available(), reason="QR_ENABLE_DEBUG_BUFFER not enabled")
 def test_qr_zones():
     """
     Main test function: validates each QR zone independently
@@ -475,17 +494,20 @@ def test_qr_zones():
         print(f"DEBUG: (0, 17) -> ByteIdx={byte_idx_0_17}, BitPos={bit_pos_0_17}, Reserved={reserved_0_17}")
         
         # CRITICAL DEBUG: Read wQRModuleCount values from key addresses
-        ptr_low = harness.read_memory(0xD1D0, 1)[0]
-        ptr_high = harness.read_memory(0xD1D1, 1)[0]
-        ptr_bank = harness.read_memory(0xD1D2, 1)[0]
+        ptr_addr = symbols["wCurrentQRVersionPtr"]
+        bank_addr = symbols["wCurrentQRVersionBank"]
+        
+        ptr_low = harness.read_memory(ptr_addr, 1)[0]
+        ptr_high = harness.read_memory(ptr_addr + 1, 1)[0]
+        ptr_bank = harness.read_memory(bank_addr, 1)[0]
         getmodule_return = harness.read_memory(0xD1E0, 1)[0]
         after_write = harness.read_memory(0xD1E1, 1)[0]
         wqr_before_call = harness.read_memory(0xD1F0, 1)[0]
         cached_before_call = harness.read_memory(0xD1F1, 1)[0]
         wqr_at_entry = harness.read_memory(0xD1F2, 1)[0]
         print(f"\nCRITICAL DEBUG: wQRModuleCount corruption trace:")
-        print(f"  wCurrentQRVersionPtr ($D1D0-D1): ${ptr_high:02X}{ptr_low:02X}")
-        print(f"  wCurrentQRVersionBank ($D1D2): {ptr_bank}")
+        print(f"  wCurrentQRVersionPtr (${ptr_addr:04X}): ${ptr_high:02X}{ptr_low:02X}")
+        print(f"  wCurrentQRVersionBank (${bank_addr:04X}): {ptr_bank}")
         print(f"  GetModuleCount returned ($D1E0): {getmodule_return}")
         print(f"  After write to wQRModuleCount ($D1E1): {after_write}")
         print(f"  Before PlaceDataModules call ($D1F0): {wqr_before_call}")
