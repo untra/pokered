@@ -146,9 +146,13 @@ DisplayQRCode::
 	ld a, d                  ; a = tile_index
 
 .tilemap_col_loop:
+	; CRITICAL: Disable interrupts to prevent VBlank handler from
+	; stealing our VBlank time during tilemap writes.
+	di
 	call QRDisplayWaitForVBlank
 	ld a, d                  ; RELOAD tile index (clobbered by WaitForVBlank)
-	ld [hli], a              ; Write tile index
+	ld [hli], a              ; Write tile index to VRAM
+	ei                       ; Re-enable interrupts
 
 	inc d                    ; Increment tile index for next tile
 	dec b
@@ -254,10 +258,7 @@ QRStreamMatrixToVRAM::
 ;   - wQRVRAMTileBase: VRAM base address (set by SetQRDisplayConfig)
 ; Uses: a, d, e, hl
 QRWriteStagingTileToVRAM::
-	; Wait for the next VBlank window
-	call QRDisplayWaitForVBlank
-
-	; Compute tile index = row * 4 + col
+	; Compute tile index = row * 4 + col BEFORE disabling interrupts
 	ld a, b
 	add a, a
 	add a, a                    ; a = row * 4
@@ -282,11 +283,21 @@ QRWriteStagingTileToVRAM::
 	ld [$D050], a               ; High byte of target VRAM address
 	ld a, l
 	ld [$D051], a               ; Low byte of target VRAM address
+
+	; CRITICAL: Disable interrupts to prevent VBlank handler from
+	; stealing our VBlank time. Without this, the handler runs after
+	; we detect VBlank, and our copy might happen outside VBlank.
+	di
+
+	; Wait for VBlank with interrupts disabled
+	call QRDisplayWaitForVBlank
+
 	; DEBUG: Check LCDC state during VRAM write
 	ldh a, [rLCDC]
 	ld [$D053], a               ; Store LCDC value
 
 	; Copy 16 bytes from staging buffer to VRAM
+	; Must complete within VBlank (~4560 cycles, copy takes ~640)
 	ld de, wQRTileBuffer
 	ld c, 16
 .copy_loop
@@ -305,6 +316,9 @@ QRWriteStagingTileToVRAM::
 	inc de
 	dec c
 	jr nz, .copy_loop
+
+	; Re-enable interrupts after VRAM copy is complete
+	ei
 
 	; DEBUG: Read back VRAM to verify write worked
 	pop de                      ; Restore byte offset
