@@ -56,6 +56,12 @@ wQRTileIDOffset:: ds 1         ; Starting tile ID for tilemap (e.g., $6F)
 wQRDisplayRow:: ds 1           ; Tilemap row (0-14)
 wQRDisplayCol:: ds 1           ; Tilemap column (0-16)
 
+; Screen state save/restore (ShowQRCodeScreen)
+; These are ISOLATED from wQRRowBuffer to prevent corruption during QR generation.
+; wQRRowBuffer is used by encoder/penalty code and must not store saved state.
+wQRSavedLCDC:: ds 1            ; Saved LCD control register before QR display
+wQRSavedBGP:: ds 1             ; Saved BG palette register before QR display
+
 
 ; =============================================================================
 ; DEBUG BUFFERS: Optional debug instrumentation (enabled by QR_ENABLE_DEBUG_BUFFER)

@@ -86,8 +86,8 @@ HandlePokedexSideMenu:
 	xor a
 	ld [hli], a ; current menu item ID
 	inc hl
-	ld a, 3
-	ld [hli], a ; max menu item ID
+	ld a, 4
+	ld [hli], a ; max menu item ID (DATA, CRY, AREA, QR, QUIT)
 	;ld a, PAD_A | PAD_B
 	ld [hli], a ; menu watched keys (A button and B button)
 	xor a
@@ -105,6 +105,8 @@ HandlePokedexSideMenu:
 	jr z, .choseCry
 	dec a
 	jr z, .choseArea
+	dec a
+	jr z, .choseQR
 .choseQuit
 	ld b, 1
 .exitSideMenu
@@ -149,6 +151,11 @@ HandlePokedexSideMenu:
 
 .choseArea
 	predef LoadTownMap_Nest ; display pokemon areas
+	ld b, 0
+	jr .exitSideMenu
+
+.choseQR
+	farcall ShowPokedexQR
 	ld b, 0
 	jr .exitSideMenu
 
@@ -372,6 +379,7 @@ PokedexMenuItemsText:
 	db   "DATA"
 	next "CRY"
 	next "AREA"
+	next "QR"
 	next "QUIT@"
 
 ; tests if a pokemon's bit is set in the seen or owned pokemon bit fields

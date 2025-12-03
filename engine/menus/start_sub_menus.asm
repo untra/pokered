@@ -463,7 +463,7 @@ StartMenu_TrainerInfo::
 	ld b, SET_PAL_TRAINER_CARD
 	call RunPaletteCommand
 	call GBPalNormal
-	call WaitForTextScrollButtonPress
+	call TrainerCard_HandleInput
 	call GBPalWhiteOut
 	call LoadFontTilePatterns
 	call LoadScreenTilesFromBuffer2
@@ -473,6 +473,59 @@ StartMenu_TrainerInfo::
 	pop af
 	ldh [hTileAnimations], a
 	jp RedisplayStartMenu
+
+; Handles input on the trainer card screen
+; Displays "A:QR  B:BACK" prompt and waits for button press
+; A button shows QR code then exits, B button exits immediately
+TrainerCard_HandleInput:
+	; Display prompt on bottom border row
+	hlcoord 4, 17                    ; Row 17 (border) to avoid covering face art
+	ld de, TrainerInfo_QRPromptText
+	call PlaceString
+
+.waitLoop:
+	call JoypadLowSensitivity
+	ldh a, [hJoy5]
+
+	; Check B button - exit immediately
+	bit B_PAD_B, a
+	jr nz, .done
+
+	; Check A button - show QR then exit
+	bit B_PAD_A, a
+	jr z, .waitLoop
+
+	; A pressed - show QR code inline
+	farcall ShowTrainerCardQRInline
+	jr nc, .waitLoop                 ; If QR generation failed, just wait
+
+	; Wait for button release
+	call .WaitButtonRelease
+
+	; Wait for A or B to dismiss and exit
+.waitDismiss:
+	call JoypadLowSensitivity
+	ldh a, [hJoy5]
+	bit B_PAD_A, a
+	jr nz, .playExitSound
+	bit B_PAD_B, a
+	jr z, .waitDismiss
+
+.playExitSound:
+	; Play same sound effect as normal exit
+	ld a, SFX_PRESS_AB
+	call PlaySound
+
+.done:
+	ret
+
+; Wait for all buttons to be released
+.WaitButtonRelease:
+	call JoypadLowSensitivity
+	ldh a, [hJoy5]
+	and a
+	jr nz, .WaitButtonRelease
+	ret
 
 ; loads tile patterns and draws everything except for gym leader faces / badges
 DrawTrainerInfo:
@@ -576,6 +629,9 @@ TrainerInfo_NameMoneyTimeText:
 ; $76 is a circle tile
 TrainerInfo_BadgesText:
 	db $76,"BADGES",$76,"@"
+
+TrainerInfo_QRPromptText:
+	db "A:QR  B:BACK@"
 
 ; draws a text box on the trainer info screen
 ; height is always 6

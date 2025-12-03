@@ -61,6 +61,16 @@ BuildPokedexQR::
 ShowPokedexQR::
 	call BuildPokedexQR
 	jr nc, .error
+
+	; Configure QR display for Pokédex context
+	; Uses vChars1 at $8C00 to avoid clobbering Pokédex tiles
+	; Tile IDs $C0-$CF (16 tiles for 4x4 QR grid)
+	ld hl, $8C00             ; VRAM tile base in vChars1
+	ld e, $C0                ; Tile ID offset ($8C00-$8000)/16 = $C0
+	ld b, QR_DISPLAY_ROW     ; Row (default 6)
+	ld c, QR_DISPLAY_COL     ; Column (default 8)
+	call SetQRDisplayConfig
+
 	call ShowQRCodeScreen
 	ret
 

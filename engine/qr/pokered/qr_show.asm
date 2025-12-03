@@ -54,12 +54,18 @@ ShowQRCodeScreen::
 	push hl
 
 	; Save current LCD state for restoration
-	; Using wQRRowBuffer[0] for LCDC, wQRRowBuffer[1] for BGP
-	ld hl, wQRRowBuffer
+	; Using dedicated WRAM variables (not wQRRowBuffer, which gets overwritten by encoder)
 	ldh a, [rLCDC]
-	ld [hli], a              ; wQRRowBuffer[0] = LCDC
+	ld [wQRSavedLCDC], a
 	ldh a, [rBGP]
-	ld [hl], a               ; wQRRowBuffer[1] = BGP
+	ld [wQRSavedBGP], a
+
+	; NOTE: Display config (VRAM location, tile IDs) must be set by caller
+	; via SetQRDisplayConfig BEFORE calling ShowQRCodeScreen.
+	; Different contexts use different safe VRAM regions:
+	;   - Intro: $86F0, tile IDs $6F-$7E (upper vChars0)
+	;   - Trainer card: $8C00, tile IDs $C0-$CF (vChars1)
+	;   - Pokédex: (caller decides based on active tileset)
 
 	; Step 1: Load V3 descriptor
 	call LoadCurrentVersion
@@ -86,7 +92,18 @@ ShowQRCodeScreen::
 	jr nc, .display_failed
 
 	; Ensure LCD is on for display
-	ld a, LCDC_ON | LCDC_BLOCK21 | LCDC_BG_9800 | LCDC_BG_ON
+	; Select tile-data addressing based on VRAM base chosen by caller:
+	;   - <$8800 → use $8000 addressing (block01)
+	;   - >=$8800 → use $8800 addressing (block21) so tile ID 0 maps to $9000
+	ld a, [wQRVRAMTileBase + 1]
+	cp $88
+	jr c, .use8000
+	ld a, LCDC_BLOCK21
+	jr .lcdc_ready
+.use8000
+	ld a, LCDC_BLOCK01
+.lcdc_ready
+	or LCDC_ON | LCDC_BG_9800 | LCDC_BG_ON
 	ldh [rLCDC], a
 
 	; Step 7: Display QR code tilemap
@@ -173,20 +190,17 @@ ShowQRCodeScreen::
 
 
 ; Restore saved screen state
-; Input: wQRRowBuffer[0]=LCDC, wQRRowBuffer[1]=BGP
+; Input: wQRSavedLCDC, wQRSavedBGP (dedicated WRAM variables)
 ; Output: LCD and palette restored
-; Destroys: a, hl
+; Destroys: a
 .RestoreScreenState:
 	; Wait for VBlank before changing LCD settings
 	call .WaitVBlank
 
-	; Restore palette and LCDC from wQRRowBuffer
-	ld hl, wQRRowBuffer
-	ld a, [hli]              ; wQRRowBuffer[0] = saved LCDC
-	ld b, a                  ; Save LCDC in b temporarily
-	ld a, [hl]               ; wQRRowBuffer[1] = saved BGP
+	; Restore palette and LCDC from dedicated save variables
+	ld a, [wQRSavedBGP]
 	ldh [rBGP], a            ; Restore BGP first
-	ld a, b
+	ld a, [wQRSavedLCDC]
 	ldh [rLCDC], a           ; Restore LCDC
 	ret
 
@@ -208,14 +222,14 @@ ShowQRCodeScreen::
 
 
 ; ============================================================
-; SCRATCH VARIABLES
+; STATE SAVE VARIABLES
 ; ============================================================
-; Uses wQRRowBuffer[0] and wQRRowBuffer[1] temporarily since penalty
-; scoring only happens during matrix generation, not display.
-; Access via: ld hl, wQRRowBuffer / ld a, [hli] for LCDC, ld a, [hl] for BGP
+; Uses dedicated WRAM variables wQRSavedLCDC and wQRSavedBGP for
+; screen state preservation. These are ISOLATED from wQRRowBuffer
+; which is used by the encoder and penalty scoring code.
 ;
-; Byte 0 = Saved LCD control register (wQRSavedLCDC)
-; Byte 1 = Saved background palette (wQRSavedBGP)
+; This prevents the bug where saved LCDC/BGP values were overwritten
+; during QR generation, causing garbage to be restored on exit.
 
 
 ; ============================================================
