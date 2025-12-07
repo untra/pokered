@@ -36,26 +36,28 @@ ENDC
 
 BuildTrainerCardQR::
 	; Convert player name from Pokemon encoding to ASCII
-	; Use wQRRowBuffer as temporary conversion area (32 bytes available)
+	; NOTE: Use offset +6 because BuildQRURL uses wQRRowBuffer[0-5] for
+	; saving its input parameters. Using offset 0 would cause the payload
+	; to be overwritten before it's read!
 	ld hl, wPlayerName
-	ld de, wQRRowBuffer
+	ld de, wQRRowBuffer + 6    ; Safe offset for payload
 	ld b, NAME_LENGTH          ; Max name length (typically 11)
 	call ConvertPokemonStringToASCII
 	; a = converted length
 
-	; Now we have ASCII bytes in wQRRowBuffer
+	; Now we have ASCII bytes in wQRRowBuffer+6
 	; BuildQRURL will hex-encode these bytes
 	; e.g., "RED" (52 45 44) → "524544"
 
 	ld c, a                    ; c = payload length (ASCII byte count)
 
 	; Set up BuildQRURL parameters
-	ld b, "0"                  ; Operation byte: '0' = trainer profile
+	ld b, $30                  ; Operation byte: ASCII '0' = trainer profile
 	ld a, [wPlayerID]
 	ld e, a                    ; Player ID low byte
 	ld a, [wPlayerID + 1]
 	ld d, a                    ; Player ID high byte
-	ld hl, wQRRowBuffer        ; Payload: converted ASCII bytes
+	ld hl, wQRRowBuffer + 6    ; Payload: converted ASCII bytes (at safe offset)
 
 	; Call generic URL builder
 	call BuildQRURL
@@ -78,8 +80,8 @@ ShowTrainerCardQR::
 	; In 8800 addressing mode, tile ID $00 maps to $9000.
 	ld hl, $9000
 	ld e, $00
-	ld b, 1                  ; Row 1 = top of portrait box
-	ld c, 15                 ; Column 15 = left of portrait box
+	ld b, 2                  ; Row 2 (one tile down from portrait box)
+	ld c, 14                 ; Column 14 (one tile left of portrait box)
 	call SetQRDisplayConfig
 
 	call ShowQRCodeScreen
@@ -119,8 +121,8 @@ ShowTrainerCardQRInline::
 	; In 8800 addressing mode, tile ID $00 maps to $9000
 	ld hl, $9000
 	ld e, $00                ; Tile ID offset for $9000 in 8800 addressing
-	ld b, 1                  ; Row 1 (top of portrait box)
-	ld c, 15                 ; Column 15 (left of portrait box)
+	ld b, 2                  ; Row 2 (one tile down from portrait box)
+	ld c, 14                 ; Column 14 (one tile left of portrait box)
 	call SetQRDisplayConfig
 
 	; STEP 4: Generate QR data in WRAM (no screen changes)
@@ -181,26 +183,25 @@ ClearTrainerPortraitVRAM:
 
 ; BlankSpriteAreaInTilemap
 ; ========================
-; Blanks the QR area (4 rows × 4 cols at position 15,1) using tile $7F.
+; Blanks the sprite + QR area using tile $7F.
+; Covers both original sprite position (row 1, col 15) and QR position (row 2, col 14).
 ; Tile $7F at $97F0 is a known white tile in 8800 addressing mode.
-; This makes the sprite disappear before QR data is written.
-; Only blanks 4 rows to match the 4×4 QR code size.
 ; Input: none
-; Output: wTileMap updated with $7F tiles in QR area
+; Output: wTileMap updated with $7F tiles
 ; Destroys: a, bc, hl
 BlankSpriteAreaInTilemap:
-	ld hl, wTileMap + (1 * SCREEN_WIDTH) + 15
-	ld b, 6                    ; 6 rows 
+	ld hl, wTileMap + (1 * SCREEN_WIDTH) + 14
+	ld b, 6                    ; 6 rows (covers sprite + QR area) 
 .row_loop:
-	ld c, 4                    ; 4 columns (matches QR width)
+	ld c, 5                    ; 5 columns (covers cols 14-18)
 	ld a, $7F                  ; White tile at $97F0
 .col_loop:
 	ld [hli], a
 	dec c
 	jr nz, .col_loop
-	; Move to next row: add (SCREEN_WIDTH - 4) = 16
+	; Move to next row: add (SCREEN_WIDTH - 5) = 15
 	ld a, l
-	add SCREEN_WIDTH - 4
+	add SCREEN_WIDTH - 5
 	ld l, a
 	ld a, h
 	adc 0
@@ -212,25 +213,24 @@ BlankSpriteAreaInTilemap:
 
 ; UpdateTrainerCardQRTilemap
 ; ==========================
-; Updates wTileMap at sprite position (15,1) with 4x4 QR tile IDs in row-major order,
-; then clears rows 5-7 to remove leftover sprite tilemap references.
+; Updates wTileMap at position (14,2) with 4x4 QR tile IDs in row-major order.
 ; This is CRITICAL because Pokemon Red uses double-buffering:
 ;   - CopyUncompressedPicToTilemap sets up the sprite in wTileMap with column-major order
 ;   - VBlank continuously copies wTileMap to VRAM, overwriting any direct VRAM writes
 ;   - Without this fix, QR displays as 7,7,2 pattern instead of 4x4
 ;
 ; Input: wQRTileIDOffset (starting tile ID, typically $00)
-; Output: wTileMap updated with 4x4 QR tile layout + rows 5-7 cleared
+; Output: wTileMap updated with 4x4 QR tile layout
 ; Destroys: a, bc, de, hl
 UpdateTrainerCardQRTilemap:
 	; Get starting tile ID from runtime config
 	ld a, [wQRTileIDOffset]
 	ld d, a                    ; d = current tile ID
 
-	; Calculate wTileMap address for (col=15, row=1)
+	; Calculate wTileMap address for (col=14, row=2)
 	; Formula: wTileMap + (row * SCREEN_WIDTH) + col
-	; = wTileMap + (1 * 20) + 15 = wTileMap + 35
-	ld hl, wTileMap + (1 * SCREEN_WIDTH) + 15
+	; = wTileMap + (2 * 20) + 14 = wTileMap + 54
+	ld hl, wTileMap + (2 * SCREEN_WIDTH) + 14
 
 	; Write 4 rows of 4 tiles each (row-major order)
 	ld b, 4                    ; 4 rows

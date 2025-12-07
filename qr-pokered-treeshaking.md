@@ -158,13 +158,15 @@ class TestTrainerCardQR:
 
 ---
 
-## Phase 4: Pokédex QR Integration
+## Phase 4: Pokédex QR Integration ✅ REVISED
 
-### Task 4.1: Add QR Menu Option
+**Approach Changed:** QR is now shown as an overlay on the data screen (triggered by A button), rather than as a separate menu option.
+
+### Task 4.1: Keep Original Menu (DATA, CRY, AREA, QUIT)
 
 **File:** `engine/menus/pokedex.asm`
 
-**Current menu text (lines 371-375):**
+Menu remains original:
 ```asm
 PokedexMenuItemsText:
     db   "DATA"
@@ -173,115 +175,51 @@ PokedexMenuItemsText:
     next "QUIT@"
 ```
 
-**Changes:**
-1. Update menu text:
-```asm
-PokedexMenuItemsText:
-    db   "DATA"
-    next "CRY"
-    next "AREA"
-    next "QR"
-    next "QUIT@"
-```
+### Task 4.2: Add QR Overlay to Data Screen
 
-2. Change `max menu item ID` from 3 to 4 (line 89):
-```asm
-    ld a, 4              ; was: ld a, 3
-    ld [hli], a
-```
+**File:** `engine/menus/pokedex.asm`
 
-3. Add handler in `HandlePokedexSideMenu` (after `.choseArea`, before `.choseQuit`):
-```asm
-    dec a
-    jr z, .choseQR
-.choseQuit
-    ...
-
-.choseQR
-    call ShowPokedexQR
-    ld b, 0
-    jr .exitSideMenu
-```
-
-### Task 4.2: Create ShowPokedexQR Function
+Modified `ShowPokedexDataInternal` button handling:
+- **B press** → Exit data screen (existing behavior)
+- **A press** → Show QR overlay on sprite area, then return to button wait loop
 
 ```asm
-ShowPokedexQR:
-    ; 1. Load wPokedexNum (1 byte)
-    ; 2. Call BuildQRURL with:
-    ;    - b = '8' (operation: Pokédex entry)
-    ;    - de = wPlayerID
-    ;    - hl = pointer to mon ID byte
-    ;    - c = 1 (payload length)
-    ; 3. Call ShowQRCodeScreen
-    ; 4. Return
+.waitForButtonPress
+    call JoypadLowSensitivity
+    ldh a, [hJoy5]
+    bit B_PAD_B, a
+    jr nz, .exitDataScreen    ; B pressed → exit
+    bit B_PAD_A, a
+    jr z, .waitForButtonPress ; neither → keep waiting
+    ; A pressed → show QR overlay
+    farcall ShowPokedexQROverlay
+    jr .waitForButtonPress    ; after QR dismissed, wait again
+.exitDataScreen
 ```
+
+### Task 4.3: ShowPokedexQROverlay Function
+
+**File:** `engine/qr/pokered/qr_pokedex.asm`
+
+New overlay function:
+1. Clear 7x7 sprite area (rows 1-7, cols 1-7) with white tiles
+2. Build QR URL with operation '8' and pokemon ID
+3. Configure QR display at row 2, col 2 (centered on sprite area)
+4. Call ShowQRCodeScreen (waits for A/B button)
+5. Return to caller
 
 URL format: `HTTP://GBQR.US/GAME08/{TRAINER_ID}/{MON_ID}`
 Example: `HTTP://GBQR.US/GAME08/ABC4/01` (Bulbasaur viewed by player $ABC4)
 
-### Task 4.3: Integration Tests for Pokédex QR
+### Task 4.4: Integration Tests
 
-**Add to:** `tests/qr/test_pokered_integration.py`
+**File:** `tests/qr/test_pokedex_qr.py`
 
-```python
-class TestPokedexQR:
-    """Test QR code in Pokédex menu"""
-
-    @pytest.fixture
-    def harness_with_pokedex(self):
-        """Harness with pokedex available (has seen at least 1 pokemon)"""
-        harness = GameBoyTestHarness("pokered.gbc", headless=True)
-        state_path = Path("tests/qr/fixtures/has_pokedex.state")
-        if state_path.exists():
-            harness.load_state(state_path)
-        else:
-            pytest.skip("Save state fixture not found")
-        yield harness
-        harness.close()
-
-    def test_pokedex_menu_has_qr_option(self, harness_with_pokedex):
-        """Pokédex side menu shows QR option"""
-        # Navigate: START -> POKEDEX -> select mon -> side menu
-        harness_with_pokedex.press_button('start', frames=10)
-        harness_with_pokedex.tick(frames=30)
-        harness_with_pokedex.press_button('a', frames=10)  # Select POKEDEX
-        harness_with_pokedex.tick(frames=60)
-        harness_with_pokedex.press_button('a', frames=10)  # Select first pokemon
-
-        screenshot = harness_with_pokedex.screenshot("test_output/pokedex_menu.png")
-        # Verify "QR" appears in menu (visual or tilemap check)
-
-    def test_pokedex_qr_shows_correct_mon(self, harness_with_pokedex):
-        """Selecting QR generates code with correct mon ID"""
-        # ... navigate to pokemon, select QR option ...
-        # Navigate down to QR option (DATA=0, CRY=1, AREA=2, QR=3)
-        harness_with_pokedex.press_button('down', frames=5)
-        harness_with_pokedex.press_button('down', frames=5)
-        harness_with_pokedex.press_button('down', frames=5)
-        harness_with_pokedex.press_button('a', frames=10)
-        harness_with_pokedex.tick(frames=300)
-
-        # Check wQRURLBuffer contains expected mon ID
-        url_buffer = harness_with_pokedex.read_memory(0xC0A3, 64)
-        url = bytes(url_buffer).split(b'\x00')[0].decode('ascii')
-        assert "/8/" in url, "Should have op code '8' for pokedex"
-
-    def test_pokedex_qr_b_button_exits(self, harness_with_pokedex):
-        """Pressing B on QR screen returns to pokedex"""
-        # ... show QR ...
-        harness_with_pokedex.press_button('b', frames=10)
-        harness_with_pokedex.tick(frames=60)
-
-        # Should be back at pokedex (check tilemap or screenshot)
-        screenshot = harness_with_pokedex.screenshot("test_output/pokedex_after_qr.png")
-```
-
-**Fixture creation task:** Create `tests/qr/fixtures/has_pokedex.state` save state:
-1. Boot pokered.gbc, start new game
-2. Get starter pokemon (unlocks pokedex)
-3. Catch or see a few pokemon
-4. Save emulator state in overworld
+Updated tests for overlay flow:
+- Navigate: Pokedex → Select mon → DATA → Press A → QR overlay
+- Verify QR appears over sprite area (row 2, col 2)
+- Verify A or B dismisses QR and returns to data screen
+- Verify B on data screen exits
 
 ---
 
@@ -290,7 +228,7 @@ class TestPokedexQR:
 ### Task 5.1: Test All Three QR Uses
 1. Boot game → intro movie → QR displays base URL ✓
 2. Start game → trainer card → press A → QR with trainer info
-3. Pokédex → select mon → select QR → QR with mon ID
+3. Pokédex → select mon → DATA → press A → QR overlay with mon ID
 
 ### Task 5.2: Archive Old TODO & Create New
 - Move `qr-overall-TODO.md` to `docs/archive/qr-overall-TODO-v3-complete.md`
@@ -302,19 +240,14 @@ class TestPokedexQR:
 
 | File | Change |
 |------|--------|
-| `engine/qr/qr_show.asm` | **NEW** - Reusable QR display function |
-| `engine/qr/qr_wrappers.asm` | **NEW** - URL builder wrappers + char conversion |
+| `engine/qr/qr_show.asm` | **DONE** - Reusable QR display function (A/B button dismiss) |
+| `engine/qr/pokered/qr_pokedex.asm` | **DONE** - ShowPokedexQROverlay for data screen |
+| `engine/menus/pokedex.asm` | **DONE** - A button shows QR overlay on data screen |
 | `engine/menus/start_sub_menus.asm` | Add A:QR/B:BACK to trainer card |
-| `engine/menus/pokedex.asm` | Add QR menu item and handler |
 | `data/qr/qr_config.asm` | Add compile-time bounds validation |
-| `ram/qr_wram.inc` | (Optional) Add runtime position override vars |
-| `tests/qr/test_pokered_integration.py` | **NEW** - Game feature integration tests |
-| `tests/qr/test_display_config.py` | **NEW** - Display configuration tests |
+| `tests/qr/test_pokedex_qr.py` | **DONE** - Updated for overlay navigation flow |
 | `tests/qr/fixtures/in_game.state` | **NEW** - Save state for trainer card tests |
 | `tests/qr/fixtures/has_pokedex.state` | **NEW** - Save state for pokedex tests |
-| `main.asm` | Include new QR files |
-| `qr-overall-TODO.md` | Move to docs/archive/ |
-| `qr-treeshaking.md` | **NEW** - Production integration TODO |
 
 ---
 

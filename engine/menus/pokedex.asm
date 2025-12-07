@@ -86,9 +86,9 @@ HandlePokedexSideMenu:
 	xor a
 	ld [hli], a ; current menu item ID
 	inc hl
-	ld a, 4
-	ld [hli], a ; max menu item ID (DATA, CRY, AREA, QR, QUIT)
-	;ld a, PAD_A | PAD_B
+	ld a, 3
+	ld [hli], a ; max menu item ID (DATA, CRY, AREA, QUIT)
+	ld a, PAD_A | PAD_B
 	ld [hli], a ; menu watched keys (A button and B button)
 	xor a
 	ld [hli], a ; old menu item ID
@@ -105,8 +105,6 @@ HandlePokedexSideMenu:
 	jr z, .choseCry
 	dec a
 	jr z, .choseArea
-	dec a
-	jr z, .choseQR
 .choseQuit
 	ld b, 1
 .exitSideMenu
@@ -151,11 +149,6 @@ HandlePokedexSideMenu:
 
 .choseArea
 	predef LoadTownMap_Nest ; display pokemon areas
-	ld b, 0
-	jr .exitSideMenu
-
-.choseQR
-	farcall ShowPokedexQR
 	ld b, 0
 	jr .exitSideMenu
 
@@ -379,7 +372,6 @@ PokedexMenuItemsText:
 	db   "DATA"
 	next "CRY"
 	next "AREA"
-	next "QR"
 	next "QUIT@"
 
 ; tests if a pokemon's bit is set in the seen or owned pokemon bit fields
@@ -507,9 +499,7 @@ ShowPokedexDataInternal:
 
 	call Delay3
 	call GBPalNormal
-	call GetMonHeader ; load pokemon picture location
-	hlcoord 1, 1
-	call LoadFlippedFrontSpriteByMonIndex ; draw pokemon picture
+	call DrawPokedexFrontSprite
 	ld a, [wCurPartySpecies]
 	call PlayCry
 
@@ -582,8 +572,21 @@ ShowPokedexDataInternal:
 .waitForButtonPress
 	call JoypadLowSensitivity
 	ldh a, [hJoy5]
-	and PAD_A | PAD_B
-	jr z, .waitForButtonPress
+	bit B_PAD_B, a
+	jr nz, .exitDataScreen    ; B pressed → exit
+	bit B_PAD_A, a
+	jr z, .waitForButtonPress ; neither → keep waiting
+	; A pressed → show QR overlay
+	ld a, [wPokedexNum]
+	push af
+	call IndexToPokedex
+	farcall ShowPokedexQROverlay
+	pop af
+	ld [wPokedexNum], a
+	call DrawPokedexFrontSprite
+	call DelayFrame
+	jr .waitForButtonPress    ; after QR dismissed, wait again
+.exitDataScreen
 	pop af
 	ldh [hTileAnimations], a
 	call GBPalWhiteOut
@@ -596,6 +599,11 @@ ShowPokedexDataInternal:
 	ld a, $77 ; max volume
 	ldh [rAUDVOL], a
 	ret
+
+DrawPokedexFrontSprite:
+	call GetMonHeader
+	hlcoord 1, 1
+	jp LoadFlippedFrontSpriteByMonIndex
 
 HeightWeightText:
 	db   "HT  ?′??″"

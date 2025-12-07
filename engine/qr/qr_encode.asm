@@ -172,36 +172,23 @@ EncodeAlphanumeric::
 	call WriteBits     ; Returns updated hl
 
 .noRemainder
-	; 9. Write terminator (up to 4 bits of 0000)
-	; Calculate how many terminator bits to add
-	; Cap to min(4, bits_remaining_to_byte_boundary)
-	ld a, [wQRBitPosition]
-	or a
-	jr z, .noTerminator ; If at byte boundary, no terminator needed
-
-	; Calculate bits remaining to byte boundary
-	ld b, a            ; b = current bit position
-	ld a, 8
-	sub b              ; a = bits to boundary (1-7)
-
-	; Cap terminator to min(4, bits_remaining)
-	cp 4
-	jr c, .useRemaining ; If < 4, use actual remaining
-	ld a, 4            ; Otherwise use 4
-.useRemaining
-	; a now contains safe number of terminator bits
-	ld bc, 0           ; Value = 0
-	; HL already points to current output position
+	; 9. Write terminator (4 bits of 0000)
+	; Per QR spec: always write 4 terminator bits, then pad to byte boundary
+	ld a, 4            ; Always write 4 terminator bits
+	ld bc, 0           ; Value = 0000
 	call WriteBits
 
-.noTerminator
-	; 10. Pad to byte boundary
+	; 10. Pad to byte boundary with zeros
 	ld a, [wQRBitPosition]
 	or a
-	jr z, .byteAligned
+	jr z, .byteAligned ; Already on byte boundary
 
-	; Fill rest of current byte with zeros
-	; (WriteBits already handles this)
+	; Calculate bits remaining to byte boundary: 8 - bit_position
+	ld b, a
+	ld a, 8
+	sub b              ; a = bits to pad (1-7)
+	ld bc, 0           ; Value = 0
+	call WriteBits     ; Pad with zeros to byte boundary
 
 .byteAligned
 	; 11. Fill remaining capacity with $EC/$11 alternating

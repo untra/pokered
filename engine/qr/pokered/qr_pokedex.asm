@@ -10,6 +10,7 @@
 ;
 ; The mon ID is a single byte (1-151) hex-encoded in the payload.
 
+INCLUDE "constants/hardware.inc"
 INCLUDE "data/qr/qr_constants.asm"
 
 ; ============================================================
@@ -30,16 +31,19 @@ INCLUDE "data/qr/qr_constants.asm"
 
 BuildPokedexQR::
 	; Store Pokedex number in temp buffer for hex encoding
+	; NOTE: Use offset +6 because BuildQRURL uses wQRRowBuffer[0-5] for
+	; saving its input parameters. Using offset 0 would cause the payload
+	; to be overwritten before it's read!
 	ld a, [wPokedexNum]
-	ld [wQRRowBuffer], a       ; Single byte payload
+	ld [wQRRowBuffer + 6], a   ; Single byte payload at safe offset
 
 	; Set up BuildQRURL parameters
-	ld b, "8"                  ; Operation byte: '8' = Pokedex entry
+	ld b, $38                  ; Operation byte: ASCII '8' = Pokedex entry
 	ld a, [wPlayerID]
 	ld e, a                    ; Player ID low byte
 	ld a, [wPlayerID + 1]
 	ld d, a                    ; Player ID high byte
-	ld hl, wQRRowBuffer        ; Payload: mon ID byte
+	ld hl, wQRRowBuffer + 6    ; Payload: mon ID byte (at safe offset)
 	ld c, 1                    ; Payload length: 1 byte
 
 	; Call generic URL builder
@@ -77,4 +81,144 @@ ShowPokedexQR::
 .error:
 	; URL build failed
 	or a                       ; Clear carry
+	ret
+
+
+; ShowPokedexQROverlay
+; ====================
+; Displays QR code inline on the Pokédex data screen.
+; Clears the sprite box, writes QR tiles to vFrontPic ($9000), and updates
+; wTileMap so the overlay survives the VBlank tilemap copy.
+; Temporarily switches LCDC to $8800 addressing so tile ID 0 maps to $9000.
+;
+; Input:
+;   wPokedexNum - Pokedex number (1-151)
+;   wPlayerID - 2-byte player ID
+; Output:
+;   Carry set on success (caller should redraw the sprite afterwards)
+; Destroys: all registers
+
+ShowPokedexQROverlay::
+	; Blank the sprite box so the QR shows cleanly.
+	call .ClearSpriteArea
+	ld a, 1
+	ldh [hAutoBGTransferEnabled], a
+	call DelayFrame
+
+	; Build the URL for the current Pokédex entry (op '8' + trainer ID + mon ID).
+	call BuildPokedexQR
+	jr nc, .overlayError
+
+	; Configure QR display for Pokédex overlay.
+	; vFrontPic ($9000) with tile ID $00, row/col 2,2 centered in sprite box.
+	ld hl, $9000
+	ld e, $00
+	ld b, 2
+	ld c, 2
+	call SetQRDisplayConfig
+
+	; Generate and draw QR inline (no LCDC/palette changes).
+	call LoadCurrentVersion
+	call EncodeAlphanumeric
+	jr nc, .overlayError
+	call GenerateECC
+	jr nc, .overlayError
+	call GenerateQRMatrix
+	jr nc, .overlayError
+	call ConvertToTiles
+	jr nc, .overlayError
+
+	; Map the QR tiles into the Pokedex sprite area.
+	call UpdatePokedexQRTilemap
+
+	; Switch LCDC to $8800 addressing mode so tile ID 0 → $9000
+	; (In $8000 mode, tile ID 0 would fetch from $8000 instead of $9000)
+	ldh a, [rLCDC]
+	push af                    ; save original LCDC
+	res 4, a                   ; bit 4 = 0 → $8800 addressing
+	ldh [rLCDC], a
+
+	; Now let VBlank copy the tilemap with correct tile addressing
+	ld a, 1
+	ldh [hAutoBGTransferEnabled], a
+	call DelayFrame
+
+	; Wait for player to dismiss with A or B.
+	call .WaitForAOrB
+
+	; Restore original LCDC before returning
+	pop af
+	ldh [rLCDC], a
+
+	scf
+	ret
+
+.overlayError:
+	or a                       ; Clear carry (failure)
+	ret
+
+.ClearSpriteArea:
+	hlcoord 1, 1
+	ld b, 7
+	ld a, " "
+.clearRowLoop:
+	push hl
+	ld c, 7
+.clearColLoop:
+	ld [hli], a
+	dec c
+	jr nz, .clearColLoop
+	pop hl
+	ld de, SCREEN_WIDTH
+	add hl, de
+	dec b
+	jr nz, .clearRowLoop
+	ret
+
+.WaitForAOrB:
+	; Wait for buttons to be released first
+.waitRelease:
+	call JoypadLowSensitivity
+	ldh a, [hJoy5]
+	and a
+	jr nz, .waitRelease
+
+	; Then wait for A or B to be pressed
+.waitPress:
+	call JoypadLowSensitivity
+	ldh a, [hJoy5]
+	and PAD_A | PAD_B
+	jr z, .waitPress
+	ret
+
+
+; UpdatePokedexQRTilemap
+; ======================
+; Writes the 4x4 QR tile IDs into wTileMap at (2,2) on the data screen.
+; Input: wQRTileIDOffset = first QR tile ID (usually $00 for vFrontPic)
+; Output: wTileMap updated; carry unaffected
+; Destroys: a, b, c, d, hl
+UpdatePokedexQRTilemap:
+	ld a, [wQRTileIDOffset]
+	ld d, a
+	hlcoord 2, 2
+	ld b, 4
+.tileRowLoop:
+	ld c, 4
+.tileColLoop:
+	ld a, d
+	ld [hli], a
+	inc d
+	dec c
+	jr nz, .tileColLoop
+
+	; move hl to start of next row: + (SCREEN_WIDTH - 4)
+	ld a, l
+	add SCREEN_WIDTH - 4
+	ld l, a
+	ld a, h
+	adc 0
+	ld h, a
+	dec b
+	jr nz, .tileRowLoop
 	ret

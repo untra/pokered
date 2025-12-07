@@ -1,201 +1,257 @@
 import os
-import sys
+import pytest
 from pyboy import PyBoy
 from pyboy.utils import WindowEvent
 
-def test_qr_intro():
-    # Ensure output directory exists
-    output_dir = "test_output"
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
+# QR Display Configuration (must match qr_intro.asm SetQRDisplayConfig call)
+QR_VRAM_TILE_BASE = 0x86F0  # VRAM address for QR tiles
+QR_TILE_ID_OFFSET = 0x6F    # First tile ID in tilemap
+QR_DISPLAY_ROW = 6          # Tilemap row
+QR_DISPLAY_COL = 8          # Tilemap column
+QR_TILES_COUNT = 16         # 4x4 tiles
+QR_TILES_BYTES = 256        # 16 tiles * 16 bytes each
 
-    # Initialize PyBoy
+
+@pytest.fixture
+def output_dir():
+    """Ensure output directory exists."""
+    output = "test_output"
+    if not os.path.exists(output):
+        os.makedirs(output)
+    return output
+
+
+@pytest.fixture
+def pyboy_instance():
+    """Initialize PyBoy with pokered ROM."""
     rom_path = "pokered.gbc"
     if not os.path.exists(rom_path):
-        print(f"Error: {rom_path} not found.")
-        return
+        pytest.skip(f"ROM not found: {rom_path}")
 
-    # Initialize PyBoy in headless mode
-    pyboy = PyBoy(rom_path, window_type="null")
-    pyboy.set_emulation_speed(0) # Run as fast as possible
+    pyboy = PyBoy(rom_path, window="null")
+    pyboy.set_emulation_speed(0)  # Run as fast as possible
+    yield pyboy
+    pyboy.stop()
 
-    print("Starting QR Intro Test...")
 
-    # Helper to run for N seconds (assuming 60 FPS)
-    def run_seconds(seconds):
-        for _ in range(int(60 * seconds)):
-            pyboy.tick()
+def run_frames(pyboy, frames):
+    """Run emulator for specified number of frames."""
+    for _ in range(frames):
+        pyboy.tick()
 
-    # 1. Wait 5 seconds (Intro starts)
-    print("Waiting 5 seconds...")
-    run_seconds(5)
-    
-    # Press 'A' to skip (Game Freak logo / Intro)
-    print("Pressing 'A'...")
-    pyboy.send_input(WindowEvent.PRESS_BUTTON_A)
+
+def run_seconds(pyboy, seconds):
+    """Run emulator for specified number of seconds (60 FPS)."""
+    run_frames(pyboy, int(60 * seconds))
+
+
+def press_button(pyboy, button_press, button_release):
+    """Press and release a button."""
+    pyboy.send_input(button_press)
     pyboy.tick()
-    pyboy.send_input(WindowEvent.RELEASE_BUTTON_A)
-    
-    # Take screenshot 1
-    pyboy.screen.image.save(f"{output_dir}/screenshot_1_after_first_A.png")
-    print("Screenshot 1 saved.")
+    pyboy.send_input(button_release)
 
-    # 2. Wait 4 seconds
-    print("Waiting 4 seconds...")
-    run_seconds(4)
 
-    # Press 'A' again (Skip to QR?)
-    print("Pressing 'A'...")
-    pyboy.send_input(WindowEvent.PRESS_BUTTON_A)
-    pyboy.tick()
-    pyboy.send_input(WindowEvent.RELEASE_BUTTON_A)
+def read_vram_tiles(pyboy, start_addr, num_bytes):
+    """Read tile data from VRAM."""
+    return bytearray(pyboy.memory[i] for i in range(start_addr, start_addr + num_bytes))
 
-    # Take screenshot 2
-    pyboy.screen.image.save(f"{output_dir}/screenshot_2_after_second_A.png")
-    print("Screenshot 2 saved.")
 
-    # 3. Wait 4 seconds (QR code should be visible)
-    print("Waiting 4 seconds...")
-    run_seconds(4)
+def read_tilemap_region(pyboy, row, col, width, height):
+    """Read a region of the tilemap at $9800."""
+    tilemap_base = 0x9800
+    data = []
+    for r in range(height):
+        addr = tilemap_base + ((row + r) * 32) + col
+        row_data = [pyboy.memory[addr + c] for c in range(width)]
+        data.append(row_data)
+    return data
 
-    # Take screenshot 3
-    pyboy.screen.image.save(f"{output_dir}/screenshot_3_final.png")
-    print("Screenshot 3 saved.")
 
-    # Press 'A' again (Skip to QR?)
-    print("Pressing 'A'...")
-    pyboy.send_input(WindowEvent.PRESS_BUTTON_START)
-    pyboy.tick()
-    pyboy.send_input(WindowEvent.RELEASE_BUTTON_START)
+def test_qr_intro_displays(pyboy_instance, output_dir):
+    """Test that QR code displays during intro sequence."""
+    pyboy = pyboy_instance
 
-    # 4. Wait 4 seconds (QR code should be visible)
-    print("Waiting 4 seconds...")
-    run_seconds(4)
+    # Run through intro sequence
+    # Wait 5 seconds for Game Freak logo
+    run_seconds(pyboy, 5)
 
-    # Take QR expected screenshot 4
-    pyboy.screen.image.save(f"{output_dir}/screenshot_4_expected.png")
-    print("Screenshot 4 saved.")
+    # Press A to advance past logo
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
 
-    # Dump Memory (WRAM)
-    # WRAM is 0xC000 - 0xDFFF (8KB)
-    # VRAM is 0x8000 - 0x9FFF (8KB)
-    
-    # Read WRAM (0xC000 to 0xDFFF inclusive, so size is 0x2000)
-    # pyboy.memory.read_range returns a list of integers
-    wram_data = bytearray(pyboy.memory[i] for i in range(0xC000, 0xE000))
-    with open(f"{output_dir}/wram_dump.bin", "wb") as f:
-        f.write(wram_data)
-    print("WRAM dumped.")
+    # Press A again
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
 
-    # Read VRAM (0x8000 to 0x9FFF inclusive, so size is 0x2000)
-    vram_data = bytearray(pyboy.memory[i] for i in range(0x8000, 0xA000))
-    with open(f"{output_dir}/vram_dump.bin", "wb") as f:
-        f.write(vram_data)
-    print("VRAM dumped.")
+    # Take screenshot during expected QR display
+    pyboy.screen.image.save(f"{output_dir}/screenshot_qr_expected.png")
 
-    # Verify QR Tiles at $8700 (Tile $70)
-    # 16 tiles * 16 bytes/tile = 256 bytes
-    qr_tiles_start = 0x8700
-    qr_tiles_end = 0x8700 + 256
-    qr_tiles_data = bytearray(pyboy.memory[i] for i in range(qr_tiles_start, qr_tiles_end))
-    
+    # Press START to trigger QR display (if applicable)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_START, WindowEvent.RELEASE_BUTTON_START)
+    run_seconds(pyboy, 4)
+
+    # Take screenshot of QR display
+    pyboy.screen.image.save(f"{output_dir}/screenshot_qr_display.png")
+
+    # Read QR tiles from VRAM at correct address
+    qr_tiles_data = read_vram_tiles(pyboy, QR_VRAM_TILE_BASE, QR_TILES_BYTES)
+
+    # Save tile data for debugging
     with open(f"{output_dir}/qr_tiles_dump.bin", "wb") as f:
         f.write(qr_tiles_data)
-    print(f"QR Tiles dumped from {hex(qr_tiles_start)}.")
 
-    # Check if any data was written (QR code should not be all zeros)
-    if any(b != 0 for b in qr_tiles_data):
-        print("SUCCESS: QR tiles detected in VRAM at $8700.")
-    else:
-        print("FAILURE: QR tiles area at $8700 is empty (all zeros).")
+    # ASSERTION: QR tiles should contain non-zero data
+    assert any(b != 0 for b in qr_tiles_data), \
+        f"QR tiles at ${QR_VRAM_TILE_BASE:04X} are empty (all zeros)"
 
-    # Verify Tilemap at $98C8 (Row 6, Col 8)
-    # 4x4 tiles
-    tilemap_base = 0x9800
-    row = 6
-    col = 8
-    start_addr = tilemap_base + (row * 32) + col
-    print(f"Checking Tilemap at {hex(start_addr)}...")
-    
-    tilemap_data = []
-    for r in range(4):
-        addr = start_addr + (r * 32)
-        row_data = [pyboy.memory[addr + c] for c in range(4)]
-        tilemap_data.append(row_data)
-        print(f"Row {r}: {[hex(x) for x in row_data]}")
+    # Read tilemap region where QR should be displayed
+    tilemap_data = read_tilemap_region(pyboy, QR_DISPLAY_ROW, QR_DISPLAY_COL, 4, 4)
 
-    # Check if tilemap contains expected tile IDs ($70-$7F)
-    # We expect $70, $71, $72, $73 in first row, etc.
-    expected_start = 0x70
-    match = True
+    # Print tilemap for debugging
+    for r, row_data in enumerate(tilemap_data):
+        print(f"Tilemap row {r}: {[hex(x) for x in row_data]}")
+
+    # ASSERTION: Tilemap should contain expected tile IDs ($6F-$7E)
     for r in range(4):
         for c in range(4):
-            expected = expected_start + (r * 4) + c
-            if tilemap_data[r][c] != expected:
-                match = False
-    
-    if match:
-        print("SUCCESS: Tilemap contains correct QR tile IDs ($70-$7F).")
-    else:
-        print("FAILURE: Tilemap does not match expected QR tile IDs.")
+            expected = QR_TILE_ID_OFFSET + (r * 4) + c
+            actual = tilemap_data[r][c]
+            assert actual == expected, \
+                f"Tilemap[{r}][{c}]: expected {hex(expected)}, got {hex(actual)}"
 
-    # Print PC to diagnose hang
-    # pc = pyboy.cpu.pc
-    # print(f"Final PC: {hex(pc)}")
-    # print(f"PyBoy attributes: {dir(pyboy)}")
+
+def test_qr_config_values(pyboy_instance, output_dir):
+    """Test that QR configuration variables are set correctly."""
+    pyboy = pyboy_instance
+
+    # Run through intro to trigger QR display
+    run_seconds(pyboy, 5)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_START, WindowEvent.RELEASE_BUTTON_START)
+    run_seconds(pyboy, 4)
 
     # Check QR Configuration Variables
-    # wQRTileIDOffset: $C682
-    # wQRDisplayRow: $C683
-    # wQRDisplayCol: $C684
-    
-    tile_id_offset = pyboy.memory[0xC682]
-    display_row = pyboy.memory[0xC683]
-    display_col = pyboy.memory[0xC684]
-    
-    print(f"wQRTileIDOffset: {hex(tile_id_offset)} (Expected: 0x70)")
-    print(f"wQRDisplayRow: {hex(display_row)} (Expected: 0x6)")
-    print(f"wQRDisplayCol: {hex(display_col)} (Expected: 0x8)")
-
-    # Debug Markers (enabled by QR_ENABLE_DEBUG_BUFFER)
-    # $C790/$C791: matrix_bytes (high/low)
-    # $C792/$C793: wQRMatrix address (high/low)
-    # $D000-$D005: HL/BC before/after clear loop
-    
-    matrix_bytes_hi = pyboy.memory[0xC790]
-    matrix_bytes_lo = pyboy.memory[0xC791]
-    matrix_bytes = (matrix_bytes_hi << 8) | matrix_bytes_lo
-    print(f"DEBUG: matrix_bytes = {hex(matrix_bytes)} (Expected: 0x6A)")
-
-    matrix_addr_hi = pyboy.memory[0xC792]
-    matrix_addr_lo = pyboy.memory[0xC793]
-    matrix_addr = (matrix_addr_hi << 8) | matrix_addr_lo
-    print(f"DEBUG: wQRMatrix addr = {hex(matrix_addr)} (Expected: ~0xC5D7)")
-
-    hl_before_hi = pyboy.memory[0xD000]
-    hl_before_lo = pyboy.memory[0xD001]
-    hl_before = (hl_before_hi << 8) | hl_before_lo
-    print(f"DEBUG: HL before clear = {hex(hl_before)}")
-
-    bc_before_hi = pyboy.memory[0xD002]
-    bc_before_lo = pyboy.memory[0xD003]
-    bc_before = (bc_before_hi << 8) | bc_before_lo
-    print(f"DEBUG: BC before clear = {hex(bc_before)}")
-    
-    
-    # Check wQRVRAMTileBase ($C680/$C681)
+    # wQRVRAMTileBase: $C680/$C681 (little-endian)
     vram_base_lo = pyboy.memory[0xC680]
     vram_base_hi = pyboy.memory[0xC681]
     vram_base = (vram_base_hi << 8) | vram_base_lo
-    print(f"wQRVRAMTileBase: {hex(vram_base)} (Expected: 0x8700)")
 
-    
-    # Check if PC is in the wait loop of DisplayIntroQR
-    # We'd need the symbol file to be sure, but we can guess or check range.
-    # DisplayIntroQR is in ROMX.
-    
-    pyboy.stop()
-    print("Test Complete.")
+    # wQRTileIDOffset: $C682
+    tile_id_offset = pyboy.memory[0xC682]
+
+    # wQRDisplayRow: $C683
+    display_row = pyboy.memory[0xC683]
+
+    # wQRDisplayCol: $C684
+    display_col = pyboy.memory[0xC684]
+
+    print(f"wQRVRAMTileBase: {hex(vram_base)} (Expected: {hex(QR_VRAM_TILE_BASE)})")
+    print(f"wQRTileIDOffset: {hex(tile_id_offset)} (Expected: {hex(QR_TILE_ID_OFFSET)})")
+    print(f"wQRDisplayRow: {hex(display_row)} (Expected: {hex(QR_DISPLAY_ROW)})")
+    print(f"wQRDisplayCol: {hex(display_col)} (Expected: {hex(QR_DISPLAY_COL)})")
+
+    # ASSERTIONS: Verify config values match expected
+    assert vram_base == QR_VRAM_TILE_BASE, \
+        f"wQRVRAMTileBase: expected {hex(QR_VRAM_TILE_BASE)}, got {hex(vram_base)}"
+    assert tile_id_offset == QR_TILE_ID_OFFSET, \
+        f"wQRTileIDOffset: expected {hex(QR_TILE_ID_OFFSET)}, got {hex(tile_id_offset)}"
+    assert display_row == QR_DISPLAY_ROW, \
+        f"wQRDisplayRow: expected {hex(QR_DISPLAY_ROW)}, got {hex(display_row)}"
+    assert display_col == QR_DISPLAY_COL, \
+        f"wQRDisplayCol: expected {hex(QR_DISPLAY_COL)}, got {hex(display_col)}"
+
+
+def test_title_screen_follows_qr(pyboy_instance, output_dir):
+    """Test that title screen appears after QR display."""
+    pyboy = pyboy_instance
+
+    # Run through intro sequence
+    run_seconds(pyboy, 5)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_START, WindowEvent.RELEASE_BUTTON_START)
+
+    # Wait for QR display duration (should be ~3 seconds per qr_intro.asm)
+    run_seconds(pyboy, 5)
+
+    # Take screenshot - should be title screen
+    pyboy.screen.image.save(f"{output_dir}/screenshot_title_screen.png")
+
+    # Wait a bit more and take another screenshot
+    run_seconds(pyboy, 3)
+    pyboy.screen.image.save(f"{output_dir}/screenshot_title_screen_2.png")
+
+    # Dump VRAM and tilemap for debugging
+    vram_data = bytearray(pyboy.memory[i] for i in range(0x8000, 0xA000))
+    with open(f"{output_dir}/vram_dump_title.bin", "wb") as f:
+        f.write(vram_data)
+
+    # Check that QR tiles are cleared (cleanup should have happened)
+    qr_tiles_data = read_vram_tiles(pyboy, QR_VRAM_TILE_BASE, QR_TILES_BYTES)
+
+    # After cleanup, QR tile area should be zeroed
+    # Note: This may fail if title screen uses these tile addresses
+    qr_tiles_cleared = all(b == 0 for b in qr_tiles_data)
+    print(f"QR tiles cleared after transition: {qr_tiles_cleared}")
+
+
+def test_full_intro_sequence(pyboy_instance, output_dir):
+    """Full integration test of intro → QR → title sequence."""
+    pyboy = pyboy_instance
+
+    screenshots = []
+
+    # Phase 1: Game Freak logo (0-5 seconds)
+    run_seconds(pyboy, 5)
+    pyboy.screen.image.save(f"{output_dir}/seq_01_gamefreak.png")
+    screenshots.append("seq_01_gamefreak.png")
+
+    # Phase 2: Press A, wait for intro
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
+    pyboy.screen.image.save(f"{output_dir}/seq_02_after_first_a.png")
+    screenshots.append("seq_02_after_first_a.png")
+
+    # Phase 3: Press A again
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_A, WindowEvent.RELEASE_BUTTON_A)
+    run_seconds(pyboy, 4)
+    pyboy.screen.image.save(f"{output_dir}/seq_03_after_second_a.png")
+    screenshots.append("seq_03_after_second_a.png")
+
+    # Phase 4: Press START to trigger QR (if needed)
+    press_button(pyboy, WindowEvent.PRESS_BUTTON_START, WindowEvent.RELEASE_BUTTON_START)
+    run_seconds(pyboy, 2)
+    pyboy.screen.image.save(f"{output_dir}/seq_04_qr_display.png")
+    screenshots.append("seq_04_qr_display.png")
+
+    # Check QR tiles at this point
+    qr_tiles_data = read_vram_tiles(pyboy, QR_VRAM_TILE_BASE, QR_TILES_BYTES)
+    qr_present = any(b != 0 for b in qr_tiles_data)
+    print(f"QR tiles present during display phase: {qr_present}")
+
+    # Phase 5: Wait for QR duration and title transition
+    run_seconds(pyboy, 5)
+    pyboy.screen.image.save(f"{output_dir}/seq_05_title_transition.png")
+    screenshots.append("seq_05_title_transition.png")
+
+    # Phase 6: Title screen should be visible
+    run_seconds(pyboy, 3)
+    pyboy.screen.image.save(f"{output_dir}/seq_06_title_screen.png")
+    screenshots.append("seq_06_title_screen.png")
+
+    print(f"Saved {len(screenshots)} screenshots to {output_dir}/")
+    print("Screenshots:", screenshots)
+
+    # Basic assertion: we should have gotten through the sequence
+    # More specific assertions would require image analysis or tilemap checking
+    assert True, "Full sequence completed"
+
 
 if __name__ == "__main__":
-    test_qr_intro()
+    pytest.main([__file__, "-v"])

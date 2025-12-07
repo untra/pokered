@@ -167,11 +167,11 @@ ShowQRCodeScreen::
 	and a
 	jr nz, .wait_release
 
-	; Now wait for B button press
-.wait_b_press:
+	; Now wait for A or B button press
+.wait_ab_press:
 	call .ReadJoypad
-	bit 1, a                   ; Check B button (bit 1 of low nibble)
-	jr z, .wait_b_press
+	and $03                    ; Check A (bit 0) or B (bit 1)
+	jr z, .wait_ab_press
 	ret
 
 

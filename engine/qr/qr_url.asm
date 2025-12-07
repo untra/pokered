@@ -93,8 +93,8 @@ BuildQRURL::
 	ld a, [wQRRowBuffer]   ; Get operation byte (ASCII '0'-'9','A'-'F')
 	ld [hli], a            ; Write operation character
 
-	; 3. Append separator "/"
-	ld a, "/"
+	; 3. Append separator "/" (ASCII $2F - NOT Pokemon charmap!)
+	ld a, $2F
 	ld [hli], a
 
 	; 4. Convert Player ID high byte to 2-char hex
@@ -105,8 +105,8 @@ BuildQRURL::
 	ld a, [wQRRowBuffer + 2]  ; Get player ID low byte
 	call ByteToHex            ; Converts to hex and advances hl
 
-	; 6. Append separator "/"
-	ld a, "/"
+	; 6. Append separator "/" (ASCII $2F - NOT Pokemon charmap!)
+	ld a, $2F
 	ld [hli], a
 
 	; 7. Encode hex data bytes
@@ -295,8 +295,12 @@ ByteToDec3::
 
 ; Base URL (configurable in data/qr/qr_config.asm)
 ; Includes game identifier (e.g., "HTTP://GBQR.US/GAME0")
+; MUST use explicit ASCII bytes - Pokemon charmap converts string literals!
 BaseURL:
-	db "{QR_BASE_URL}"
+	db $48, $54, $54, $50, $3A, $2F, $2F  ; "HTTP://"
+	db $47, $42, $51, $52, $2E            ; "GBQR."
+	db $55, $53, $2F                      ; "US/"
+	db $47, $41, $4D, $45, $30            ; "GAME0"
 BaseURLEnd:
 DEF BaseURLLength EQU QR_BASE_URL_LENGTH
 
@@ -306,9 +310,11 @@ DEF BaseURLLength EQU QR_BASE_URL_LENGTH
 ; HELPER DATA
 ; ============================================================
 
-; Hex character lookup table
+; Hex character lookup table (explicit ASCII bytes)
+; MUST use explicit ASCII bytes - Pokemon charmap converts string literals!
 HexChars:
-	db "0123456789ABCDEF"
+	db $30, $31, $32, $33, $34, $35, $36, $37  ; "01234567"
+	db $38, $39, $41, $42, $43, $44, $45, $46  ; "89ABCDEF"
 
 
 ; ============================================================

@@ -55,23 +55,27 @@ DEF QR_CONSTANTS_DATA_INCLUDED EQU 1
 
 ; 45-character alphanumeric table for QR codes
 ; Characters are indexed 0-44
+; MUST use ASCII byte values (not Pokemon charmap) to match URL encoding
 AlphanumericTable:
-	; 0-9: values 0-9
-	db "0123456789"
+	; 0-9: values 0-9 (ASCII $30-$39)
+	db $30, $31, $32, $33, $34, $35, $36, $37, $38, $39
 
-	; A-Z: values 10-35
-	db "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	; A-Z: values 10-35 (ASCII $41-$5A)
+	db $41, $42, $43, $44, $45, $46, $47, $48  ; ABCDEFGH
+	db $49, $4A, $4B, $4C, $4D, $4E, $4F, $50  ; IJKLMNOP
+	db $51, $52, $53, $54, $55, $56, $57, $58  ; QRSTUVWX
+	db $59, $5A                                ; YZ
 
-	; Special characters: values 36-44
-	db " "        ; 36: space
-	db "$"        ; 37
-	db "%"        ; 38
-	db "*"        ; 39
-	db "+"        ; 40
-	db "-"        ; 41
-	db "."        ; 42
-	db "/"        ; 43
-	db ":"        ; 44
+	; Special characters: values 36-44 (ASCII)
+	db $20        ; 36: space
+	db $24        ; 37: $
+	db $25        ; 38: %
+	db $2A        ; 39: *
+	db $2B        ; 40: +
+	db $2D        ; 41: -
+	db $2E        ; 42: .
+	db $2F        ; 43: /
+	db $3A        ; 44: :
 
 AlphanumericTableEnd:
 DEF AlphanumericTableLength EQU AlphanumericTableEnd - AlphanumericTable
