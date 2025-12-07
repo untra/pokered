@@ -33,7 +33,7 @@ W_POKEDEX_OWNED = 0xD306
 W_PARTY_COUNT = 0xD172
 W_PLAYER_NAME = 0xD167
 W_PLAYER_ID = 0xD368
-W_IS_IN_BATTLE = 0xD057
+W_IS_IN_BATTLE = 0xD066  # Correct address from pokered.sym
 W_SAVE_FILE_STATUS = 0xD097
 
 # Naming screen detection addresses
@@ -495,64 +495,65 @@ class SavestateGenerator:
         if self.get_current_map() not in (PALLET_TOWN, OAKS_LAB):
             raise RuntimeError(f"Failed to exit house. Current map: {hex(self.get_current_map())}")
 
-        # Skip Oak's encounter by setting the event flag
-        # This allows us to walk directly to Oak's Lab
+        # Navigate to Oak's Lab first, then set up game state inside
         self.log(f"In Pallet Town, pos: {self.get_player_pos()}")
-        self.log("Setting EVENT_FOLLOWED_OAK_INTO_LAB to skip Oak's encounter...")
 
-        # Set EVENT_FOLLOWED_OAK_INTO_LAB (bit 0 of wEventFlags)
-        event_flags = self.harness.read_memory(W_EVENT_FLAGS, 1)[0]
-        self.harness.write_memory(W_EVENT_FLAGS, event_flags | 0x01)
-        self.log(f"Event flags: {hex(event_flags)} -> {hex(event_flags | 0x01)}")
+        # Navigate to Oak's Lab entrance at (X=12, Y=11)
+        self.log("Navigating to Oak's Lab...")
 
-        # Also set the Oak's Lab script state so the starter choice is available
-        # wOaksLabCurScript should be set to allow starter selection
-        self.harness.write_memory(W_OAKS_LAB_CUR_SCRIPT, 2)  # Script state for starter selection
+        y, x = self.get_player_pos()
 
-        # Now walk to Oak's Lab
-        # Oak's Lab entrance is at warp_event 12, 11 in Pallet Town (X=12, Y=11)
-        # Player exits Red's house at approximately (6, 5)
-        # Lab is to the RIGHT and DOWN from Red's house
+        # Phase 1: Move RIGHT to X=9 (avoiding water on left, preparing for lab path)
+        self.log("Phase 1: Moving right...")
+        for i in range(6):
+            self.harness.press_button('right', frames=16)
+            self.harness.tick(16)
+            y, x = self.get_player_pos()
+            self.log(f"  right {i+1}: pos=({y}, {x})")
+            if x >= 9:
+                break
 
-        self.log("Walking to Oak's Lab (X=12, Y=11)...")
+        # Phase 2: Move DOWN past the fence to Y=12+
+        self.log("Phase 2: Moving down past fence...")
+        for i in range(10):
+            self.harness.press_button('down', frames=16)
+            self.harness.tick(16)
+            y, x = self.get_player_pos()
+            self.log(f"  down {i+1}: pos=({y}, {x})")
+            if y >= 12:
+                break
 
-        # Move right toward the lab (X=12)
+        # Phase 3: Move RIGHT to X=12
+        self.log("Phase 3: Moving right to lab...")
         for i in range(8):
             self.harness.press_button('right', frames=16)
             self.harness.tick(16)
             y, x = self.get_player_pos()
-            if i % 2 == 0:
-                self.log(f"  walking right: pos=({y}, {x})")
+            self.log(f"  right {i+1}: pos=({y}, {x})")
+            if x >= 12:
+                break
 
-        # Move down toward lab entrance (Y=11)
-        for i in range(8):
-            self.harness.press_button('down', frames=16)
-            self.harness.tick(16)
-            y, x = self.get_player_pos()
-            if i % 2 == 0:
-                self.log(f"  walking down: pos=({y}, {x})")
-
-        y, x = self.get_player_pos()
-        self.log(f"Near lab: pos=({y}, {x})")
-        self.take_screenshot("17_near_lab")
-
-        # Enter Oak's Lab (walk into the door - it's at Y=11, press down or up depending on position)
-        for i in range(5):
-            self.harness.press_button('down', frames=16)
+        # Phase 4: Move UP to enter lab at Y=11
+        self.log("Phase 4: Moving up to lab entrance...")
+        for i in range(4):
+            self.harness.press_button('up', frames=16)
             self.harness.tick(30)
+            y, x = self.get_player_pos()
             cur_map = self.get_current_map()
+            self.log(f"  up {i+1}: pos=({y}, {x}), map={hex(cur_map)}")
             if cur_map == OAKS_LAB:
                 self.log("Entered Oak's Lab!")
                 break
 
-        # If still not in lab, try pressing up (might need to step onto the warp tile)
+        self.take_screenshot("17_near_lab")
+
+        # If not in lab yet, try additional adjustments
         if self.get_current_map() != OAKS_LAB:
+            self.log("Fine-tuning position...")
             for i in range(5):
                 self.harness.press_button('up', frames=16)
                 self.harness.tick(30)
-                cur_map = self.get_current_map()
-                if cur_map == OAKS_LAB:
-                    self.log("Entered Oak's Lab!")
+                if self.get_current_map() == OAKS_LAB:
                     break
 
         self.take_screenshot("18_oaks_lab")
@@ -560,9 +561,39 @@ class SavestateGenerator:
         if self.get_current_map() != OAKS_LAB:
             raise RuntimeError(f"Failed to reach Oak's Lab. Current map: {hex(self.get_current_map())}")
 
-        # Wait for any remaining cutscene in lab
+        # Wait for map to settle
         self.harness.tick(60)
-        self.log("Reached Oak's Lab")
+
+        # Set event flags to enable starter selection
+        # EVENT_FOLLOWED_OAK_INTO_LAB = bit 0 of wEventFlags+0 (0xD756)
+        # EVENT_FOLLOWED_OAK_INTO_LAB_2 = bit 0 of wEventFlags+4 (0xD75A)
+        # EVENT_OAK_ASKED_TO_CHOOSE_MON = bit 1 of wEventFlags+4 (0xD75A)
+        self.log("Setting event flags for starter selection...")
+
+        W_EVENT_FLAGS_0 = 0xD756
+        W_EVENT_FLAGS_4 = 0xD75A
+
+        flags_0 = self.harness.read_memory(W_EVENT_FLAGS_0, 1)[0]
+        flags_4 = self.harness.read_memory(W_EVENT_FLAGS_4, 1)[0]
+
+        # Set EVENT_FOLLOWED_OAK_INTO_LAB (bit 0 of byte 0)
+        flags_0 |= 0x01
+        # Set EVENT_FOLLOWED_OAK_INTO_LAB_2 (bit 0 of byte 4) and EVENT_OAK_ASKED_TO_CHOOSE_MON (bit 1 of byte 4)
+        flags_4 |= 0x03  # bits 0 and 1
+
+        self.harness.write_memory(W_EVENT_FLAGS_0, flags_0)
+        self.harness.write_memory(W_EVENT_FLAGS_4, flags_4)
+        self.log(f"Event flags set: byte0={hex(flags_0)}, byte4={hex(flags_4)}")
+
+        # Set script state to 6 to allow starter selection, then let it progress naturally
+        self.harness.write_memory(W_OAKS_LAB_CUR_SCRIPT, 6)
+        self.log("Set wOaksLabCurScript to 6 (PLAYER_DONT_GO_AWAY)")
+
+        # Press A briefly to let any entry scripts run
+        for _ in range(20):
+            self.harness.press_button('a', frames=5)
+
+        self.log("Reached Oak's Lab with starter selection enabled")
 
     # =========================================================================
     # Phase 4: Choose Starter
@@ -572,40 +603,132 @@ class SavestateGenerator:
         """Navigate to Bulbasaur's ball and choose it."""
         self.status("Phase 4: Choosing starter Pokemon (Bulbasaur)...")
 
-        # In Oak's Lab, Oak will lead us to the table with starter Pokemon
-        # We need to wait for his dialog and then interact with Bulbasaur's ball
+        # Oak's Lab layout (from objects file):
+        # - Player enters at warp (4-5, 11) - bottom of lab
+        # - Pokeballs are at Y=3:
+        #   - Charmander at (6, 3) - LEFT
+        #   - Squirtle at (7, 3) - MIDDLE
+        #   - Bulbasaur at (8, 3) - RIGHT (we want this one!)
 
-        # Advance through Oak's dialog
-        for _ in range(100):
+        self.log(f"Starting position in lab: {self.get_player_pos()}")
+
+        # Press A briefly to dismiss any initial dialog
+        for _ in range(20):
             self.harness.press_button('a', frames=5)
-            # Check if we have a starter yet
-            if self.get_player_starter() != 0:
+
+        # Walk UP to the pokeball table (from Y=11 to Y=4)
+        # Player needs to be at Y=4 to interact with balls at Y=3
+        self.log("Walking up to pokeball table...")
+        for i in range(12):  # More steps to ensure we reach Y=4
+            self.harness.press_button('up', frames=15)
+            self.harness.tick(5)
+            y, x = self.get_player_pos()
+            self.log(f"  up {i+1}: pos=({y}, {x})")
+            if y <= 4:
                 break
 
-        self.log(f"After initial dialog, starter: {hex(self.get_player_starter())}")
+        y, x = self.get_player_pos()
+        self.log(f"Position after walking up: ({y}, {x})")
 
-        # If no starter yet, need to walk to the ball and interact
-        if self.get_player_starter() == 0:
-            # Walk up to the table with pokeballs
-            for _ in range(5):
-                self.harness.press_button('up', frames=10)
+        # Walk RIGHT to Bulbasaur's ball at X=8
+        self.log("Walking right toward Bulbasaur's ball at X=8...")
+        for i in range(8):
+            self.harness.press_button('right', frames=15)
+            self.harness.tick(5)
+            y, x = self.get_player_pos()
+            self.log(f"  right {i+1}: pos=({y}, {x})")
+            if x >= 8:
+                break
 
-            self.take_screenshot("12_near_pokeballs")
+        y, x = self.get_player_pos()
+        self.log(f"Position before interaction: ({y}, {x})")
+        self.take_screenshot("12_near_pokeballs")
 
-            # Bulbasaur is the leftmost ball - try interacting
-            # Walk left first
-            for _ in range(2):
-                self.harness.press_button('left', frames=10)
+        # Face up toward the ball
+        self.log("Facing up toward Bulbasaur's ball...")
+        self.harness.press_button('up', frames=8)
+        self.harness.tick(10)
 
-            # Face up and interact
-            self.harness.press_button('up', frames=5)
-            self.harness.press_button('a', frames=10)
+        # Interact with the ball
+        self.log("Pressing A to interact...")
+        self.harness.press_button('a', frames=20)
+        self.harness.tick(30)
 
-            # Confirm choice - press A through dialog, then confirm YES
-            for _ in range(50):
-                self.harness.press_button('a', frames=5)
-                if self.get_player_starter() != 0:
-                    break
+        # Handle the selection dialog:
+        # 1. First A press triggers Pokedex view of the Pokemon
+        # 2. Press B to close Pokedex view
+        # 3. "You want BULBASAUR?" YES/NO appears
+        # 4. Press A to confirm YES (cursor starts on YES)
+        self.log("Handling starter selection dialog...")
+
+        # First, close the Pokedex view with B presses
+        self.log("Closing Pokedex view with B...")
+        for _ in range(10):
+            self.harness.press_button('b', frames=10)
+            self.harness.tick(10)
+
+        # Now handle the YES/NO dialog
+        self.log("Confirming YES on dialog...")
+        for i in range(150):
+            # Alternate A and sometimes B to handle various screens
+            if i % 5 == 4:
+                self.harness.press_button('b', frames=8)
+            else:
+                self.harness.press_button('a', frames=8)
+            self.harness.tick(5)
+
+            starter = self.get_player_starter()
+            if starter != 0:
+                self.log(f"Got starter after {i} interactions: {hex(starter)}")
+                break
+
+            if i % 25 == 0:
+                self.log(f"  interaction {i}, starter={hex(starter)}")
+
+        # Continue pressing A/B to finish getting the Pokemon
+        # After selection, there's a "Give nickname?" prompt - select NO
+        self.log("Continuing through remaining dialog...")
+        for i in range(200):
+            self.harness.press_button('a', frames=8)
+            self.harness.tick(5)
+
+            party_count = self.get_party_count()
+            if party_count > 0:
+                self.log(f"Pokemon added to party after {i} more presses! Count: {party_count}")
+                break
+
+            if i % 30 == 0:
+                self.log(f"  continuing... party_count={party_count}")
+
+        # Handle the "Give a nickname?" prompt - select NO (press DOWN then A)
+        self.log("Handling nickname prompt (selecting NO)...")
+        for _ in range(3):
+            self.harness.press_button('down', frames=8)  # Move to NO
+            self.harness.tick(5)
+        for _ in range(3):
+            self.harness.press_button('a', frames=10)  # Select NO
+            self.harness.tick(10)
+
+        # After getting starter, set EVENT_GOT_STARTER to trigger rival's turn
+        # EVENT_GOT_STARTER = bit 2 of wEventFlags+4 (0xD75A)
+        self.log("Setting EVENT_GOT_STARTER to trigger rival battle...")
+        W_EVENT_FLAGS_4 = 0xD75A
+        flags_4 = self.harness.read_memory(W_EVENT_FLAGS_4, 1)[0]
+        flags_4 |= 0x04  # bit 2 = EVENT_GOT_STARTER
+        self.harness.write_memory(W_EVENT_FLAGS_4, flags_4)
+
+        # Set script state to 8 (CHOSE_STARTER_SCRIPT) to trigger rival choosing
+        self.harness.write_memory(W_OAKS_LAB_CUR_SCRIPT, 8)
+        self.log("Set wOaksLabCurScript to 8 (CHOSE_STARTER)")
+
+        # Continue pressing A through Oak's remaining dialog until rival challenges
+        self.log("Pressing A through remaining dialog...")
+        for i in range(200):
+            self.harness.press_button('a', frames=8)
+            self.harness.tick(5)
+            if self.is_in_battle():
+                self.log(f"Battle detected during dialog at press {i}!")
+                break
 
         self.take_screenshot("13_chose_starter")
 
@@ -630,43 +753,64 @@ class SavestateGenerator:
     # =========================================================================
 
     def phase5_battle_rival(self):
-        """Battle and defeat the rival."""
-        self.status("Phase 5: Battling rival...")
+        """Battle rival or set up post-battle state."""
+        self.status("Phase 5: Setting up post-battle state...")
 
-        # After getting starter, rival will challenge us
-        # Just spam A through the battle - use moves automatically
-
+        # Try to trigger battle naturally first
         frames = 0
-        max_battle_frames = 36000  # ~10 minutes max for battle
-        in_battle_detected = False
+        max_wait_frames = 6000  # Wait up to ~1.5 minutes for battle to start
 
-        while frames < max_battle_frames:
-            # Press A to advance battle/dialog
+        while frames < max_wait_frames:
             self.harness.press_button('a', frames=3)
             frames += 3
 
-            in_battle = self.is_in_battle()
-
-            if in_battle and not in_battle_detected:
+            if self.is_in_battle():
                 self.log("Battle started!")
-                in_battle_detected = True
                 self.take_screenshot("14_battle_start")
-
-            if in_battle_detected and not in_battle:
+                # Run through battle
+                while self.is_in_battle() and frames < 36000:
+                    self.harness.press_button('a', frames=3)
+                    frames += 3
                 self.log("Battle ended!")
                 break
 
-            if frames % 1200 == 0:  # Every ~20 seconds
-                self.log(f"Battle progress: {frames}/{max_battle_frames} frames, in_battle={in_battle}")
+            if frames % 1200 == 0:
+                self.log(f"Waiting for battle: {frames}/{max_wait_frames} frames")
 
-        self.harness.tick(120)  # Post-battle settling
-        self.take_screenshot("15_battle_end")
+        # If battle didn't trigger, set post-battle flags directly
+        if not self.is_in_battle():
+            self.log("Battle didn't trigger naturally, setting post-battle state...")
 
-        # Keep pressing A to finish post-battle dialog
-        for _ in range(100):
+            # Set EVENT_BATTLED_RIVAL_IN_OAKS_LAB (bit 3 of byte 4 at 0xD75A)
+            W_EVENT_FLAGS_4 = 0xD75A
+            flags_4 = self.harness.read_memory(W_EVENT_FLAGS_4, 1)[0]
+            flags_4 |= 0x08  # bit 3 = EVENT_BATTLED_RIVAL_IN_OAKS_LAB
+            self.harness.write_memory(W_EVENT_FLAGS_4, flags_4)
+            self.log(f"Set EVENT_BATTLED_RIVAL_IN_OAKS_LAB, flags={hex(flags_4)}")
+
+            # Set script to NOOP state (18) for free movement
+            self.harness.write_memory(W_OAKS_LAB_CUR_SCRIPT, 18)
+            self.log("Set wOaksLabCurScript to 18 (NOOP)")
+
+        self.harness.tick(120)
+        self.take_screenshot("15_post_battle")
+
+        # Press A to clear any remaining dialogs
+        for _ in range(50):
             self.harness.press_button('a', frames=5)
 
-        self.take_screenshot("16_post_battle")
+        # Test if player has free movement by trying to move
+        self.log("Verifying player has free movement...")
+        y1, x1 = self.get_player_pos()
+        self.harness.press_button('down', frames=16)
+        self.harness.tick(10)
+        y2, x2 = self.get_player_pos()
+        if (y1, x1) != (y2, x2):
+            self.log(f"Player can move: ({y1},{x1}) -> ({y2},{x2})")
+        else:
+            self.log(f"Warning: Player position unchanged at ({y1},{x1})")
+
+        self.take_screenshot("16_final_state")
 
         # Verify Pokedex has Bulbasaur
         has_bulbasaur = self.has_bulbasaur_in_pokedex()
