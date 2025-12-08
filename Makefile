@@ -6,6 +6,7 @@ roms := \
 test_roms := \
 	qr_test.gbc \
 	qr_test_v3.gbc \
+	qr_test_v5.gbc \
 	qr_test_matrix.gbc
 patches := \
 	pokered.patch \
@@ -31,6 +32,7 @@ pokeblue_vc_obj    := $(rom_obj:.o=_blue_vc.o)
 # Test ROM has its own minimal object
 qr_test_obj := qr_test_rom.o
 qr_test_v3_obj := qr_test_rom_v3.o
+qr_test_v5_obj := qr_test_rom_v5.o
 qr_test_matrix_obj := qr_test_rom_matrix.o
 
 
@@ -55,7 +57,7 @@ RGBLINK ?= $(RGBDS)rgblink
 .SECONDEXPANSION:
 .PRECIOUS:
 .SECONDARY:
-.PHONY: all red blue blue_debug clean tidy compare tools test test-qr gen-qr-fixtures test-rom run-test-rom test-rom-matrix test-matrix-asm gen-matrix-fixtures
+.PHONY: all red blue blue_debug clean tidy compare tools test test-qr gen-qr-fixtures test-rom run-test-rom test-rom-v3 test-rom-v5 test-rom-matrix test-matrix-asm gen-matrix-fixtures
 
 all: $(roms)
 red:        pokered.gbc
@@ -65,8 +67,9 @@ red_vc:     pokered.patch
 blue_vc:    pokeblue.patch
 test-rom:   qr_test.gbc
 test-rom-v3: qr_test_v3.gbc
+test-rom-v5: qr_test_v5.gbc
 test-rom-matrix: qr_test_matrix.gbc
-test-rom-all: qr_test_v3.gbc qr_test_matrix.gbc
+test-rom-all: qr_test_v3.gbc qr_test_v5.gbc qr_test_matrix.gbc
 
 clean: tidy
 	find gfx \
@@ -96,6 +99,7 @@ tidy:
 	      $(pokeblue_debug_obj) \
 	      $(qr_test_obj) \
 	      $(qr_test_v3_obj) \
+	      $(qr_test_v5_obj) \
 	      $(qr_test_matrix_obj) \
 	      rgbdscheck.o
 	$(MAKE) clean -C tools/
@@ -165,6 +169,7 @@ pokered_vc_opt     = -jsv -n 0 -k 01 -l 0x33 -m MBC3+RAM+BATTERY -r 03 -t "POKEM
 pokeblue_vc_opt    = -jsv -n 0 -k 01 -l 0x33 -m MBC3+RAM+BATTERY -r 03 -t "POKEMON BLUE"
 qr_test_opt      = -jsv -n 0 -k 01 -l 0x33 -m MBC1 -r 00 -t "QR ECC TEST"
 qr_test_v3_opt   = -jsv -n 0 -k 01 -l 0x33 -m MBC1 -r 00 -t "QR V3 TEST"
+qr_test_v5_opt   = -jsv -n 0 -k 01 -l 0x33 -m MBC1 -r 00 -t "QR V5 TEST"
 
 %.gbc: $$(%_obj) layout.link
 	$(RGBLINK) -p $($*_pad) -d -m $*.map -n $*.sym -l layout.link -o $@ $(filter %.o,$^)
@@ -180,6 +185,10 @@ qr_test_v3.gbc: $(qr_test_v3_obj) test_layout.link data/qr/test_fixtures_v3.asm
 	$(RGBLINK) -p $(qr_test_pad) -d -m qr_test_v3.map -n qr_test_v3.sym -l test_layout.link -o $@ $(filter %.o,$^)
 	$(RGBFIX) -p $(qr_test_pad) $(qr_test_v3_opt) $@
 
+qr_test_v5.gbc: $(qr_test_v5_obj) test_layout.link data/qr/test_fixtures_v5.asm
+	$(RGBLINK) -p $(qr_test_pad) -d -m qr_test_v5.map -n qr_test_v5.sym -l test_layout.link -o $@ $(filter %.o,$^)
+	$(RGBFIX) -p $(qr_test_pad) $(qr_test_v5_opt) $@
+
 qr_test_matrix.gbc: $(qr_test_matrix_obj) test_layout.link data/qr/test_fixtures_v3.asm data/qr/test_matrix_fixtures.asm
 	$(RGBLINK) -p $(qr_test_pad) -d -m qr_test_matrix.map -n qr_test_matrix.sym -l test_layout.link -o $@ $(filter %.o,$^)
 	$(RGBFIX) -p $(qr_test_pad) $(qr_test_opt) $@
@@ -191,6 +200,8 @@ qr_test_rom.o: qr_test_rom.asm
 qr_test_rom_v3.o: qr_test_rom_v3.asm data/qr/test_fixtures_v3.asm
 	$(RGBASM) -Q8 -Weverything -Wtruncation=1 -o $@ $<
 
+qr_test_rom_v5.o: qr_test_rom_v5.asm data/qr/test_fixtures_v5.asm
+	$(RGBASM) -Q8 -Weverything -Wtruncation=1 -o $@ $<
 
 qr_test_rom_matrix.o: qr_test_rom_matrix.asm data/qr/test_fixtures_v3.asm data/qr/test_matrix_fixtures.asm
 	$(RGBASM) -Q8 -P includes.asm -Weverything -Wtruncation=1 -o $@ $<
@@ -263,7 +274,11 @@ gen-qr-fixtures-v3:
 	@echo "Generating QR Code test fixtures for V3..."
 	python3 tools/qr_gen_fixtures.py --version 3
 
-gen-qr-fixtures-all: gen-qr-fixtures-v3
+gen-qr-fixtures-v5:
+	@echo "Generating QR Code test fixtures for V5..."
+	python3 tools/qr_gen_fixtures.py --version 5
+
+gen-qr-fixtures-all: gen-qr-fixtures-v3 gen-qr-fixtures-v5
 
 gen-qr-tables: data/qr/qr_versions.asm
 

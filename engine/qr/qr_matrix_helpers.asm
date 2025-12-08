@@ -10,28 +10,30 @@
 
 ; Get module address and bit mask
 ; Input:
-;   - b: row (0-28)
-;   - c: column (0-28)
+;   - b: row (0 to module_count-1)
+;   - c: column (0 to module_count-1)
 ; Output:
 ;   - hl: byte address in wQRMatrix
 ;   - a: bit mask for this module
 ; Destroys: de (BC is preserved via push/pop)
 ; Note: Caller must ensure correct ROM bank is loaded before calling
 GetModuleAddress::
-	; INPUT VALIDATION: Check if coordinates are in valid range (0-28)
+	; INPUT VALIDATION: Check if coordinates are in valid range
 	push af
+	ld a, [wQRModuleCount]
+	ld d, a             ; d = module_count
 	ld a, b
-	cp 29
-	jr nc, .invalid_coords  ; row >= 29
+	cp d
+	jr nc, .invalid_coords  ; row >= module_count
 	ld a, c
-	cp 29
-	jr nc, .invalid_coords  ; col >= 29
+	cp d
+	jr nc, .invalid_coords  ; col >= module_count
 	pop af
 	jr .valid_coords
 
 .invalid_coords:
 	; Return safe address: wQRMatrix with mask $80
-	; CRITICAL: Must balance stack (AF was pushed at line 22)
+	; CRITICAL: Must balance stack (AF was pushed)
 	pop af
 	ld hl, wQRMatrix
 	ld a, $80
@@ -45,55 +47,128 @@ IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_GetModuleAddressEntry
 ENDC
 
-	; Calculate bit_index = row * 29 + col
-	; Using: row * 29 = row * 32 - row * 3 = (row << 5) - (row << 1) - row
+	; Calculate bit_index = row * module_count + col
+	; Use version-specific multiplication for efficiency
+	ld a, [wQRModuleCount]
+	cp 29
+	jr z, .mult_29
+	cp 37
+	jr z, .mult_37
+	; Default: assume 45 (V7) or use generic path
+	jr .mult_45
 
-	; de will hold bit_index (16-bit for safety)
+.mult_29:
+	; row * 29 = row * 32 - row * 3 = (row << 5) - (row << 1) - row
 	ld d, 0
 	ld e, c   ; Start with column
 
-	; Calculate row * 32 using 16-bit arithmetic to avoid overflow
-	; Use hl as temporary for row * 32
-	; BUG FIX: Previous code used 8-bit 'a' register which overflowed at row 8
-	; (8 * 32 = 256, wraps to 0 in 8-bit), causing rows 8-28 to corrupt earlier rows
 	ld h, 0
 	ld l, b       ; hl = row
 	add hl, hl    ; * 2
 	add hl, hl    ; * 4
 	add hl, hl    ; * 8
 	add hl, hl    ; * 16
-	add hl, hl    ; * 32 (16-bit, no overflow!)
+	add hl, hl    ; * 32
 
-	; Add to bit_index: bit_index += row * 32
-	; de currently has column, hl has row*32
 	add hl, de    ; hl = row*32 + col
 	ld d, h
-	ld e, l       ; de = bit_index
+	ld e, l       ; de = row*32 + col
 
 	; Subtract row * 2
 	ld a, b
-	add a, a  ; * 2
-	ld h, a   ; Save row * 2
+	add a, a      ; * 2
+	ld h, a
 
 	ld a, e
-	sub h     ; bit_index -= row * 2
+	sub h
 	ld e, a
-	jr nc, .no_carry2
+	jr nc, .m29_nc2
 	dec d
-.no_carry2:
+.m29_nc2:
 
 	; Subtract row * 1
 	ld a, e
-	sub b     ; bit_index -= row
+	sub b
 	ld e, a
-	jr nc, .no_carry3
+	jr nc, .mult_done
 	dec d
-.no_carry3:
+	jr .mult_done
 
-	; Now de = bit_index = row * 29 + col
+.mult_37:
+	; row * 37 = row * 32 + row * 4 + row = (row << 5) + (row << 2) + row
+	ld d, 0
+	ld e, c   ; Start with column
+
+	ld h, 0
+	ld l, b       ; hl = row
+	add hl, hl    ; * 2
+	add hl, hl    ; * 4
+	push hl       ; Save row * 4
+	add hl, hl    ; * 8
+	add hl, hl    ; * 16
+	add hl, hl    ; * 32
+
+	add hl, de    ; hl = row*32 + col
+	ld d, h
+	ld e, l       ; de = row*32 + col
+
+	; Add row * 4
+	pop hl        ; hl = row * 4
+	add hl, de    ; hl = row*32 + col + row*4
+	ld d, h
+	ld e, l
+
+	; Add row * 1
+	ld a, e
+	add b
+	ld e, a
+	jr nc, .mult_done
+	inc d
+	jr .mult_done
+
+.mult_45:
+	; row * 45 = row * 32 + row * 8 + row * 4 + row
+	ld d, 0
+	ld e, c   ; Start with column
+
+	ld h, 0
+	ld l, b       ; hl = row
+	add hl, hl    ; * 2
+	add hl, hl    ; * 4
+	push hl       ; Save row * 4
+	add hl, hl    ; * 8
+	push hl       ; Save row * 8
+	add hl, hl    ; * 16
+	add hl, hl    ; * 32
+
+	add hl, de    ; hl = row*32 + col
+	ld d, h
+	ld e, l       ; de = row*32 + col
+
+	; Add row * 8
+	pop hl        ; hl = row * 8
+	add hl, de
+	ld d, h
+	ld e, l
+
+	; Add row * 4
+	pop hl        ; hl = row * 4
+	add hl, de
+	ld d, h
+	ld e, l
+
+	; Add row * 1
+	ld a, e
+	add b
+	ld e, a
+	jr nc, .mult_done
+	inc d
+
+.mult_done:
+	; Now de = bit_index = row * module_count + col
 
 	; Divide by 8 to get byte offset: byte_offset = bit_index >> 3
-	; We can use e only since bit_index < 841 (fits in 10 bits)
+	; Max bit_index: V3=841, V5=1369, V7=2025 (all fit in 11 bits)
 	ld a, e
 	srl d
 	rr a  ; Shift right bit 0 from d into carry, then into a
@@ -177,26 +252,30 @@ IF QR_ENABLE_DEBUG_BUFFER
 ENDC
 
 	; -------- OPTIMIZATION: Spatial partitioning fast path --------
-	; Quick reject for center data area (V3-specific: 29×29)
-	; Center region [10-19, 10-19] is guaranteed non-reserved
+	; Quick reject for center data area (version-agnostic)
+	; Center region [10, module_count-10) is guaranteed non-reserved
 	; EXCEPT: row=6 (timing), col=6 (timing), col=8 (format)
 	; This fast path avoids expensive zone checks for ~34% of modules
-	; NOTE: V5/V11 will need different bounds
+
+	; Calculate upper bound: module_count - 10
+	ld a, [wQRModuleCount]
+	sub 10
+	ld d, a            ; d = upper bound (19 for V3, 27 for V5)
 
 	ld a, b  ; row
 	cp 10
 	jr c, .slow_path  ; row < 10 (might be finder/format)
-	cp 20
-	jr nc, .slow_path  ; row >= 20 (might be finder/alignment)
+	cp d
+	jr nc, .slow_path  ; row >= (module_count - 10) (might be finder/alignment)
 	cp 6
 	jr z, .slow_path  ; row == 6 (timing pattern)
 
-	; Row is in [10-19] and != 6, check column
+	; Row is in [10, upper_bound) and != 6, check column
 	ld a, c  ; col
 	cp 10
 	jr c, .slow_path  ; col < 10 (might be finder/format)
-	cp 20
-	jr nc, .slow_path  ; col >= 20 (might be alignment)
+	cp d
+	jr nc, .slow_path  ; col >= (module_count - 10) (might be alignment)
 	cp 6
 	jr z, .slow_path  ; col == 6 (timing pattern)
 	cp 8
@@ -259,43 +338,156 @@ ENDC
 	jp .set_reserved
 
 .check_alignment:
-
 	; -------- Alignment pattern (descriptor-driven) --------
+	; To support V5+ (which has grid of alignment patterns), we must check
+	; if 'row' matches ANY center AND 'col' matches ANY center.
+	; The previous logic only checked diagonal pairs (center, center).
+
 	push bc
-	call GetAlignmentTablePtr
+	call GetAlignmentTablePtr  ; hl = alignment table, a = count
 	pop bc
-	ld a, [hli]
+	
+	ld a, [hli]       ; a = count
 	or a
-	jr z, .format_checks
-	ld e, a
-.alignment_loop:
-	ld a, [hli]
-	push hl
-	push de
-	sub 2           ; a = center - 2 (min bound)
-	ld d, a         ; d = min_bound
-	add a, 5        ; 
-	ld e, a         ; e = max_bound
-	ld a, b
-	cp d
-	jr c, .alignment_next
-	cp e
-	jp nc, .alignment_next
-	ld a, c
-	cp d
-	jr c, .alignment_next
-	cp e
-	jp nc, .alignment_next
-	pop de                 ; Remove DE pushed at line 263
-	pop hl                 ; Remove HL pushed at line 262
-	; NOTE: BC was already popped at line 255, don't pop again!
-	ld a, 6  ; Branch code: alignment pattern
+	jp z, .format_checks ; No alignment patterns (JP for range)
+	
+	ld e, a           ; e = count
+	ld d, 0           ; d = flags (bit 0 = row match, bit 1 = col match)
+
+	; Save table start for second pass or use a different approach?
+	; Since we need to check both row and col against the SAME list of centers,
+	; and N is small (V3=1, V5=2), we can just iterate the list.
+	
+	; 1. Load Count
+	cp 1
+	jp z, .one_center
+	cp 2
+	jp z, .two_centers
+	jp .format_checks ; 0 or >2 not supported by unrolled logic
+
+.one_center:
+	ld a, [hli]       ; Load C1
+	ld h, a           ; h = C1
+	ld l, a           ; l = C1
+	call .check_pair_sub
+	jp .format_checks
+
+.two_centers:
+	ld a, [hli]       ; Load C1
+	ld d, a           ; d = C1
+	ld a, [hli]       ; Load C2
+	ld e, a           ; e = C2
+	
+	; Check (C1, C1)
+	ld h, d
+	ld l, d
+	call .check_pair_sub
+	
+	; Check (C1, C2)
+	ld h, d
+	ld l, e
+	call .check_pair_sub
+	
+	; Check (C2, C1)
+	ld h, e
+	ld l, d
+	call .check_pair_sub
+	
+	; Check (C2, C2)
+	ld h, e
+	ld l, e
+	call .check_pair_sub
+	
+	jp .format_checks
+
+.found_alignment:
+	ld a, 6
 	jp .set_reserved
-.alignment_next:
-	pop de
-	pop hl
-	dec e
-	jp nz, .alignment_loop
+
+; Subroutine: Check if module (b,c) is reserved by alignment center (h, l)
+; Inputs: h = Row Center, l = Col Center
+;         b = Module Row, c = Module Col
+; Output: Jumps to .found_alignment if match (clearing stack). Returns if no match.
+.check_pair_sub:
+	; 1. Check Finder Overlap
+	; TL: r<9, c<9
+	ld a, h
+	cp 9 
+	jr nc, .check_bl_sub
+	ld a, l
+	cp 9
+	ret c    ; TL Overlap -> Skip (Return)
+	
+	; TR: r<9, c>=size-9
+	ld a, [wQRModuleCount]
+	sub 9
+	cp l
+	ret z
+	ret c    ; TR Overlap -> Skip
+	jr .valid_pair_sub ; valid
+
+.check_bl_sub:
+	; BL: r>=size-9, c<9
+	ld a, [wQRModuleCount]
+	sub 9
+	ld [wQRTempCol], a
+	
+	push bc
+	ld a, [wQRTempCol]
+	ld b, a
+	ld a, h  ; Row Center
+	sub b
+	pop bc
+	
+	jr c, .valid_pair_sub ; r < limit -> Not BL
+	
+	ld a, l ; Col Center
+	cp 9
+	ret c    ; BL Overlap -> Skip
+
+.valid_pair_sub:
+	; Check Range (Row)
+	ld a, h
+	sub 2
+	ld [wQRTempCol], a
+	
+	push bc
+	ld a, b  ; Module Row
+	ld b, a
+	ld a, [wQRTempCol]
+	ld c, a
+	ld a, b
+	sub c
+	pop bc
+	
+	cp 5
+	ret nc   ; Row not in range
+	
+	; Check Range (Col)
+	ld a, l
+	sub 2
+	ld [wQRTempCol], a
+	
+	push bc
+	ld a, c  ; Module Col
+	ld b, a
+	ld a, [wQRTempCol]
+	ld c, a
+	ld a, b
+	sub c
+	pop bc
+	
+	cp 5
+	ret nc   ; Col not in range
+	
+	; Match!
+	pop af   ; Discard return address
+	jp .found_alignment
+
+.col_match:
+	; Both Row and Col matched an alignment zone!
+	ld a, 6
+	jp .set_reserved
 
 ; -------- Format information strips --------
 .format_checks:

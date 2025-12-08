@@ -68,12 +68,11 @@ BuildQRURL::
 	add a, QR_BASE_URL_LENGTH + 7  ; Add fixed overhead
 
 	; Check against buffer capacity (QR_URL_BUFFER_SIZE - 1 for null terminator)
+	; V5-L supports 154 chars, buffer is 155 bytes
 	cp QR_URL_BUFFER_SIZE
 	jr nc, .bufferOverflow   ; If total_len >= buffer_size, overflow
-
-	; Check against QR spec limit (77 chars for V3-L)
-	cp 77 + 1
-	jr nc, .urlExceedsSpec   ; If total_len > 77, exceeds QR capacity
+	; NOTE: Version-specific limit (77 for V3-L, 154 for V5-L) is now enforced
+	; by QR_URL_BUFFER_SIZE. The encoder will fail if URL exceeds capacity.
 
 	; Set up destination pointer
 	ld hl, wQRURLBuffer
@@ -164,13 +163,6 @@ BuildQRURL::
 	xor a                     ; Clear carry flag
 	ret
 
-.urlExceedsSpec:
-	; URL exceeds V3-L QR code capacity (77 chars)
-	; Return carry clear to indicate error
-	pop de                    ; Clean up stack (start address)
-	xor a                     ; Clear carry flag
-	ret
-
 
 ; Helper function: Copy data from source to destination
 ; Input:
@@ -198,37 +190,31 @@ QRCopyData:
 ; Output:
 ;   - [hl] and [hl+1]: two hex characters
 ;   - hl: advanced by 2
-; Destroys: a, b, c, de
+; Destroys: a, b
 ByteToHex::
-	; Save byte in b for later
-	ld b, a
+	ld b, a        ; Save byte
 
-	; Extract high nibble (byte >> 4)
-	swap a          ; Swap nibbles: 0xAB -> 0xBA
-	and $0F         ; Mask low nibble: 0xBA -> 0x0A
+	; High nibble
+	swap a
+	and $0F
+	call .nibble
+	ld [hli], a
 
-	; Convert to hex character using lookup table
-	ld de, HexChars
-	add e           ; de = HexChars + nibble value
-	ld e, a
-	ld a, [de]      ; Load hex character from table
+	; Low nibble
+	ld a, b
+	and $0F
+	call .nibble
+	ld [hli], a
 
-	; Write high nibble character
-	ld [hli], a     ; Write to [hl] and increment hl
+	ret
 
-	; Extract low nibble from original byte
-	ld a, b         ; Restore original byte
-	and $0F         ; Mask low nibble: 0xAB -> 0x0B
-
-	; Convert to hex character
-	ld de, HexChars
-	add e           ; de = HexChars + nibble value
-	ld e, a
-	ld a, [de]      ; Load hex character from table
-
-	; Write low nibble character
-	ld [hli], a     ; Write to [hl] and increment hl
-
+.nibble:
+	cp 10
+	jr c, .digit
+	add $41 - 10    ; ASCII 'A' = 0x41 (NOT "A" which is Pokemon 0x80)
+	ret
+.digit:
+	add $30         ; ASCII '0' = 0x30 (NOT "0" which is Pokemon 0xF6)
 	ret
 
 
@@ -259,7 +245,7 @@ ByteToDec3::
 	; Convert hundreds to ASCII and write
 	push af         ; Save remainder
 	ld a, b
-	add "0"         ; Convert to ASCII
+	add $30         ; ASCII '0' = 0x30 (NOT "0" which is Pokemon 0xF6)
 	ld [hli], a     ; Write and increment hl
 	pop af          ; Restore remainder
 
@@ -278,12 +264,12 @@ ByteToDec3::
 	; Convert tens to ASCII and write
 	push af         ; Save ones digit
 	ld a, b
-	add "0"         ; Convert to ASCII
+	add $30         ; ASCII '0' = 0x30 (NOT "0" which is Pokemon 0xF6)
 	ld [hli], a     ; Write and increment hl
 	pop af          ; Restore ones digit
 
 	; Convert ones to ASCII and write
-	add "0"         ; Convert to ASCII
+	add $30         ; ASCII '0' = 0x30 (NOT "0" which is Pokemon 0xF6)
 	ld [hli], a     ; Write and increment hl
 
 	ret

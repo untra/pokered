@@ -6,14 +6,51 @@
 ; OUTSIDE the UNION to prevent ClearQRMatrix from overwriting them.
 ; For test ROMs, they must be defined separately (see qr_test_rom_v3.asm).
 
-; Default DMG footprint: 298 bytes (64-byte URL buffer + fixed buffers + 1 byte wQRTotalCodewords, excludes 3-byte version ptr)
-; URL buffer size is configurable (default 64 bytes, minimum 48, maximum 77+ for V3-L)
-wQRURLBuffer:: ds QR_URL_BUFFER_SIZE  ; Input URL string (configurable size)
-wQRCodewords:: ds 70           ; Data (55 bytes) + ECC (15 bytes)
-wQRTotalCodewords:: ds 1       ; Total codewords for data placement (70 for V3-L) - ISOLATED from scratch vars
-wQRECCWorkspace:: ds 70        ; Temporary workspace for ECC polynomial division (ISOLATED from wQRMatrix)
-wQRMatrix:: ds 106             ; QR code matrix (29×29 modules = 106 bytes packed)
-wQRRowBuffer:: ds 32           ; Row buffer for matrix penalty scoring operations
+; =============================================================================
+; Buffer Size Configuration (supports V3 and V5)
+; =============================================================================
+; V3: 70 codewords (55 data + 15 ECC), 106-byte matrix (29x29)
+; V5: 134 codewords (108 data + 26 ECC), 172-byte matrix (37x37)
+;
+; To fit within the 480-byte wTileMapBackup budget, wQRECCWorkspace and wQRMatrix
+; share memory via UNION since they are used in sequential pipeline phases:
+;   Phase 1-3: URL → Encode → ECC (uses wQRECCWorkspace)
+;   Phase 4-5: Matrix → Display (uses wQRMatrix)
+
+; Buffer size constants (may already be defined in qr_config.asm/qr_pokered_config.asm)
+IF !DEF(QR_MAX_CODEWORDS)
+DEF QR_MAX_CODEWORDS EQU 134   ; Max of V3(70), V5(134)
+ENDC
+IF !DEF(QR_MAX_MATRIX_BYTES)
+DEF QR_MAX_MATRIX_BYTES EQU 172 ; Max of V3(106), V5(172)
+ENDC
+DEF QR_MAX_ECC_WORKSPACE EQU 134 ; Same as max codewords
+IF !DEF(QR_MAX_ROW_BUFFER)
+DEF QR_MAX_ROW_BUFFER EQU 40   ; Max row buffer: V5 needs 37+padding
+ENDC
+
+; =============================================================================
+; Buffer Allocations
+; =============================================================================
+; Codewords buffer is OUTSIDE the UNION because it's read/written across all phases
+wQRCodewords:: ds QR_MAX_CODEWORDS    ; Data + ECC (V3: 70, V5: 134)
+wQRTotalCodewords:: ds 1       ; Total codewords for data placement - ISOLATED from scratch vars
+
+; URL, ECC Workspace, and Matrix share memory via UNION (sequential phase usage)
+; This saves ~125 bytes by overlapping buffers that are never used simultaneously:
+;   Phase 1-2: URL built and encoded → writes to wQRCodewords (URL buffer active)
+;   Phase 3:   ECC generation uses wQRECCWorkspace (URL is dead after encoding)
+;   Phase 4-5: Matrix generation and display (wQRMatrix active)
+; With this optimization: 172-byte URL buffer enables 67-byte hex payloads
+UNION
+wQRURLBuffer:: ds QR_MAX_MATRIX_BYTES    ; 172 bytes (phase 1-2: URL building + encoding)
+NEXTU
+wQRECCWorkspace:: ds QR_MAX_MATRIX_BYTES ; 172 bytes (phase 3: ECC polynomial division)
+NEXTU
+wQRMatrix:: ds QR_MAX_MATRIX_BYTES       ; 172 bytes (phase 4-5: QR code matrix)
+ENDU
+
+wQRRowBuffer:: ds QR_MAX_ROW_BUFFER      ; Row buffer for matrix penalty scoring (V5 needs 40)
 
 IF DEF(QR_ENABLE_EXTENDED_VERSIONS)
 ; Extended builds (CGB/tooling) keep a full tile buffer alongside scratch.
@@ -48,6 +85,13 @@ wQRTempRow:: ds 1              ; Temp storage for row during pattern placement
 wQRTempCol:: ds 1              ; Temp storage for col during pattern placement
 wQRTempBank:: ds 1             ; Scratch storage for GetModuleAddress ROM bank
 
+; Alignment pattern iteration (V5+ has multiple centers)
+wQRAlignCount:: ds 1           ; Number of alignment centers (1 for V3, 2 for V5)
+wQRAlignTableLo:: ds 1         ; Alignment table pointer (low byte)
+wQRAlignTableHi:: ds 1         ; Alignment table pointer (high byte)
+wQRAlignRowIdx:: ds 1          ; Outer loop index (row center)
+wQRAlignColIdx:: ds 1          ; Inner loop index (col center)
+
 ; Runtime display configuration (Task 1.4)
 ; Set these before calling ConvertToTiles/DisplayQRCode to control where tiles are written.
 ; Different QR use cases (intro, trainer card, pokédex) can use different VRAM locations.
@@ -55,6 +99,11 @@ wQRVRAMTileBase:: ds 2         ; VRAM address for tile data (e.g., $86F0)
 wQRTileIDOffset:: ds 1         ; Starting tile ID for tilemap (e.g., $6F)
 wQRDisplayRow:: ds 1           ; Tilemap row (0-14)
 wQRDisplayCol:: ds 1           ; Tilemap column (0-16)
+
+; Tile dimension cache (avoids register corruption from GetTileWidth/GetTileHeight)
+; GetVersionByte_Impl destroys b register, so we cache tile dimensions here
+wQRTempTileWidth:: ds 1        ; Cached tile width (4 for V3, 5 for V5)
+wQRTempTileHeight:: ds 1       ; Cached tile height (4 for V3, 5 for V5)
 
 ; Screen state save/restore (ShowQRCodeScreen)
 ; These are ISOLATED from wQRRowBuffer to prevent corruption during QR generation.

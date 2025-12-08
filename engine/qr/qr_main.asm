@@ -125,14 +125,14 @@ DebugPrintQRBuffer::
 ; Initialize QR code buffers to zero
 ; Destroys: a, bc, de, hl
 _InitBuffers:
-	; Clear wQRURLBuffer
+	; Clear wQRURLBuffer (now in UNION, uses QR_MAX_MATRIX_BYTES = 172)
 	ld hl, wQRURLBuffer
-	ld bc, 47
+	ld bc, QR_URL_BUFFER_SIZE
 	call .clearMemory
 
-	; Clear wQRCodewords (70 bytes)
+	; Clear wQRCodewords (V5: 134 bytes)
 	ld hl, wQRCodewords
-	ld bc, 70
+	ld bc, QR_MAX_CODEWORDS
 	call .clearMemory
 
 	; Clear wQRTileBuffer staging (16 bytes)

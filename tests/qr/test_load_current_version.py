@@ -5,26 +5,24 @@ wCurrentQRVersionPtr variable with a valid pointer to the version descriptor.
 
 The test uses symbol file lookups to find the correct memory addresses,
 making it resilient to memory layout changes.
+
+Uses multiprocessing with hard kill to prevent hanging on bad builds.
 """
 
 import pytest
+import multiprocessing
 from pathlib import Path
-
-try:
-    from pyboy import PyBoy
-    PYBOY_AVAILABLE = True
-except ImportError:
-    PYBOY_AVAILABLE = False
 
 # Find ROM
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
 SYM_PATH = ROM_PATH.with_suffix('.sym')
+TIMEOUT_SECONDS = 10
 
 
 def load_symbols():
     """Load symbol table from .sym file."""
     if not SYM_PATH.exists():
-        return {}
+        return None
 
     symbols = {}
     with open(SYM_PATH) as f:
@@ -38,31 +36,43 @@ def load_symbols():
     return symbols
 
 
-class GameBoyTestHarness:
-    """Minimal PyBoy wrapper for QR tests."""
+def run_emulator_test(result_queue, ptr_addr, bank_addr):
+    """Run the emulator and read version data in a killable subprocess"""
+    try:
+        from pyboy import PyBoy
 
-    def __init__(self, rom_path):
-        self.pyboy = PyBoy(str(rom_path), window="null")
+        pyboy = PyBoy(str(ROM_PATH), window="null")
+        try:
+            # Run for enough frames to ensure LoadCurrentVersion is called
+            for _ in range(200):
+                pyboy.tick()
 
-    def __enter__(self):
-        return self
+            results = {}
 
-    def __exit__(self, *args):
-        self.pyboy.stop()
+            # Read wCurrentQRVersionPtr
+            ptr_low = pyboy.memory[ptr_addr]
+            ptr_high = pyboy.memory[ptr_addr + 1]
+            results['version_ptr'] = (ptr_high << 8) | ptr_low
 
-    def tick(self, frames=1):
-        """Advance emulation by N frames."""
-        for _ in range(frames):
-            self.pyboy.tick()
+            # Read wCurrentQRVersionBank
+            results['version_bank'] = pyboy.memory[bank_addr]
 
-    def read_memory(self, address, count=1):
-        """Read bytes from memory."""
-        return bytes(self.pyboy.memory[address + i] for i in range(count))
+            result_queue.put(results)
+        finally:
+            pyboy.stop()
+    except Exception as e:
+        result_queue.put({'error': str(e)})
 
 
-@pytest.mark.skipif(not PYBOY_AVAILABLE, reason="PyBoy not installed")
 def test_load_current_version():
     """Verify LoadCurrentVersion initializes wCurrentQRVersionPtr correctly."""
+
+    # Check prerequisites
+    try:
+        from pyboy import PyBoy  # noqa: F401
+    except ImportError:
+        pytest.skip("PyBoy not installed")
+
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found: {ROM_PATH}")
 
@@ -70,6 +80,8 @@ def test_load_current_version():
         pytest.skip(f"Symbol file not found: {SYM_PATH}")
 
     symbols = load_symbols()
+    if symbols is None:
+        pytest.skip("Failed to load symbols")
 
     # Required symbols
     required_symbols = ['wCurrentQRVersionPtr', 'wCurrentQRVersionBank']
@@ -80,40 +92,56 @@ def test_load_current_version():
     ptr_addr = symbols['wCurrentQRVersionPtr']
     bank_addr = symbols['wCurrentQRVersionBank']
 
-    with GameBoyTestHarness(ROM_PATH) as harness:
-        # Run for enough frames to ensure LoadCurrentVersion is called
-        harness.tick(frames=200)
+    # Run emulator in separate process with timeout
+    result_queue = multiprocessing.Queue()
+    process = multiprocessing.Process(
+        target=run_emulator_test,
+        args=(result_queue, ptr_addr, bank_addr)
+    )
 
-        # Read wCurrentQRVersionPtr
-        ptr_data = harness.read_memory(ptr_addr, 2)
-        ptr_low = ptr_data[0]
-        ptr_high = ptr_data[1]
-        version_ptr = (ptr_high << 8) | ptr_low
+    process.start()
+    process.join(timeout=TIMEOUT_SECONDS)
 
-        # Read wCurrentQRVersionBank
-        bank_data = harness.read_memory(bank_addr, 1)
-        version_bank = bank_data[0]
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+        pytest.fail(f"Test timed out after {TIMEOUT_SECONDS} seconds (emulator hung)")
 
-        print(f"\nLoadCurrentVersion Results:")
-        print(f"  wCurrentQRVersionPtr (0x{ptr_addr:04X}): 0x{version_ptr:04X}")
-        print(f"  wCurrentQRVersionBank (0x{bank_addr:04X}): {version_bank}")
+    if result_queue.empty():
+        pytest.fail("Emulator process died without returning results")
 
-        # Verify the pointer is set (not zero)
-        assert version_ptr != 0, (
-            f"wCurrentQRVersionPtr is 0x0000 - LoadCurrentVersion was not called "
-            f"or failed to set the pointer"
-        )
+    results = result_queue.get()
 
-        # Verify the bank is set (should be non-zero for ROM bank)
-        assert version_bank != 0, (
-            f"wCurrentQRVersionBank is 0 - bank not properly initialized"
-        )
+    if 'error' in results:
+        pytest.fail(f"Emulator error: {results['error']}")
 
-        # Verify the pointer is in a reasonable ROM range (typically 0x4000-0x7FFF for ROMX)
-        # or home bank range (0x0000-0x3FFF for ROM0)
-        assert version_ptr < 0x8000, (
-            f"wCurrentQRVersionPtr 0x{version_ptr:04X} doesn't look like a ROM address"
-        )
+    # Print and verify results
+    version_ptr = results['version_ptr']
+    version_bank = results['version_bank']
 
-        print(f"\n✅ LoadCurrentVersion works correctly!")
-        print(f"   Version descriptor at ROM{version_bank:02X}:${version_ptr:04X}")
+    print(f"\nLoadCurrentVersion Results:")
+    print(f"  wCurrentQRVersionPtr (0x{ptr_addr:04X}): 0x{version_ptr:04X}")
+    print(f"  wCurrentQRVersionBank (0x{bank_addr:04X}): {version_bank}")
+
+    # Verify the pointer is set (not zero)
+    assert version_ptr != 0, (
+        f"wCurrentQRVersionPtr is 0x0000 - LoadCurrentVersion was not called "
+        f"or failed to set the pointer"
+    )
+
+    # Verify the bank is set (should be non-zero for ROM bank)
+    assert version_bank != 0, (
+        f"wCurrentQRVersionBank is 0 - bank not properly initialized"
+    )
+
+    # Verify the pointer is in a reasonable ROM range (typically 0x4000-0x7FFF for ROMX)
+    # or home bank range (0x0000-0x3FFF for ROM0)
+    assert version_ptr < 0x8000, (
+        f"wCurrentQRVersionPtr 0x{version_ptr:04X} doesn't look like a ROM address"
+    )
+
+    print(f"\n✅ LoadCurrentVersion works correctly!")
+    print(f"   Version descriptor at ROM{version_bank:02X}:${version_ptr:04X}")

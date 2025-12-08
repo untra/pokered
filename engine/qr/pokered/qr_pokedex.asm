@@ -118,7 +118,7 @@ ShowPokedexQROverlay::
 	call SetQRDisplayConfig
 
 	; Generate and draw QR inline (no LCDC/palette changes).
-	call LoadCurrentVersion
+	call LoadV3Version      ; V3 (29x29) for Pokedex
 	call EncodeAlphanumeric
 	jr nc, .overlayError
 	call GenerateECC
@@ -194,17 +194,36 @@ ShowPokedexQROverlay::
 
 ; UpdatePokedexQRTilemap
 ; ======================
-; Writes the 4x4 QR tile IDs into wTileMap at (2,2) on the data screen.
+; Writes NxN QR tile IDs into wTileMap at (2,2) on the data screen.
+; N is determined by version descriptor (4 for V3, 5 for V5).
 ; Input: wQRTileIDOffset = first QR tile ID (usually $00 for vFrontPic)
 ; Output: wTileMap updated; carry unaffected
 ; Destroys: a, b, c, d, hl
 UpdatePokedexQRTilemap:
+	; Cache tile dimensions from version descriptor FIRST
+	; CRITICAL: GetTileHeight/GetTileWidth destroy HL register internally,
+	; so we MUST do this before setting HL to wTileMap address!
+	call GetTileHeight
+	ld [wQRTempTileHeight], a  ; Cache height (5 for V5)
+	call GetTileWidth
+	ld [wQRTempTileWidth], a   ; Cache width (5 for V5)
+
+	; Get starting tile ID from runtime config
 	ld a, [wQRTileIDOffset]
-	ld d, a
+	ld d, a                    ; d = current tile ID
+
+	; NOW set HL to wTileMap address (AFTER descriptor calls that destroy HL)
 	hlcoord 2, 2
-	ld b, 4
+
+	; Load cached height as row counter
+	ld a, [wQRTempTileHeight]
+	ld b, a                    ; b = rows (4 for V3, 5 for V5)
+
 .tileRowLoop:
-	ld c, 4
+	; Load cached width as column counter
+	ld a, [wQRTempTileWidth]
+	ld c, a                    ; c = columns (4 for V3, 5 for V5)
+
 .tileColLoop:
 	ld a, d
 	ld [hli], a
@@ -212,13 +231,18 @@ UpdatePokedexQRTilemap:
 	dec c
 	jr nz, .tileColLoop
 
-	; move hl to start of next row: + (SCREEN_WIDTH - 4)
-	ld a, l
-	add SCREEN_WIDTH - 4
+	; Move to next row in wTileMap
+	; Need to add (SCREEN_WIDTH - tile_width) to hl
+	ld a, [wQRTempTileWidth]
+	ld c, a                    ; c = tile_width
+	ld a, SCREEN_WIDTH
+	sub c                      ; a = SCREEN_WIDTH - tile_width
+	add l
 	ld l, a
 	ld a, h
 	adc 0
 	ld h, a
+
 	dec b
 	jr nz, .tileRowLoop
 	ret

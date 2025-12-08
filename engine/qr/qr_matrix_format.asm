@@ -373,9 +373,9 @@ WriteFormatBitsFirstCopy::
 ;   - wQRMatrix updated
 ; Destroys: all registers
 ;
-; Bit positions (V3 hardcoded for testing):
-;   - Position 0-7: (28, 8), (27, 8), (26, 8), (25, 8), (24, 8), (23, 8), (22, 8), (21, 8)
-;   - Position 8-14: (8, 22), (8, 23), (8, 24), (8, 25), (8, 26), (8, 27), (8, 28)
+; Bit positions (version-agnostic using GetFormatPosition2):
+;   - Position 0-7: (module_count-1-i, 8) for i=0..7
+;   - Position 8-14: (8, module_count-15+i) for i=8..14
 ;
 WriteFormatBitsSecondCopy::
 	; Save format bits in WRAM for stable access
@@ -384,261 +384,80 @@ WriteFormatBitsSecondCopy::
 	ld a, d
 	ld [wQRTempCol], a         ; High byte of format bits
 
-	; Unrolled loop: Process each bit explicitly for V3 (29×29)
+	; Reuse wQRBitPosition as loop counter i (0 to 14)
+	xor a
+	ld [wQRBitPosition], a
 
-	; ------ Bit 0: extract bit 14, place at (28, 8) ------
+.loop:
+	; 1. Get position (row, col) for bit i
+	ld a, [wQRBitPosition]
+	call GetFormatPosition2    ; Returns b=row, c=col
+	
+	; Save row/col
+	push bc
+
+	; 2. Extract bit (14-i) from format string
 	ld a, [wQRTempRow]
 	ld e, a
 	ld a, [wQRTempCol]
-	ld d, a
+	ld d, a                    ; de = format bits
+	
+	; Use (14 - i) to reverse order (MSB at bottom/left)
 	ld a, 14
-	call ExtractBit
-	ld b, 28
-	ld c, 8
+	ld hl, wQRBitPosition
+	sub [hl]                   ; a = 14 - i
+	
+	call ExtractBit            ; a = bit value
+
+	; 3. Write bit to matrix
+	pop bc                     ; Restore b=row, c=col
 	or a
-	jr z, .copy2_bit0_light
+	jr z, .write_light
 	call SetModuleDark
-	jr .copy2_bit1
-.copy2_bit0_light:
+	jr .next_bit
+
+.write_light:
 	call SetModuleLight
 
-.copy2_bit1:
-	; ------ Bit 1: extract bit 13, place at (27, 8) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 13
-	call ExtractBit
-	ld b, 27
-	ld c, 8
-	or a
-	jr z, .copy2_bit1_light
-	call SetModuleDark
-	jr .copy2_bit2
-.copy2_bit1_light:
-	call SetModuleLight
+.next_bit:
+	; 4. Increment loop counter
+	ld a, [wQRBitPosition]
+	inc a
+	ld [wQRBitPosition], a
+	cp 15
+	jr c, .loop
 
-.copy2_bit2:
-	; ------ Bit 2: extract bit 12, place at (26, 8) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 12
-	call ExtractBit
-	ld b, 26
-	ld c, 8
-	or a
-	jr z, .copy2_bit2_light
-	call SetModuleDark
-	jr .copy2_bit3
-.copy2_bit2_light:
-	call SetModuleLight
-
-.copy2_bit3:
-	; ------ Bit 3: extract bit 11, place at (25, 8) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 11
-	call ExtractBit
-	ld b, 25
-	ld c, 8
-	or a
-	jr z, .copy2_bit3_light
-	call SetModuleDark
-	jr .copy2_bit4
-.copy2_bit3_light:
-	call SetModuleLight
-
-.copy2_bit4:
-	; ------ Bit 4: extract bit 10, place at (24, 8) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 10
-	call ExtractBit
-	ld b, 24
-	ld c, 8
-	or a
-	jr z, .copy2_bit4_light
-	call SetModuleDark
-	jr .copy2_bit5
-.copy2_bit4_light:
-	call SetModuleLight
-
-.copy2_bit5:
-	; ------ Bit 5: extract bit 9, place at (23, 8) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 9
-	call ExtractBit
-	ld b, 23
-	ld c, 8
-	or a
-	jr z, .copy2_bit5_light
-	call SetModuleDark
-	jr .copy2_bit6
-.copy2_bit5_light:
-	call SetModuleLight
-
-.copy2_bit6:
-	; ------ Bit 6: extract bit 8, place at (22, 8) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 8
-	call ExtractBit
-	ld b, 22
-	ld c, 8
-	or a
-	jr z, .copy2_bit6_light
-	call SetModuleDark
-	jr .copy2_bit7
-.copy2_bit6_light:
-	call SetModuleLight
-
-.copy2_bit7:
-	; ------ Bit 7: extract bit 7, place at (21, 8) - dark module row ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 7
-	call ExtractBit
-	ld b, 21
-	ld c, 8
-	or a
-	jr z, .copy2_bit7_light
-	call SetModuleDark
-	jr .copy2_bit8
-.copy2_bit7_light:
-	call SetModuleLight
-
-.copy2_bit8:
-	; ------ Bit 8: extract bit 6, place at (8, 22) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 6
-	call ExtractBit
-	ld b, 8
-	ld c, 22
-	or a
-	jr z, .copy2_bit8_light
-	call SetModuleDark
-	jr .copy2_bit9
-.copy2_bit8_light:
-	call SetModuleLight
-
-.copy2_bit9:
-	; ------ Bit 9: extract bit 5, place at (8, 23) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 5
-	call ExtractBit
-	ld b, 8
-	ld c, 23
-	or a
-	jr z, .copy2_bit9_light
-	call SetModuleDark
-	jr .copy2_bit10
-.copy2_bit9_light:
-	call SetModuleLight
-
-.copy2_bit10:
-	; ------ Bit 10: extract bit 4, place at (8, 24) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 4
-	call ExtractBit
-	ld b, 8
-	ld c, 24
-	or a
-	jr z, .copy2_bit10_light
-	call SetModuleDark
-	jr .copy2_bit11
-.copy2_bit10_light:
-	call SetModuleLight
-
-.copy2_bit11:
-	; ------ Bit 11: extract bit 3, place at (8, 25) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 3
-	call ExtractBit
-	ld b, 8
-	ld c, 25
-	or a
-	jr z, .copy2_bit11_light
-	call SetModuleDark
-	jr .copy2_bit12
-.copy2_bit11_light:
-	call SetModuleLight
-
-.copy2_bit12:
-	; ------ Bit 12: extract bit 2, place at (8, 26) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 2
-	call ExtractBit
-	ld b, 8
-	ld c, 26
-	or a
-	jr z, .copy2_bit12_light
-	call SetModuleDark
-	jr .copy2_bit13
-.copy2_bit12_light:
-	call SetModuleLight
-
-.copy2_bit13:
-	; ------ Bit 13: extract bit 1, place at (8, 27) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 1
-	call ExtractBit
-	ld b, 8
-	ld c, 27
-	or a
-	jr z, .copy2_bit13_light
-	call SetModuleDark
-	jr .copy2_bit14
-.copy2_bit13_light:
-	call SetModuleLight
-
-.copy2_bit14:
-	; ------ Bit 14: extract bit 0, place at (8, 28) ------
-	ld a, [wQRTempRow]
-	ld e, a
-	ld a, [wQRTempCol]
-	ld d, a
-	ld a, 0
-	call ExtractBit
-	ld b, 8
-	ld c, 28
-	or a
-	jr z, .copy2_bit14_light
-	call SetModuleDark
 	ret
-.copy2_bit14_light:
-	call SetModuleLight
+
+
+; Get row/col for format bit i in second copy
+; Input:
+;   - a: bit index (0-14)
+; Output:
+;   - b: row
+;   - c: column
+; Destroys: a
+GetFormatPosition2::
+	cp 7
+	jr c, .bits_0_6
+	; Bits 7-14: (8, module_count-15+i) → (8, 21-28) for V3
+	push de
+	ld d, a              ; Save i in d
+	ld a, [wQRModuleCount] ; Use cached module count
+	sub 15               ; a = module_count - 15
+	add a, d             ; a = module_count - 15 + i
+	ld c, a              ; c = column
+	pop de
+	ld b, 8              ; b = row 8
+	ret
+.bits_0_6:
+	; Bits 0-6: (module_count-1-i, 8) → (28-i, 8) for V3
+	ld c, a              ; Save i in c
+	ld a, [wQRModuleCount] ; Use cached module count
+	dec a                ; a = module_count - 1
+	sub c                ; a = module_count - 1 - i
+	ld b, a              ; b = row
+	ld c, 8              ; c = column 8
 	ret
 
 
@@ -717,37 +536,6 @@ GetFormatPosition1::
 .bit_8:
 	ld b, 7
 	ld c, 8
-	ret
-
-
-; Get row/col for format bit i in second copy
-; Input:
-;   - a: bit index (0-14)
-; Output:
-;   - b: row
-;   - c: column
-; Destroys: a
-GetFormatPosition2::
-	cp 8
-	jr c, .bits_0_7
-	; Bits 8-14: (8, module_count-15+i) → (8, 22-28) for V3
-	push de
-	ld d, a              ; Save i in d
-	call GetModuleCount  ; a = module_count
-	sub 15               ; a = module_count - 15
-	add a, d             ; a = module_count - 15 + i
-	ld c, a              ; c = column
-	pop de
-	ld b, 8              ; b = row 8
-	ret
-.bits_0_7:
-	; Bits 0-7: (module_count-1-i, 8) → (28-i, 8) for V3
-	ld c, a              ; Save i in c
-	call GetModuleCount  ; a = module_count
-	dec a                ; a = module_count - 1
-	sub c                ; a = module_count - 1 - i
-	ld b, a              ; b = row
-	ld c, 8              ; c = column 8
 	ret
 
 

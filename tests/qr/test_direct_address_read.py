@@ -1,45 +1,96 @@
 """
 Direct address read test - bypass symbols and read directly from $C086
 to confirm what value is actually stored there vs what the diagnostic captured.
+
+Uses multiprocessing with hard kill to prevent hanging on bad builds.
 """
 
 import pytest
+import multiprocessing
 from pathlib import Path
-from tests.qr.gb_harness import GameBoyTestHarness
-
 
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+TIMEOUT_SECONDS = 10
 
 
-@pytest.fixture
-def harness():
-    """PyBoy emulator harness"""
+def run_emulator_test(result_queue):
+    """Run the emulator and read memory values in a killable subprocess"""
     try:
-        from pyboy import PyBoy
+        from tests.qr.gb_harness import GameBoyTestHarness
+
+        with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
+            # Run to completion
+            harness.tick(frames=60 * 10)
+
+            results = {}
+
+            # Direct reads from known addresses
+            results['c086'] = harness.read_memory(0xC086, length=1)[0]  # wQRTotalCodewords
+            results['d0ff'] = harness.read_memory(0xD0FF, length=1)[0]  # Debug capture
+            results['c7f7'] = harness.read_memory(0xC7F7, length=1)[0]  # Diagnostic
+
+            # Check wQRDataTempCol
+            results['c12e'] = harness.read_memory(0xC12E, length=1)[0]
+
+            # Search for value 28 in nearby memory
+            addresses_with_28 = []
+            for addr in range(0xC000, 0xC200):
+                val = harness.read_memory(addr, length=1)[0]
+                if val == 28:
+                    addresses_with_28.append(addr)
+            results['addresses_with_28'] = addresses_with_28
+
+            result_queue.put(results)
+    except Exception as e:
+        result_queue.put({'error': str(e)})
+
+
+def test_direct_address_read():
+    """Read directly from $C086 (wQRTotalCodewords address) at multiple points"""
+
+    # Check prerequisites
+    try:
+        from pyboy import PyBoy  # noqa: F401
     except ImportError:
         pytest.skip("PyBoy not installed")
 
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found: {ROM_PATH}")
 
-    with GameBoyTestHarness(ROM_PATH, headless=True) as h:
-        yield h
+    # Run emulator in separate process with timeout
+    result_queue = multiprocessing.Queue()
+    process = multiprocessing.Process(
+        target=run_emulator_test,
+        args=(result_queue,)
+    )
 
+    process.start()
+    process.join(timeout=TIMEOUT_SECONDS)
 
-def test_direct_address_read(harness):
-    """Read directly from $C086 (wQRTotalCodewords address) at multiple points"""
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+        pytest.fail(f"Test timed out after {TIMEOUT_SECONDS} seconds (emulator hung)")
 
-    # Run to completion
-    harness.tick(frames=60 * 10)
+    if result_queue.empty():
+        pytest.fail("Emulator process died without returning results")
 
+    results = result_queue.get()
+
+    if 'error' in results:
+        pytest.fail(f"Emulator error: {results['error']}")
+
+    # Print results
     print("\n" + "="*60)
     print("DIRECT ADDRESS READ TEST")
     print("="*60)
 
-    # Direct reads from known addresses
-    c086_value = harness.read_memory(0xC086, length=1)[0]  # wQRTotalCodewords
-    d0ff_value = harness.read_memory(0xD0FF, length=1)[0]  # Debug capture after set
-    c7f7_value = harness.read_memory(0xC7F7, length=1)[0]  # Diagnostic at line 277
+    c086_value = results['c086']
+    d0ff_value = results['d0ff']
+    c7f7_value = results['c7f7']
 
     print(f"\nDirect Memory Reads:")
     print(f"  $C086 (wQRTotalCodewords actual location): {c086_value}")
@@ -60,15 +111,13 @@ def test_direct_address_read(harness):
             print(f"       2. Assembler bug")
             print(f"       3. Line 277 is actually reading from a different location")
 
-            # Check what's at various addresses that might contain 28
+            # Show addresses that contain 28
             print(f"\nSearching for value 28 ($1C) in nearby memory:")
-            for addr in range(0xC000, 0xC200):
-                val = harness.read_memory(addr, length=1)[0]
-                if val == 28:
-                    print(f"      ${addr:04X} = 28")
+            for addr in results['addresses_with_28']:
+                print(f"      ${addr:04X} = 28")
 
-            # Specifically check wQRDataTempCol (starts with 28)
-            c12e_value = harness.read_memory(0xC12E, length=1)[0]  # wQRDataTempCol
+            # Show wQRDataTempCol
+            c12e_value = results['c12e']
             print(f"\n  wQRDataTempCol at $C12E: {c12e_value}")
             if c12e_value == 24:
                 print(f"     (This is the ending zigzag column, not the starting column 28)")

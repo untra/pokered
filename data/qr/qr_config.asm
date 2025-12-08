@@ -87,7 +87,20 @@ DEF QR_BG_PALETTE         EQU %11100100  ; Black/dark/light/white
 ;   0 = Disabled (saves 53 bytes RAM, use for production)
 ;   1 = Enabled (allocates wQRDebugCoords + wQRDebugInstrumentation for debugging)
 
-DEF QR_URL_BUFFER_SIZE    EQU 64        ; URL buffer (48-64 bytes)
+DEF QR_URL_BUFFER_SIZE    EQU 172       ; URL buffer (shares UNION with matrix, enables 67-byte hex payloads)
+
+; Buffer size constants (used by qr_main.asm for initialization)
+; These must match the values in ram/qr_wram.inc
+IF !DEF(QR_MAX_CODEWORDS)
+DEF QR_MAX_CODEWORDS      EQU 134       ; Max of V3(70), V5(134)
+ENDC
+IF !DEF(QR_MAX_MATRIX_BYTES)
+DEF QR_MAX_MATRIX_BYTES   EQU 172       ; Max of V3(106), V5(172)
+ENDC
+IF !DEF(QR_MAX_ROW_BUFFER)
+DEF QR_MAX_ROW_BUFFER     EQU 40        ; Max row buffer: V5 needs 37+padding
+ENDC
+
 DEF QR_ENABLE_DEBUG_BUFFER EQU 1        ; Debug buffer (0=off, 1=on) - Enabled for debugging
 
 ; QR_DEBUG_STOP_AFTER_PHASE: Stop matrix generation at specific phase for visual inspection
@@ -103,31 +116,31 @@ DEF QR_ENABLE_DEBUG_BUFFER EQU 1        ; Debug buffer (0=off, 1=on) - Enabled f
 DEF QR_DEBUG_STOP_AFTER_PHASE EQU 0    ; Run to completion
 
 ; ==============================================================================
-; RAM Footprint Summary (V3-L DMG)
+; RAM Footprint Summary (V5-L DMG with UNION optimization)
 ; ==============================================================================
-; Standard configuration (debug off, 64-byte URL buffer):
-;   wQRURLBuffer:     64 bytes  (input URL, 63 chars + null)
-;   wQRCodewords:     70 bytes  (55 data + 15 ECC)
-;   wQRMatrix:       106 bytes  (29x29 packed bits)
-;   wQRRowBuffer:     32 bytes  (penalty scoring, V3 only)
-;   wQRTileBuffer:    16 bytes  (streaming tile converter)
-;   Scratch vars:      9 bytes  (9 single-byte counters/temps)
-;   Version pointer:   3 bytes  (far pointer to descriptor)
-;   Debug buffer:      0 bytes  (disabled)
+; With URL buffer in UNION (debug off):
+;   wQRCodewords:     134 bytes (108 data + 26 ECC for V5-L)
+;   wQRTotalCodewords:  1 byte
+;   UNION (max):      172 bytes (URL/ECC/Matrix share same memory)
+;     - wQRURLBuffer:    172 bytes (phase 1-2: URL building + encoding)
+;     - wQRECCWorkspace: 172 bytes (phase 3: ECC generation)
+;     - wQRMatrix:       172 bytes (phase 4-5: matrix generation + display)
+;   wQRRowBuffer:      40 bytes (penalty scoring, V5 needs 37+padding)
+;   wQRTileBuffer:     16 bytes (streaming tile converter)
+;   Scratch vars:     ~50 bytes (counters, temps, display config)
 ;   ----------------------------------------
-;   TOTAL:           300 bytes
+;   TOTAL:           ~413 bytes (well within 480-byte wTileMapBackup budget)
 ;
-; Minimal configuration (debug off, 48-byte URL buffer):
-;   wQRURLBuffer:     48 bytes  (47 chars + null, minimal payload)
-;   (other buffers same as above)
-;   ----------------------------------------
-;   TOTAL:           284 bytes
+; UNION Optimization Savings:
+;   - Previous layout (URL separate): ~538 bytes
+;   - Current layout (URL in UNION): ~413 bytes
+;   - Savings: ~125 bytes
 ;
-; Maximum configuration (debug off, 77-byte URL buffer):
-;   wQRURLBuffer:     77 bytes  (76 chars + null, matches V3-L spec)
-;   (other buffers same as above)
-;   ----------------------------------------
-;   TOTAL:           313 bytes
+; URL Capacity:
+;   - Buffer size: 172 bytes (171 chars + null)
+;   - Fixed overhead: 38 chars (base URL + separators + player ID + name)
+;   - Max hex payload: (172 - 38 - 1) / 2 = 66 bytes
+;   - Current trainer card: 52 bytes → 142 chars (fits V5-L 154-char limit)
 ;
 ; Memory overlay: QR buffers use wTileMapBackup (480-byte budget)
 ; ==============================================================================

@@ -38,10 +38,14 @@ PlaceDataModules::
 .col_loop:
 	; Check if col > 0 (and handle underflow check)
 	ld a, [wQRDataTempCol]
-	cp 29                       ; Check if wrapped (>= 29)
-	jp nc, .done                ; If wrapped, we are done (col became negative)
+	ld b, a
+	ld a, [wQRModuleCount]
+	cp b                        ; Check if module_count > col (col is valid)
+	jp c, .done                 ; If col >= module_count, we are done (col wrapped negative)
+	jp z, .done                 ; If col == module_count, also done
+	ld a, b                     ; Restore col to a
 	and a
-	jp z, .done                 ; If col == 0, done (shouldn't happen with V3 but safety)
+	jp z, .done                 ; If col == 0, done (safety)
 
 	; Check for timing pattern column (6)
 	cp 6

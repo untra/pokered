@@ -5,51 +5,102 @@ This test determines whether the function exited via:
 1. ret c after right column placement (line ~182)
 2. ret c after left column placement (line ~197)
 3. ret at .done (column underflow, line ~239)
+
+Uses multiprocessing with hard kill to prevent hanging on bad builds.
 """
 
 import pytest
+import multiprocessing
 from pathlib import Path
-from tests.qr.gb_harness import GameBoyTestHarness
-
 
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+TIMEOUT_SECONDS = 10
 
 
-@pytest.fixture
-def harness():
-    """PyBoy emulator harness"""
+def run_emulator_test(result_queue):
+    """Run the emulator and read exit path data in a killable subprocess"""
     try:
-        from pyboy import PyBoy
+        from tests.qr.gb_harness import GameBoyTestHarness
+
+        with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
+            harness.tick(frames=60 * 10)
+
+            results = {}
+
+            # Exit markers
+            results['exit_right'] = harness.read_memory(0xC7E0, length=1)[0]
+            results['exit_left'] = harness.read_memory(0xC7E1, length=1)[0]
+            results['exit_done'] = harness.read_memory(0xC7E2, length=1)[0]
+            results['exit_column'] = harness.read_memory(0xC7E3, length=1)[0]
+
+            # Bit mask state at exit
+            results['bit_mask'] = harness.read_memory(0xC7E4, length=1)[0]
+            results['byte_index'] = harness.read_memory(0xC7E5, length=1)[0]
+            results['current_byte'] = harness.read_memory(0xC7E6, length=1)[0]
+
+            # Actual memory values
+            results['byte_index_actual'] = harness.read_memory(0xC127, length=1)[0]
+            results['total_actual'] = harness.read_memory(0xC086, length=1)[0]
+            results['temp_col'] = harness.read_memory(0xC12E, length=1)[0]
+
+            # Fetch count
+            results['fetch_count'] = harness.read_memory(0xC7D5, length=1)[0]
+
+            result_queue.put(results)
+    except Exception as e:
+        result_queue.put({'error': str(e)})
+
+
+def test_exit_path():
+    """Identify which exit path was taken"""
+
+    # Check prerequisites
+    try:
+        from pyboy import PyBoy  # noqa: F401
     except ImportError:
         pytest.skip("PyBoy not installed")
 
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found")
 
-    with GameBoyTestHarness(ROM_PATH, headless=True) as h:
-        yield h
+    # Run emulator in separate process with timeout
+    result_queue = multiprocessing.Queue()
+    process = multiprocessing.Process(
+        target=run_emulator_test,
+        args=(result_queue,)
+    )
 
+    process.start()
+    process.join(timeout=TIMEOUT_SECONDS)
 
-def test_exit_path(harness):
-    """Identify which exit path was taken"""
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+        pytest.fail(f"Test timed out after {TIMEOUT_SECONDS} seconds (emulator hung)")
 
-    # Run to completion
-    harness.tick(frames=60 * 10)
+    if result_queue.empty():
+        pytest.fail("Emulator process died without returning results")
 
+    results = result_queue.get()
+
+    if 'error' in results:
+        pytest.fail(f"Emulator error: {results['error']}")
+
+    # Print results
     print("\n" + "="*70)
     print("EXIT PATH ANALYSIS")
     print("="*70)
 
-    # Read exit markers
-    exit_right = harness.read_memory(0xC7E0, length=1)[0]  # $E1 if exited via right
-    exit_left = harness.read_memory(0xC7E1, length=1)[0]   # $E2 if exited via left
-    exit_done = harness.read_memory(0xC7E2, length=1)[0]   # $E3 if exited via .done
-    exit_column = harness.read_memory(0xC7E3, length=1)[0] # Column at .done exit
-
-    # Read bit mask state at exit
-    bit_mask = harness.read_memory(0xC7E4, length=1)[0]    # wQRBitPosition
-    byte_index = harness.read_memory(0xC7E5, length=1)[0]  # wQRByteIndex
-    current_byte = harness.read_memory(0xC7E6, length=1)[0] # wQRCurrentByte
+    exit_right = results['exit_right']
+    exit_left = results['exit_left']
+    exit_done = results['exit_done']
+    exit_column = results['exit_column']
+    bit_mask = results['bit_mask']
+    byte_index = results['byte_index']
+    current_byte = results['current_byte']
 
     print(f"\nExit Markers:")
     print(f"  $C7E0 (exit right): ${exit_right:02X} {'✓ EXITED HERE' if exit_right == 0xE1 else ''}")
@@ -110,18 +161,10 @@ def test_exit_path(harness):
     print(f"\n{'='*70}")
     print(f"Additional Context:")
 
-    # Read actual memory values
-    byte_index_actual = harness.read_memory(0xC127, length=1)[0]
-    total_actual = harness.read_memory(0xC086, length=1)[0]
-    temp_col = harness.read_memory(0xC12E, length=1)[0]
-
-    print(f"  wQRByteIndex (actual): {byte_index_actual}")
-    print(f"  wQRTotalCodewords: {total_actual}")
-    print(f"  wQRDataTempCol: {temp_col}")
-
-    # Read fetch_next_byte call count
-    fetch_count = harness.read_memory(0xC7D5, length=1)[0]
-    print(f"  .fetch_next_byte calls: {fetch_count}")
+    print(f"  wQRByteIndex (actual): {results['byte_index_actual']}")
+    print(f"  wQRTotalCodewords: {results['total_actual']}")
+    print(f"  wQRDataTempCol: {results['temp_col']}")
+    print(f"  .fetch_next_byte calls: {results['fetch_count']}")
 
     print("="*70)
 

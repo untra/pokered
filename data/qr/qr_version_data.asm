@@ -49,6 +49,9 @@ INCLUDE "data/qr/qr_version_constants.asm"
 QRAlignment_V3::
 	db 1, 22
 
+QRAlignment_V5::
+	db 2, 6, 30   ; V5 alignment centers: (6,30), (30,6), (30,30) - skips (6,6) which overlaps finder
+
 ; ------------------------------------------------------------
 ; RAM footprint tables
 ; Layout:
@@ -64,6 +67,13 @@ QRV3RamFootprint::
 	dw QR_V3_MATRIX_BYTES
 	dw QR_V3_TILE_BUFFER_BYTES
 	dw QR_V3_SCRATCH_BYTES
+
+QRV5RamFootprint::
+	dw QR_V5_URL_BUFFER_BYTES
+	dw QR_V5_CODEWORD_BYTES
+	dw QR_V5_MATRIX_BYTES
+	dw QR_V5_TILE_BUFFER_BYTES
+	dw QR_V5_SCRATCH_BYTES
 
 ; ------------------------------------------------------------
 ; Version descriptor table
@@ -90,5 +100,27 @@ QRVersionDescriptor_V3::
 	dw QRAlignment_V3
 	db QR_VERSION_FLAG_RUNTIME | QR_VERSION_FLAG_DMG
 	dw QRV3RamFootprint
+
+QRVersionDescriptor_V5::
+	; Version 5 (DMG runtime)
+	db QR_VERSION_ID_V5
+	db QR_V5_MODULE_COUNT
+	db 4                          ; quiet zone modules
+	dw QR_V5_MATRIX_BYTES
+	dw QR_V5_TOTAL_DATA
+	dw QR_V5_TOTAL_ECC
+	dw QR_V5_TOTAL_CODEWORDS
+	db QR_V5_CHARCOUNT_BITS
+	dw QR_V5_MAX_CHARS
+	db QR_V5_TILE_WIDTH
+	db QR_V5_TILE_HEIGHT
+	dw QR_V5_TILE_BUFFER_BYTES
+	db QR_V5_TILEMAP_ROW
+	db QR_V5_TILEMAP_COL
+	db QR_V5_BLOCK_COUNT
+	db 108, 26, 0, 0, 0, 0, 0, 0  ; RS blocks (data, ecc pairs ×4)
+	dw QRAlignment_V5
+	db QR_VERSION_FLAG_RUNTIME | QR_VERSION_FLAG_DMG
+	dw QRV5RamFootprint
 
 ; End of data file

@@ -13,12 +13,13 @@ Test procedure:
 2. Read wQRCodewords buffer from emulator memory
 3. Compare against Python reference codewords byte-by-byte
 4. Report any mismatches with detailed diagnostics
+
+Uses multiprocessing with hard kill to prevent hanging on bad builds.
 """
 
 import pytest
+import multiprocessing
 from pathlib import Path
-from tests.qr.gb_harness import GameBoyTestHarness
-from tests.qr.symbol_loader import load_symbol_table
 from tests.qr.test_alphanumeric import AlphanumericEncoder
 from tests.qr.test_ecc import QRReedSolomon
 from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
@@ -27,6 +28,7 @@ from tools.qr_version_metadata import DEFAULT_VERSION_ID, get_version
 # Test URL (must match qr_test_v3.gbc ROM)
 TEST_URL = "HTTP://GBQR.US/GAME01/ABC4/001C4E"
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+TIMEOUT_SECONDS = 10
 
 
 def generate_python_codewords(url):
@@ -48,17 +50,27 @@ def generate_python_codewords(url):
     return data_codewords, ecc_codewords, total_codewords
 
 
-def read_asm_codewords(harness, symbols):
-    """Read wQRCodewords buffer from emulator memory"""
-    wQRCodewords_addr = symbols["wQRCodewords"]
+def run_emulator_codeword_test(result_queue, rom_path, wait_frames):
+    """Run the emulator and extract codewords in a killable subprocess"""
+    try:
+        from tests.qr.gb_harness import GameBoyTestHarness
+        from tests.qr.symbol_loader import load_symbol_table
 
-    # Read 70 bytes (55 data + 15 ECC)
-    version_meta = get_version(DEFAULT_VERSION_ID)
-    total_bytes = version_meta.data_codewords + version_meta.ecc_codewords
+        with GameBoyTestHarness(str(rom_path), headless=True) as harness:
+            harness.tick(wait_frames)
 
-    codewords = list(harness.read_memory(wQRCodewords_addr, total_bytes))
+            # Load symbols
+            symbols = load_symbol_table(Path(rom_path))
 
-    return codewords
+            # Read wQRCodewords buffer
+            wQRCodewords_addr = symbols["wQRCodewords"]
+            version_meta = get_version(DEFAULT_VERSION_ID)
+            total_bytes = version_meta.data_codewords + version_meta.ecc_codewords
+
+            codewords = list(harness.read_memory(wQRCodewords_addr, total_bytes))
+            result_queue.put({'codewords': codewords})
+    except Exception as e:
+        result_queue.put({'error': str(e)})
 
 
 def test_codeword_buffer_validation():
@@ -87,33 +99,42 @@ def test_codeword_buffer_validation():
     print(f"   ECC codewords:  {len(py_ecc)} bytes")
     print(f"   Total:          {len(py_total)} bytes")
 
-    # Run ASM implementation
+    # Run ASM implementation in subprocess with timeout
     print(f"\n[2/3] Running ASM implementation ({ROM_PATH})...")
 
-    with GameBoyTestHarness(str(ROM_PATH), headless=True) as harness:
-        # Wait for encoding and ECC to complete
-        # (Matrix generation happens later, we want to read codewords before that)
-        wait_frames = 6000  # ~100 seconds, enough for full QR generation
-        timeout_seconds = 120  # 2-minute timeout (slightly longer than expected)
+    wait_frames = 6000  # ~100 seconds worth of frames
+    print(f"   Running for {wait_frames} frames with {TIMEOUT_SECONDS}s hard timeout...")
 
-        print(f"   Running for {wait_frames} frames (~{wait_frames//60}s) with {timeout_seconds}s timeout...")
+    # Run emulator in separate process (can be killed if hung)
+    result_queue = multiprocessing.Queue()
+    process = multiprocessing.Process(
+        target=run_emulator_codeword_test,
+        args=(result_queue, ROM_PATH, wait_frames)
+    )
 
-        # Progress callback to show we're not hung
-        def show_progress(current, total):
-            elapsed = current / 60  # Convert frames to seconds
-            print(f"      ... {current}/{total} frames ({elapsed:.1f}s elapsed)")
+    process.start()
+    process.join(timeout=TIMEOUT_SECONDS)
 
-        try:
-            harness.tick(wait_frames, timeout_seconds=timeout_seconds, progress_callback=show_progress)
-        except TimeoutError as e:
-            pytest.fail(f"ROM execution timed out: {e}")
+    if process.is_alive():
+        # Process hung - kill it
+        process.terminate()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+        pytest.fail(f"Test timed out after {TIMEOUT_SECONDS} seconds (emulator hung)")
 
-        # Load symbols
-        symbols = load_symbol_table(Path(ROM_PATH))
+    # Get results
+    if result_queue.empty():
+        pytest.fail("Emulator process died without returning results")
 
-        # Read ASM codewords
-        asm_codewords = read_asm_codewords(harness, symbols)
-        print(f"   ✓ Read {len(asm_codewords)} bytes from wQRCodewords")
+    results = result_queue.get()
+
+    if 'error' in results:
+        pytest.fail(f"Emulator error: {results['error']}")
+
+    asm_codewords = results['codewords']
+    print(f"   ✓ Read {len(asm_codewords)} bytes from wQRCodewords")
 
     # Compare codewords
     print(f"\n[3/3] Comparing ASM vs Python codewords...")

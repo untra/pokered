@@ -104,6 +104,12 @@ IF QR_ENABLE_DEBUG_BUFFER
 	call Debug_CaptureMatrixAfterClear
 ENDC
 
+	; Preload module count so helper routines (GetModuleAddress/IsModuleReserved)
+	; have valid bounds during finder/timing/alignment placement.
+	call GetModuleCount
+	ld [wQRModuleCount], a
+	ld [wQRCachedModuleCount], a
+
 IF QR_DEBUG_STOP_AFTER_PHASE == 1
 	jp .debug_display_and_stop
 ENDC
@@ -606,24 +612,133 @@ PlaceTimingPatterns::
 	ret
 
 
-; Place alignment pattern using descriptor table
+; Place alignment patterns using descriptor table
+; For V3 (1 center): draws 1 pattern
+; For V5+ (2+ centers): draws patterns at all (row,col) combos except finder overlap
 ; Input: none (uses wQRMatrix and descriptor)
-; Output: wQRMatrix updated with alignment pattern
+; Output: wQRMatrix updated with alignment patterns
 ; Destroys: a, bc, de, hl
 PlaceAlignmentPattern::
-	; Get alignment pattern position from descriptor
+	; Get alignment table pointer and count
 	call GetAlignmentTablePtr  ; hl = alignment table
 	ld a, [hli]                ; a = count
 	or a
-	jr z, .no_alignment        ; If count == 0, no alignment pattern (no stack operations yet)
+	ret z                      ; If count == 0, no alignment patterns
 
-	; Count > 0, we will draw the pattern
-	ld a, [hl]                 ; a = center position (22 for V3 per descriptor)
+	; Save count and table base+1 (pointing to first center)
+	ld [wQRAlignCount], a      ; Store center count
+	ld a, l
+	ld [wQRAlignTableLo], a    ; Store table pointer (after count byte)
+	ld a, h
+	ld [wQRAlignTableHi], a
 
-	; Alignment pattern is 5x5 centered at (a, a)
-	; So top-left is at (a-2, a-2)
+	; Outer loop: iterate row centers (index i)
+	xor a
+	ld [wQRAlignRowIdx], a     ; i = 0
+
+.outer_loop:
+	; Inner loop: iterate column centers (index j)
+	xor a
+	ld [wQRAlignColIdx], a     ; j = 0
+
+.inner_loop:
+	; Get row center: table[i]
+	ld a, [wQRAlignTableLo]
+	ld l, a
+	ld a, [wQRAlignTableHi]
+	ld h, a
+	ld a, [wQRAlignRowIdx]
+	add a, l
+	ld l, a
+	jr nc, .no_carry1
+	inc h
+.no_carry1:
+	ld a, [hl]                 ; a = row center
+	ld b, a                    ; b = row center
+
+	; Get col center: table[j]
+	ld a, [wQRAlignTableLo]
+	ld l, a
+	ld a, [wQRAlignTableHi]
+	ld h, a
+	ld a, [wQRAlignColIdx]
+	add a, l
+	ld l, a
+	jr nc, .no_carry2
+	inc h
+.no_carry2:
+	ld a, [hl]                 ; a = col center
+	ld c, a                    ; c = col center
+
+	; Skip if pattern overlaps ANY of the 3 finder patterns
+	; 1. Top-Left Finder: row < 9 AND col < 9
+	ld a, b
+	cp 9
+	jr nc, .check_bl_finder    ; row >= 9, check bottom-left
+	ld a, c
+	cp 9
+	jr c, .skip_pattern        ; row < 9 AND col < 9 (TL) -> skip
+
+	; 2. Top-Right Finder: row < 9 AND col >= module_count - 9
+	; (We know row < 9 here because we didn't jump to .check_bl_finder)
+	ld a, [wQRModuleCount]
+	sub 9
+	cp c
+	jr z, .skip_pattern       ; col == limit
+	jr c, .skip_pattern       ; col > limit (TR) -> skip
+	jp .not_finder_overlap    ; row < 9 but not TL or TR -> safe
+
+.check_bl_finder:
+	; 3. Bottom-Left Finder: row >= module_count - 9 AND col < 9
+	ld a, [wQRModuleCount]
+	sub 9
+	cp b
+	jr z, .check_bl_col       ; row == limit
+	jr nc, .not_finder_overlap; row < limit -> safe
+.check_bl_col:
+	ld a, c
+	cp 9
+	jr c, .skip_pattern       ; BL -> skip
+
+.not_finder_overlap:
+	; Draw alignment pattern at (b, c)
+	call DrawSingleAlignmentPattern
+
+.skip_pattern:
+	; Increment j, check if done
+	ld a, [wQRAlignColIdx]
+	inc a
+	ld [wQRAlignColIdx], a
+	ld b, a
+	ld a, [wQRAlignCount]
+	cp b
+	jr nz, .inner_loop         ; j < count, continue inner
+
+	; Increment i, check if done
+	ld a, [wQRAlignRowIdx]
+	inc a
+	ld [wQRAlignRowIdx], a
+	ld b, a
+	ld a, [wQRAlignCount]
+	cp b
+	jr nz, .outer_loop         ; i < count, continue outer
+
+	ret
+
+; Draw a single 5x5 alignment pattern centered at (b, c)
+; Input: b = row center, c = col center
+; Output: wQRMatrix updated
+; Destroys: a, de, hl (preserves bc on return)
+DrawSingleAlignmentPattern:
+	; Save center coordinates
+	push bc
+
+	; Convert center to top-left corner
+	ld a, b
 	sub 2
 	ld b, a                    ; b = top-left row
+	ld a, c
+	sub 2
 	ld c, a                    ; c = top-left col
 
 	; Draw outer 5x5 border (all dark)
@@ -666,17 +781,17 @@ PlaceAlignmentPattern::
 	inc b  ; row + 1
 	inc c  ; col + 1
 	ld a, c
-	ld [wQRTempBank], a  ; FIX: Save starting column (not wQRTempCol to avoid corruption)
+	ld [wQRTempBank], a  ; Save starting column
 	ld a, b
-	ld [wQRTempRow], a   ; FIX: Save starting row for loop comparison
+	ld [wQRTempRow], a   ; Save starting row for loop comparison
 	ld e, 0  ; light
 .inner_row_loop:
-	ld a, [wQRTempBank]  ; FIX: Reload starting column from dedicated temp
+	ld a, [wQRTempBank]  ; Reload starting column
 	ld c, a
 	ld d, 3  ; 3 cols per row
 	call DrawHorizontalLine
 	inc b    ; Next row
-	ld a, [wQRTempRow]   ; FIX: Load starting row from WRAM (not pop which corrupts E!)
+	ld a, [wQRTempRow]
 	add a, 3             ; End row = start + 3
 	cp b                 ; Compare with current row
 	jr nz, .inner_row_loop
@@ -689,10 +804,8 @@ PlaceAlignmentPattern::
 	inc c
 	call SetModuleDark
 
-	ret
-
-.no_alignment:
-	; No push was done, so no pop needed - just return
+	; Restore and return
+	pop bc
 	ret
 
 ; ============================================================

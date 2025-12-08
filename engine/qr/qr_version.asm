@@ -22,13 +22,14 @@ INCLUDE "data/qr/qr_constants.asm"
 ; PUBLIC INTERFACE
 ; ============================================================
 
-; Load current QR version descriptor (V3 only)
+; Load QR V3 version descriptor (default)
 ; Input: none
 ; Output:
 ;   - wCurrentQRVersionPtr: Pointer to QRVersionDescriptor_V3
 ;   - wCurrentQRVersionBank: Bank containing descriptor (Phase 5)
 ; Destroys: hl, a
 LoadCurrentVersion::
+LoadV3Version::
 	; Load V3 descriptor address using linker symbol
 	ld hl, QRVersionDescriptor_V3
 
@@ -77,6 +78,39 @@ EnsureQRVersionLoaded::
 
 .needs_load:
 	jp LoadCurrentVersion
+
+
+; Load QR V5 version descriptor
+; Input: none
+; Output:
+;   - wCurrentQRVersionPtr: Pointer to QRVersionDescriptor_V5
+;   - wCurrentQRVersionBank: Bank containing descriptor
+;   - wQRModuleCount: 37 (V5 module count)
+; Destroys: hl, a
+LoadV5Version::
+	; Load V5 descriptor address using linker symbol
+	ld hl, QRVersionDescriptor_V5
+
+IF QR_ENABLE_DEBUG_BUFFER
+	call Debug_LoadCurrentVersionCapture
+ENDC
+
+	ld a, l
+	ld [wCurrentQRVersionPtr], a
+	ld a, h
+	ld [wCurrentQRVersionPtr + 1], a
+
+	; Store descriptor bank using RGBDS BANK() function
+	ld a, BANK(QRVersionDescriptor_V5)
+	ld [wCurrentQRVersionBank], a
+
+	; Copy alignment table to WRAM (V5 has multiple centers)
+	call LoadAlignmentTableToWRAM_Impl
+
+IF QR_ENABLE_DEBUG_BUFFER
+	call Debug_LoadCurrentVersionVerify
+ENDC
+	ret
 
 
 ; GetVersionByte moved to home/qr.asm

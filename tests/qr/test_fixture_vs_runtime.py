@@ -1,37 +1,79 @@
 """
 Verify whether the displayed QR code is from the precomputed fixture
 or from the dynamically generated wQRMatrix.
+
+Uses multiprocessing with hard kill to prevent hanging on bad builds.
 """
 
 import pytest
+import multiprocessing
 from pathlib import Path
-from tests.qr.gb_harness import GameBoyTestHarness
-
 
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+TIMEOUT_SECONDS = 10
 
 
-@pytest.fixture
-def harness():
-    """PyBoy emulator harness"""
+def run_emulator_test(result_queue):
+    """Run the emulator and read matrix data in a killable subprocess"""
     try:
-        from pyboy import PyBoy
+        from tests.qr.gb_harness import GameBoyTestHarness
+
+        with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
+            harness.tick(frames=60 * 10)
+
+            results = {}
+
+            # Read runtime wQRMatrix (first 32 bytes)
+            wqr_matrix_addr = 0xC0A0
+            results['runtime_bytes'] = list(harness.read_memory(wqr_matrix_addr, length=32))
+
+            # Read wQRByteIndex
+            results['byte_index'] = harness.read_memory(0xC127, length=1)[0]
+
+            result_queue.put(results)
+    except Exception as e:
+        result_queue.put({'error': str(e)})
+
+
+def test_fixture_vs_runtime():
+    """Compare runtime wQRMatrix against precomputed fixture"""
+
+    # Check prerequisites
+    try:
+        from pyboy import PyBoy  # noqa: F401
     except ImportError:
         pytest.skip("PyBoy not installed")
 
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found")
 
-    with GameBoyTestHarness(ROM_PATH, headless=True) as h:
-        yield h
+    # Run emulator in separate process with timeout
+    result_queue = multiprocessing.Queue()
+    process = multiprocessing.Process(
+        target=run_emulator_test,
+        args=(result_queue,)
+    )
 
+    process.start()
+    process.join(timeout=TIMEOUT_SECONDS)
 
-def test_fixture_vs_runtime(harness):
-    """Compare runtime wQRMatrix against precomputed fixture"""
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+        pytest.fail(f"Test timed out after {TIMEOUT_SECONDS} seconds (emulator hung)")
 
-    # Run to completion
-    harness.tick(frames=60 * 10)
+    if result_queue.empty():
+        pytest.fail("Emulator process died without returning results")
 
+    results = result_queue.get()
+
+    if 'error' in results:
+        pytest.fail(f"Emulator error: {results['error']}")
+
+    # Print results
     print("\n" + "="*70)
     print("FIXTURE vs RUNTIME MATRIX COMPARISON")
     print("="*70)
@@ -45,10 +87,7 @@ def test_fixture_vs_runtime(harness):
         0xAF, 0xE0, 0x1D, 0xDE, 0x00, 0x23, 0xB3, 0x2B,
     ]
 
-    # Read runtime wQRMatrix (first 32 bytes)
-    # wQRMatrix is at $C0A0 (from symbols)
-    wqr_matrix_addr = 0xC0A0
-    runtime_bytes = harness.read_memory(wqr_matrix_addr, length=32)
+    runtime_bytes = results['runtime_bytes']
 
     print(f"\nFirst 32 bytes comparison:")
     print(f"{'Offset':<8} {'Fixture':<10} {'Runtime':<10} {'Match':<8}")
@@ -78,10 +117,8 @@ def test_fixture_vs_runtime(harness):
         print(f"\n⚠️  PARTIAL MATCH: {matches}/32 bytes match fixture")
         print("  This is unexpected - investigating required")
 
-    # Also check wQRByteIndex for reference
-    byte_index_addr = 0xC127
-    byte_index = harness.read_memory(byte_index_addr, length=1)[0]
-    print(f"\nwQRByteIndex = {byte_index} (last byte placed)")
+    # Show wQRByteIndex
+    print(f"\nwQRByteIndex = {results['byte_index']} (last byte placed)")
 
     print("="*70)
 

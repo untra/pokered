@@ -3,52 +3,94 @@ Determine the EXACT reason for exit at byte 11.
 
 Since all values appear correct but it still stops at byte 11, we need to find
 the actual exit path taken.
+
+Uses multiprocessing with hard kill to prevent hanging on bad builds.
 """
 
 import pytest
+import multiprocessing
 from pathlib import Path
-from tests.qr.gb_harness import GameBoyTestHarness
-
 
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+TIMEOUT_SECONDS = 10
 
 
-@pytest.fixture
-def harness():
-    """PyBoy emulator harness"""
+def run_emulator_test(result_queue):
+    """Run the emulator and read exit condition data in a killable subprocess"""
     try:
-        from pyboy import PyBoy
+        from tests.qr.gb_harness import GameBoyTestHarness
+
+        with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
+            harness.tick(frames=60 * 10)
+
+            results = {}
+
+            # Key variable addresses
+            results['total_codewords'] = harness.read_memory(0xC086, length=1)[0]
+            results['byte_index'] = harness.read_memory(0xC127, length=1)[0]
+            results['pair_count'] = harness.read_memory(0xC124, length=1)[0]
+            results['module_count'] = harness.read_memory(0xC125, length=1)[0]
+            results['data_temp_col'] = harness.read_memory(0xC12E, length=1)[0]
+
+            # Debug markers
+            results['d0ff'] = harness.read_memory(0xD0FF, length=1)[0]
+            results['d100'] = harness.read_memory(0xD100, length=1)[0]
+            results['d101'] = harness.read_memory(0xD101, length=1)[0]
+            results['d102'] = harness.read_memory(0xD102, length=1)[0]
+
+            result_queue.put(results)
+    except Exception as e:
+        result_queue.put({'error': str(e)})
+
+
+def test_exact_exit_condition():
+    """Check all possible exit markers"""
+
+    # Check prerequisites
+    try:
+        from pyboy import PyBoy  # noqa: F401
     except ImportError:
         pytest.skip("PyBoy not installed")
 
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found")
 
-    with GameBoyTestHarness(ROM_PATH, headless=True) as h:
-        yield h
+    # Run emulator in separate process with timeout
+    result_queue = multiprocessing.Queue()
+    process = multiprocessing.Process(
+        target=run_emulator_test,
+        args=(result_queue,)
+    )
 
+    process.start()
+    process.join(timeout=TIMEOUT_SECONDS)
 
-def test_exact_exit_condition(harness):
-    """Check all possible exit markers"""
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+        pytest.fail(f"Test timed out after {TIMEOUT_SECONDS} seconds (emulator hung)")
 
-    harness.tick(frames=60 * 10)
+    if result_queue.empty():
+        pytest.fail("Emulator process died without returning results")
 
+    results = result_queue.get()
+
+    if 'error' in results:
+        pytest.fail(f"Emulator error: {results['error']}")
+
+    # Print results
     print("\n" + "="*70)
     print("EXACT EXIT CONDITION ANALYSIS")
     print("="*70)
 
-    # Check all values that affect the comparison
-    total_codewords_addr = 0xC086
-    byte_index_addr = 0xC127
-    pair_count_addr = 0xC124
-    module_count_addr = 0xC125
-    data_temp_col_addr = 0xC12E
-
-    total_codewords = harness.read_memory(total_codewords_addr, length=1)[0]
-    byte_index = harness.read_memory(byte_index_addr, length=1)[0]
-    pair_count = harness.read_memory(pair_count_addr, length=1)[0]
-    module_count = harness.read_memory(module_count_addr, length=1)[0]
-    data_temp_col = harness.read_memory(data_temp_col_addr, length=1)[0]
+    total_codewords = results['total_codewords']
+    byte_index = results['byte_index']
+    pair_count = results['pair_count']
+    module_count = results['module_count']
+    data_temp_col = results['data_temp_col']
 
     print(f"\nKey Variables:")
     print(f"  wQRTotalCodewords = {total_codewords} (should be 70)")
@@ -57,11 +99,11 @@ def test_exact_exit_condition(harness):
     print(f"  wQRModuleCount = {module_count} (should be 29)")
     print(f"  wQRDataTempCol = {data_temp_col} (last column processed)")
 
-    # Read debug markers if available
-    d0ff = harness.read_memory(0xD0FF, length=1)[0]
-    d100 = harness.read_memory(0xD100, length=1)[0]  # wQRCharCount before PlaceDataModules
-    d101 = harness.read_memory(0xD101, length=1)[0]  # wQRCharCount after PlaceDataModules
-    d102 = harness.read_memory(0xD102, length=1)[0]  # wQRByteIndex after PlaceDataModules
+    # Read debug markers
+    d0ff = results['d0ff']
+    d100 = results['d100']
+    d101 = results['d101']
+    d102 = results['d102']
 
     print(f"\nDebug Markers:")
     print(f"  $D0FF (wQRTotalCodewords after set): {d0ff}")

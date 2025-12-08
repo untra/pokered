@@ -520,11 +520,11 @@ class QRMatrixGenerator:
         for i in range(15):
             bit = (format_bits >> (14 - i)) & 1  # Extract MSB-first
 
-            if i < 8:
-                # Bits 0-7: bottom-left, column 8, rows 28 down to 21
+            if i < 7:
+                # Bits 0-6: bottom-left, column 8, rows (size-1) down to (size-7)
                 self.matrix[self.size - 1 - i][8] = bit
             else:
-                # Bits 8-14: top-right, row 8, columns 21-28
+                # Bits 7-14: top-right, row 8, columns (size-8) to (size-1)
                 self.matrix[8][self.size - 15 + i] = bit
 
 

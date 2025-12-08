@@ -75,12 +75,31 @@ GenerateECC::
 	dec b
 	jr nz, .append_zeros
 
-	; Step 2: Polynomial long division
-	; Outer loop: process positions 0-54 (55 data bytes)
-	ld e, 0                  ; E = outer loop index (0-54)
+	; Step 1.5: Select Generator Polynomial
+	; Load pointer to correct polynomial based on wQRECCTotalBytes
+	ld a, [wQRECCTotalBytes]
+	cp 15
+	jr z, .use_v3
+	cp 26
+	jr z, .use_v5
+	; Fallback to V3 if unknown (should not happen)
+.use_v3:
+	ld hl, QRGeneratorPoly_V3_L
+	jr .store_poly
+.use_v5:
+	ld hl, QRGeneratorPoly_V5_L
+.store_poly:
+	ld a, l
+	ld [wQRTempRow], a
+	ld a, h
+	ld [wQRTempCol], a
 
+	; Step 2: Polynomial long division
+	; Outer loop: process positions 0 to (data_bytes-1)
+	ld e, 0                  ; E = outer loop index
+	
 .outer_loop:
-	; Save outer loop index to memory (will be clobbered by inner loop)
+	; Save outer loop index to memory
 	ld a, e
 	ld [wQRECCLoopCounter], a
 
@@ -98,14 +117,14 @@ GenerateECC::
 	; B = coef (for GF multiplication)
 	ld b, a
 
-	; Inner loop: XOR generator polynomial (16 coefficients for V3-L)
-	ld c, 0                 ; C = inner loop index (0-15)
+	; Inner loop: XOR generator polynomial coefficients
+	ld c, 0                 ; C = inner loop index
 
 .inner_loop:
 	; Calculate msg_out[i+j] address
-	; Load i from memory (not from E which will be clobbered)
+	; Load i from memory
 	ld hl, wQRECCWorkspace
-	ld a, [wQRECCLoopCounter]  ; A = i (loaded from memory)
+	ld a, [wQRECCLoopCounter]  ; A = i
 	add c                   ; A = i + j
 	ld d, 0
 	ld e, a
@@ -114,8 +133,11 @@ GenerateECC::
 	; Save msg_out[i+j] pointer
 	push hl
 
-	; Get generator[j]
-	ld hl, QRGeneratorPoly_V3_L
+	; Get generator[j] from selected polynomial
+	ld a, [wQRTempRow]
+	ld l, a
+	ld a, [wQRTempCol]
+	ld h, a
 	ld d, 0
 	ld e, c                 ; E = j
 	add hl, de              ; HL = &generator[j]
@@ -134,8 +156,9 @@ GenerateECC::
 
 	; Next inner iteration
 	inc c
-	ld a, c
-	cp QRGeneratorPoly_V3_LLength  ; 16 for V3-L (degree 15 polynomial)
+	ld a, [wQRECCTotalBytes] ; Load ECC byte count (15 or 26)
+	inc a                    ; Poly length = count + 1 (16 or 27)
+	cp c                     ; Compare with current index C (V3 bound = QRGeneratorPoly_V3_LLength)
 	jr nz, .inner_loop
 
 .next_outer:

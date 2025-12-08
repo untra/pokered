@@ -170,32 +170,45 @@ def render_generator_polynomials(gf: GF256) -> list[str]:
         "; ============================================================",
         "; Generator Polynomials (Versioned Level L)",
         "; ============================================================",
-        "; Entries generated: DMG build keeps V3 only; extended versions documented but not emitted",
+        f"; Entries generated: {len(GENERATOR_SPECS)} polynomials for versions: "
+        + ", ".join(f"V{spec.version}" for spec in GENERATOR_SPECS),
         "",
-        "IF !DEF(QR_VERSION_ID_V3)",
-        "    DEF QR_VERSION_ID_V3 EQU 0",
-        "ENDC",
-        "",
-        "DEF GeneratorPolynomialCount EQU 1",
-        "",
-        "; Pointer table (one entry per polynomial)",
-        "GeneratorPolynomialPointers::",
     ]
 
-    lines.append(f"    dw {GENERATOR_SPECS[0].label}")
+    # Define version IDs if not already defined
+    for spec in GENERATOR_SPECS:
+        lines.extend([
+            f"IF !DEF({spec.version_label})",
+            f"    DEF {spec.version_label} EQU {GENERATOR_SPECS.index(spec)}",
+            "ENDC",
+        ])
+    lines.append("")
 
-    lines.extend([
-        "",
-        "; Polynomial lengths (bytes)",
-        "GeneratorPolynomialLengths::",
-        f"    db {GENERATOR_SPECS[0].length_label}",
-        "",
-        "; Version identifiers (matches qr_versions.asm enum)",
-        "GeneratorPolynomialVersionIds::",
-        f"    db {GENERATOR_SPECS[0].version_label}",
-        "",
-    ])
+    lines.append(f"DEF GeneratorPolynomialCount EQU {len(GENERATOR_SPECS)}")
+    lines.append("")
 
+    # Pointer table
+    lines.append("; Pointer table (one entry per polynomial)")
+    lines.append("GeneratorPolynomialPointers::")
+    for spec in GENERATOR_SPECS:
+        lines.append(f"    dw {spec.label}")
+    lines.append("")
+
+    # Length table
+    lines.append("; Polynomial lengths (bytes)")
+    lines.append("GeneratorPolynomialLengths::")
+    for spec in GENERATOR_SPECS:
+        lines.append(f"    db {spec.length_label}")
+    lines.append("")
+
+    # Version ID table
+    lines.append("; Version identifiers (matches qr_versions.asm enum)")
+    lines.append("GeneratorPolynomialVersionIds::")
+    for spec in GENERATOR_SPECS:
+        lines.append(f"    db {spec.version_label}")
+    lines.append("")
+
+    # Polynomial data
     for spec in GENERATOR_SPECS:
         lines.extend(render_single_generator(gf, spec))
 

@@ -67,6 +67,24 @@ QR_VERSION_METADATA: Dict[int, QRVersionMetadata] = {
         alignment_centers=(22,),  # V3 uses coordinates 6,22; only (22,22) visible (6,6 overlaps finder)
         flags=("runtime", "dmg"),
     ),
+    5: QRVersionMetadata(
+        version_id=5,
+        version_label="QR_VERSION_ID_V5",
+        module_count=37,
+        quiet_zone_modules=4,
+        matrix_bytes=172,  # ceil(37*37/8) = 172
+        data_codewords=108,  # V5-L: 108 data bytes per QR spec
+        ecc_codewords=26,   # V5-L: 26 ECC bytes per QR spec
+        total_codewords=134,
+        charcount_bits=9,
+        max_chars=154,       # V5-L: 154 alphanumeric characters per QR spec
+        tile_width=5,
+        tile_height=5,
+        tile_buffer_bytes=400,  # 25 tiles x 16 bytes
+        rs_blocks=(RSBlock(108, 26),),  # Single block: 108 data + 26 ECC
+        alignment_centers=(6, 30),  # V5 uses coordinates 6,30; patterns at (6,30), (30,6), (30,30)
+        flags=("runtime", "dmg"),
+    ),
 }
 
 

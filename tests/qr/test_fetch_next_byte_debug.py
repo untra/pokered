@@ -3,22 +3,23 @@ Detailed diagnostic for .fetch_next_byte to understand why it exits at byte 12.
 
 This test will capture the exact state of registers and memory during the
 comparison to find the second bug.
+
+Uses multiprocessing with hard kill to prevent hanging on bad builds.
 """
 
 import pytest
+import multiprocessing
 from pathlib import Path
-from tests.qr.gb_harness import GameBoyTestHarness
-
 
 ROM_PATH = Path(__file__).parent.parent.parent / "qr_test_v3.gbc"
+TIMEOUT_SECONDS = 10
 
 
-@pytest.fixture
-def symbols():
+def load_symbols():
     """Load symbol table"""
     sym_path = ROM_PATH.with_suffix('.sym')
     if not sym_path.exists():
-        pytest.skip(f"Symbol file not found")
+        return None
 
     symbols = {}
     with open(sym_path) as f:
@@ -36,42 +37,89 @@ def symbols():
     return symbols
 
 
-@pytest.fixture
-def harness(symbols):
-    """PyBoy emulator harness"""
+def run_emulator_test(result_queue, symbols):
+    """Run the emulator and read debug data in a killable subprocess"""
     try:
-        from pyboy import PyBoy
+        from tests.qr.gb_harness import GameBoyTestHarness
+
+        with GameBoyTestHarness(ROM_PATH, headless=True) as harness:
+            harness.tick(frames=60 * 10)
+
+            results = {}
+
+            # Key addresses
+            total_addr = symbols.get('wQRTotalCodewords')
+            byte_index_addr = symbols.get('wQRByteIndex')
+            codewords_addr = symbols.get('wQRCodewords')
+
+            if not all([total_addr, byte_index_addr, codewords_addr]):
+                result_queue.put({'error': 'symbols_not_found'})
+                return
+
+            # Read current state
+            results['total_codewords'] = harness.read_memory(total_addr, length=1)[0]
+            results['byte_index'] = harness.read_memory(byte_index_addr, length=1)[0]
+
+            # Read codewords buffer
+            results['codewords'] = list(harness.read_memory(codewords_addr, length=70))
+
+            result_queue.put(results)
+    except Exception as e:
+        result_queue.put({'error': str(e)})
+
+
+def test_fetch_next_byte_comparison_values():
+    """Capture the exact values used in the .fetch_next_byte comparison"""
+
+    # Check prerequisites
+    try:
+        from pyboy import PyBoy  # noqa: F401
     except ImportError:
         pytest.skip("PyBoy not installed")
 
     if not ROM_PATH.exists():
         pytest.skip(f"ROM not found")
 
-    with GameBoyTestHarness(ROM_PATH, headless=True) as h:
-        yield h
+    symbols = load_symbols()
+    if symbols is None:
+        pytest.skip("Symbol file not found")
 
+    # Run emulator in separate process with timeout
+    result_queue = multiprocessing.Queue()
+    process = multiprocessing.Process(
+        target=run_emulator_test,
+        args=(result_queue, symbols)
+    )
 
-def test_fetch_next_byte_comparison_values(harness, symbols):
-    """Capture the exact values used in the .fetch_next_byte comparison"""
+    process.start()
+    process.join(timeout=TIMEOUT_SECONDS)
 
-    # Run to completion
-    harness.tick(frames=60 * 10)
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+        pytest.fail(f"Test timed out after {TIMEOUT_SECONDS} seconds (emulator hung)")
 
+    if result_queue.empty():
+        pytest.fail("Emulator process died without returning results")
+
+    results = result_queue.get()
+
+    if 'error' in results:
+        if results['error'] == 'symbols_not_found':
+            pytest.skip("Required symbols not found")
+        pytest.fail(f"Emulator error: {results['error']}")
+
+    # Print results
     print("\n" + "="*70)
     print("FETCH_NEXT_BYTE COMPARISON DEBUG")
     print("="*70)
 
-    # Key addresses
-    total_addr = symbols.get('wQRTotalCodewords')
-    byte_index_addr = symbols.get('wQRByteIndex')
-    codewords_addr = symbols.get('wQRCodewords')
-
-    if not all([total_addr, byte_index_addr, codewords_addr]):
-        pytest.skip("Required symbols not found")
-
-    # Read current state
-    total_codewords = harness.read_memory(total_addr, length=1)[0]
-    byte_index = harness.read_memory(byte_index_addr, length=1)[0]
+    total_codewords = results['total_codewords']
+    byte_index = results['byte_index']
+    codewords = results['codewords']
 
     print(f"\nFinal State:")
     print(f"  wQRByteIndex = {byte_index}")
@@ -109,17 +157,13 @@ def test_fetch_next_byte_comparison_values(harness, symbols):
     # Check the actual codewords at the stopping point
     print(f"\nCodewords Buffer Inspection:")
     for i in range(max(0, byte_index - 2), min(70, byte_index + 5)):
-        value = harness.read_memory(codewords_addr + i, length=1)[0]
+        value = codewords[i]
         marker = " <-- STOPPED HERE" if i == byte_index else ""
         marker += " <-- NEXT" if i == byte_index + 1 else ""
         print(f"  wQRCodewords[{i:2d}] = ${value:02X} ({value:3d}){marker}")
 
     # Check if there are any zeros that might indicate uninitialized data
-    zero_count = 0
-    for i in range(70):
-        value = harness.read_memory(codewords_addr + i, length=1)[0]
-        if value == 0:
-            zero_count += 1
+    zero_count = sum(1 for v in codewords if v == 0)
 
     print(f"\nData Quality:")
     print(f"  Zero bytes in wQRCodewords: {zero_count}/70")

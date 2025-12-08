@@ -79,25 +79,31 @@ GFExp::
 ; ============================================================
 ; Generator Polynomials (Versioned Level L)
 ; ============================================================
-; Entries generated: DMG build keeps V3 only; extended versions documented but not emitted
+; Entries generated: 2 polynomials for versions: V3, V5
 
 IF !DEF(QR_VERSION_ID_V3)
     DEF QR_VERSION_ID_V3 EQU 0
 ENDC
+IF !DEF(QR_VERSION_ID_V5)
+    DEF QR_VERSION_ID_V5 EQU 1
+ENDC
 
-DEF GeneratorPolynomialCount EQU 1
+DEF GeneratorPolynomialCount EQU 2
 
 ; Pointer table (one entry per polynomial)
 GeneratorPolynomialPointers::
     dw QRGeneratorPoly_V3_L
+    dw QRGeneratorPoly_V5_L
 
 ; Polynomial lengths (bytes)
 GeneratorPolynomialLengths::
     db QRGeneratorPoly_V3_LLength
+    db QRGeneratorPoly_V5_LLength
 
-; Version identifiers (matches qr_version_constants.asm enum)
+; Version identifiers (matches qr_versions.asm enum)
 GeneratorPolynomialVersionIds::
     db QR_VERSION_ID_V3
+    db QR_VERSION_ID_V5
 
 ; Generator polynomial for Version 3 Level L
 ; 55 data + 15 ECC (single block)
@@ -106,24 +112,13 @@ QRGeneratorPoly_V3_L::
 QRGeneratorPoly_V3_LEnd::
 DEF QRGeneratorPoly_V3_LLength EQU QRGeneratorPoly_V3_LEnd - QRGeneratorPoly_V3_L
 
-; ============================================================
-; TODO: V5 and V11 Generator Polynomials
-; ============================================================
-; This V3-L DMG library currently only includes the V3-L polynomial.
-; To add V5 and V11 support in the future:
-;
-; V5-L: 108 data + 30 ECC (single block)
-;   - Add QRGeneratorPoly_V5_L (30-byte polynomial)
-;   - Update GeneratorPolynomialCount to 2
-;   - Add pointer and length to tables
-;
-; V11-L: 331 data + 60 ECC (single block, requires CGB WRAMX)
-;   - Add QRGeneratorPoly_V11_L (60-byte polynomial)
-;   - Update GeneratorPolynomialCount to 3
-;   - Add pointer and length to tables
-;
-; Regenerate polynomials using: python3 tools/qr_gen_gf256_tables.py
-; ============================================================
+; Generator polynomial for Version 5 Level L
+; 108 data + 26 ECC (single block)
+QRGeneratorPoly_V5_L::
+	db $01, $F6, $33, $B7, $04, $88, $62, $C7, $98, $4D, $38, $CE, $18, $91, $28, $D1  ; Bytes 0-15
+	db $75, $E9, $2A, $87, $44, $46, $90, $92, $4D, $2B, $5E  ; Bytes 16-26
+QRGeneratorPoly_V5_LEnd::
+DEF QRGeneratorPoly_V5_LLength EQU QRGeneratorPoly_V5_LEnd - QRGeneratorPoly_V5_L
 
 
 ; ============================================================

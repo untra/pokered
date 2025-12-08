@@ -583,9 +583,7 @@ ShowPokedexDataInternal:
 	farcall ShowPokedexQROverlay
 	pop af
 	ld [wPokedexNum], a
-	call DrawPokedexFrontSprite
-	call DelayFrame
-	jr .waitForButtonPress    ; after QR dismissed, wait again
+	jr .exitDataScreen        ; after QR dismissed, exit to pokedex list
 .exitDataScreen
 	pop af
 	ldh [hTileAnimations], a

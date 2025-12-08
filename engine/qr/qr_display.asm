@@ -19,8 +19,7 @@
 INCLUDE "data/qr/qr_constants.asm"
 INCLUDE "constants/hardware.inc"
 
-DEF QR_MATRIX_SIZE        EQU 29
-DEF QR_CANVAS_SIZE        EQU 32
+; These constants are now version-agnostic - matrix size comes from wQRModuleCount
 DEF QR_TILE_SIZE          EQU 8
 DEF QR_CANVAS_TOP_OFFSET  EQU 1
 DEF QR_CANVAS_LEFT_OFFSET EQU 1
@@ -192,16 +191,22 @@ QRStreamMatrixToVRAM::
 	ld a, $A0
 	ld [$D030], a
 
-	ld b, 0                      ; tile row (0-3)
+	; Get tile dimensions from descriptor
+	call GetTileHeight
+	ld [wQRTempBank], a          ; Store tile_height for row comparison
+	call GetTileWidth
+	ld [wQRPairCount], a         ; Store tile_width for col comparison
+
+	ld b, 0                      ; tile row (0 to tile_height-1)
 .row_loop
-	ld a, b
-	cp 4
+	ld a, [wQRTempBank]          ; tile_height
+	cp b
 	jr z, .done
 
-	ld c, 0                      ; tile column (0-3)
+	ld c, 0                      ; tile column (0 to tile_width-1)
 .col_loop
-	ld a, c
-	cp 4
+	ld a, [wQRPairCount]         ; tile_width
+	cp c
 	jr z, .next_row
 
 		; DEBUG: Count tile builds
@@ -258,17 +263,41 @@ QRStreamMatrixToVRAM::
 ;   - wQRVRAMTileBase: VRAM base address (set by SetQRDisplayConfig)
 ; Uses: a, d, e, hl
 QRWriteStagingTileToVRAM::
-	; Compute tile index = row * 4 + col BEFORE disabling interrupts
-	ld a, b
-	add a, a
-	add a, a                    ; a = row * 4
-	add a, c                    ; a = tile index (0-15)
+	; Compute tile index = row * tile_width + col BEFORE disabling interrupts
+	push bc
+	ld a, [wQRPairCount]        ; tile_width (stored by QRStreamMatrixToVRAM)
+	ld d, a                     ; d = tile_width
+	ld a, b                     ; a = row
+	; Multiply row by tile_width
+	ld e, 0                     ; e = result
+.mult_loop:
+	or a
+	jr z, .mult_done
+	ld h, a                     ; Save remaining row count
+	ld a, e
+	add d                       ; result += tile_width
+	ld e, a
+	ld a, h                     ; Restore row count
+	dec a
+	jr .mult_loop
+.mult_done:
+	ld a, e
+	add a, c                    ; a = row * tile_width + col = tile index
+	pop bc
 
 	; Convert tile index to byte offset (tile * 16)
-	swap a                      ; multiply by 16 for indices 0-15
-	and $F0
+	; Use 16-bit arithmetic for indices > 15 (V5: up to 24, V7: up to 35)
 	ld e, a
-	ld d, 0
+	ld d, 0                     ; de = tile index
+	; de = de * 16 = de << 4
+	sla e
+	rl d                        ; * 2
+	sla e
+	rl d                        ; * 4
+	sla e
+	rl d                        ; * 8
+	sla e
+	rl d                        ; * 16
 	push de                     ; Save byte offset for readback
 
 	; Load runtime VRAM base and add offset (honors SetQRDisplayConfig)
@@ -469,7 +498,7 @@ QRLookupModule::
 	push de
 	push bc
 
-	; Compute canvas row (0-31)
+	; Compute canvas row (0-31/39/47 depending on version)
 	ld a, d
 	add a, a
 	add a, a
@@ -478,11 +507,18 @@ QRLookupModule::
 	cp QR_CANVAS_TOP_OFFSET
 	jr c, .light
 	sub QR_CANVAS_TOP_OFFSET
-	cp QR_MATRIX_SIZE
-	jr nc, .light
-	ld d, a                  ; module row (0-28)
+	; Compare against module_count
+	push bc
+	ld b, a                  ; Save canvas row - offset
+	ld a, [wQRModuleCount]
+	cp b                     ; module_count > adjusted_row?
+	ld a, b                  ; Restore value
+	pop bc
+	jr c, .light             ; If module_count <= adjusted_row, it's quiet zone
+	jr z, .light
+	ld d, a                  ; module row (0 to module_count-1)
 
-	; Compute canvas column (0-31)
+	; Compute canvas column (0-31/39/47 depending on version)
 	ld a, e
 	add a, a
 	add a, a
@@ -491,66 +527,32 @@ QRLookupModule::
 	cp QR_CANVAS_LEFT_OFFSET
 	jr c, .light
 	sub QR_CANVAS_LEFT_OFFSET
-	cp QR_MATRIX_SIZE
-	jr nc, .light
-	ld e, a                  ; module column (0-28)
-
-	; Compute bit index = row * 29 + column (29 = 16 + 8 + 4 + 1)
-	ld a, d
-	ld h, 0
-	ld l, a                  ; hl = row
-	add hl, hl               ; row * 2
-	add hl, hl               ; row * 4
-	push hl                  ; save row * 4
-	add hl, hl               ; row * 8
-	push hl                  ; save row * 8
-	add hl, hl               ; row * 16
-	pop bc                   ; bc = row * 8
-	add hl, bc               ; hl = row * 24
-	pop bc                   ; bc = row * 4
-	add hl, bc               ; hl = row * 28
-	ld a, d                  ; a = row (d still contains module row)
-	ld c, a
-	ld b, 0                  ; bc = row
-	add hl, bc               ; hl = row * 29
-	ld a, e                  ; a = column
-	add a, l                 ; add column to low byte
-	ld l, a
-	ld a, 0
-	adc a, h                 ; add carry to high byte
-	ld h, a                  ; hl = row * 29 + column = bit index
-
-	; Preserve bit offset (hl & 7)
-	ld a, l
-	and 7
-	ld b, a                  ; bit offset (0-7)
-
-	; Convert to byte index (hl >> 3)
-	srl h
-	rr l
-	srl h
-	rr l
-	srl h
-	rr l
-	ld d, h
-	ld e, l                  ; de = byte index
-
-	; Look up mask from table (bit_offset 0-7 maps directly to table index)
-	ld a, b          ; a = bit_offset (0-7)
-	ld c, a
-	ld b, 0          ; bc = bit_offset
-	ld hl, QRDisplayBitMaskTable
-	add hl, bc
-	ld b, [hl]       ; b = bit mask ($80 for bit 0, $01 for bit 7)
-
-	; Load matrix byte and test mask
-	ld hl, wQRMatrix
-	add hl, de
-	ld a, [hl]
-	and b
+	; Compare against module_count
+	push bc
+	ld b, a                  ; Save canvas col - offset
+	ld a, [wQRModuleCount]
+	cp b                     ; module_count > adjusted_col?
+	ld a, b                  ; Restore value
+	pop bc
+	jr c, .light             ; If module_count <= adjusted_col, it's quiet zone
 	jr z, .light
+	ld e, a                  ; module column (0 to module_count-1)
 
-	scf
+	; Compute bit index = row * module_count + column
+	; Use GetModuleAddress helper (b=row, c=col, returns hl=address, a=mask)
+	push de
+	ld b, d                  ; b = row
+	ld c, e                  ; c = col
+	call GetModuleAddress    ; hl = byte address, a = bit mask
+	ld b, a                  ; b = bit mask
+	ld a, [hl]               ; a = matrix byte
+	and b                    ; Test if bit is set
+	pop de
+	jr z, .light
+	; Fall through to .dark
+
+.dark
+	scf                      ; Set carry = dark module
 	jr .return
 
 .light
