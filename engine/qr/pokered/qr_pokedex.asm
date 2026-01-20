@@ -160,7 +160,7 @@ ShowPokedexQROverlay::
 .ClearSpriteArea:
 	hlcoord 1, 1
 	ld b, 7
-	ld a, " "
+	ld a, CHARVAL(" ")
 .clearRowLoop:
 	push hl
 	ld c, 7

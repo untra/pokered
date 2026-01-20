@@ -32,3 +32,6 @@
 
 test_output
 screenshots
+
+# macos
+.DS_STORE

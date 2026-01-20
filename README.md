@@ -1,4 +1,4 @@
-# Pokémon Red and Blue [![Build Status][ci-badge]][ci]
+# Pokémon QR Red and Blue [![Build Status][ci-badge]][ci]
 
 This is a disassembly of Pokémon Red and Blue.
 
@@ -15,6 +15,15 @@ To set up the repository, see [**INSTALL.md**](INSTALL.md).
 ## QR Code Library
 
 This fork includes a **portable QR code generation library** for Game Boy (DMG) that can generate scannable QR codes at runtime. The library is designed to be reusable in any Game Boy game.
+
+|||
+| :---: | :---: |
+| <img src="examples/images/qr-red-intro.gif" width="320" alt="QR Red Intro"> | <img src="examples/images/bulbasaur-v3.gif" width="320" alt="Pokedex"> |
+| <img src="examples/images/qr-trainer-profile.gif" width="320" alt="Trainer Card"> | <img src="examples/images/qr-test-v3.gif" width="320" alt="development v3 qr"> |
+
+### Status
+
+This project is experimental and entirely inoperable due to the next level up of QR code maintenance.
 
 ### Features
 

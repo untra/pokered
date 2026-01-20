@@ -1,7 +1,5 @@
 ; SECTION "QR Intro Display", ROMX
 
-EXPORT DisplayIntroQR
-
 ; QR Code Intro Display
 ; =====================
 ; Displays a dynamically-generated QR code after the intro movie
